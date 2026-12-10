@@ -69,6 +69,7 @@ const City = {
             winMask=wx*wy*inside*(style>2.5?0.85:1.);
             float sf=step(0.7,height)*step(height,3.4); float swx=smoothstep(0.05,0.09,fract(u/5.))*(1.-smoothstep(0.88,0.93,fract(u/5.)));
             shopMask=sf*swx*step(style,2.5)*step(0.3,bh(vec2(floor(u/5.),seed)))*step(sz.y,200.)*(1.-step(1.5,style)*step(style,2.5));
+            shopMask*=1.-max(step(fract(u/1.25),0.05),step(abs(height-2.5),0.07)); shopMask*=0.78+0.22*smoothstep(0.7,3.4,height);
             float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.5,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
             winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
             if(uRuin>0.5){ if(winMask>0.5&&bh(cell*1.7+seed)<0.45) discard; lit*=0.1; }
@@ -255,7 +256,7 @@ const City = {
     if (i === 10 && j === 10) { this.add({ x: cx, z: cz, w: 76, d: 56, h: 38, color: 0xdfe6ea, style: 0, solid: false }); this.add({ x: cx + 22, z: cz - 10, w: 30, d: 30, h: 18, y: 38, color: 0xdfe6ea, style: 0 }); this.emBox.add(cx, 30, cz + 28.3, 10, 2.4, 0.3, 0, 0xff3030); this.emBox.add(cx, 30, cz + 28.3, 2.4, 10, 0.3, 0, 0xff3030); this.add({ x: cx - 16, z: cz, w: 26, d: 26, h: 0.5, y: 76, color: 0x333333, collide: false }); return true; }
     if (i === 12 && j === 11) { this.add({ x: cx, z: cz - 6, w: 64, d: 48, h: 24, color: 0xcfc6b0, style: 0, solid: false }); for (let c = -3; c <= 3; c++) { this.pBox.add(cx + c * 8.5, 0, cz + 20, 2, 14, 2, 0, 0xe8e0cc); } this.add({ x: cx, z: cz + 20, w: 64, d: 4, h: 3, y: 14, color: 0xcfc6b0, style: 0, collide: false }); this.emBox.add(cx, 18, cz + 22.2, 20, 2.2, 0.3, 0, 0xffd070); return true; }
     if (i === 12 && j === 12) { // central plaza w/ fountain + ferris wheel
-      this.pCyl.add(cx, 0, cz, 9, 1, 9, 0, 0x6a8a9a); this.pCyl.add(cx, 1, cz, 1.2, 4, 1.2, 0, 0x9aaaba); Col.box(cx, cz, 18, 18, 0, 1.2, { kind: 'fountain' });
+      this.pCyl.add(cx, 0, cz, 9.2, 1.15, 9.2, 0, 0x8d8b84); this.pCyl.add(cx, 0.95, cz, 8.3, 0.28, 8.3, 0, 0x2e7f9c); this.pCyl.add(cx, 1.1, cz, 3.4, 0.55, 3.4, 0, 0x9a988f); this.pCyl.add(cx, 1.6, cz, 3.0, 0.14, 3.0, 0, 0x3a93b0); this.pCyl.add(cx, 1.1, cz, 0.95, 3.2, 0.95, 0, 0xaaa8a0); this.pCyl.add(cx, 4.0, cz, 2.0, 0.3, 2.0, 0, 0x9a988f); this.pCyl.add(cx, 4.28, cz, 1.7, 0.08, 1.7, 0, 0x3a93b0); this.pCyl.add(cx, 4.3, cz, 0.35, 1.6, 0.35, 0, 0xc8d8e0); Col.box(cx, cz, 18, 18, 0, 1.2, { kind: 'fountain' });
       for (let a = 0; a < 5; a++) { const an = a / 5 * TAU; const x = cx + Math.cos(an) * 34, z = cz + Math.sin(an) * 34; this.tree(x, z, 1.1); } this.add({ x: cx - 36, z: cz - 36, w: 16, d: 16, h: 10, color: 0xb7c1c9, style: 1 }); this.add({ x: cx + 36, z: cz + 36, w: 16, d: 16, h: 12, color: 0xa3adb8, style: 1 }); return true;
     }
     if (i === 17 && j === 7) { // Horizon Dynamics HQ

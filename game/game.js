@@ -1938,6 +1938,7 @@
             winMask=wx*wy*inside*(style>2.5?0.85:1.);
             float sf=step(0.7,height)*step(height,3.4); float swx=smoothstep(0.05,0.09,fract(u/5.))*(1.-smoothstep(0.88,0.93,fract(u/5.)));
             shopMask=sf*swx*step(style,2.5)*step(0.3,bh(vec2(floor(u/5.),seed)))*step(sz.y,200.)*(1.-step(1.5,style)*step(style,2.5));
+            shopMask*=1.-max(step(fract(u/1.25),0.05),step(abs(height-2.5),0.07)); shopMask*=0.78+0.22*smoothstep(0.7,3.4,height);
             float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.5,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
             winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
             if(uRuin>0.5){ if(winMask>0.5&&bh(cell*1.7+seed)<0.45) discard; lit*=0.1; }
@@ -2373,8 +2374,14 @@
         return true;
       }
       if (i === 12 && j === 12) {
-        this.pCyl.add(cx, 0, cz, 9, 1, 9, 0, 6982298);
-        this.pCyl.add(cx, 1, cz, 1.2, 4, 1.2, 0, 10136250);
+        this.pCyl.add(cx, 0, cz, 9.2, 1.15, 9.2, 0, 9276292);
+        this.pCyl.add(cx, 0.95, cz, 8.3, 0.28, 8.3, 0, 3047324);
+        this.pCyl.add(cx, 1.1, cz, 3.4, 0.55, 3.4, 0, 10131599);
+        this.pCyl.add(cx, 1.6, cz, 3, 0.14, 3, 0, 3838896);
+        this.pCyl.add(cx, 1.1, cz, 0.95, 3.2, 0.95, 0, 11184288);
+        this.pCyl.add(cx, 4, cz, 2, 0.3, 2, 0, 10131599);
+        this.pCyl.add(cx, 4.28, cz, 1.7, 0.08, 1.7, 0, 3838896);
+        this.pCyl.add(cx, 4.3, cz, 0.35, 1.6, 0.35, 0, 13162720);
         Col.box(cx, cz, 18, 18, 0, 1.2, { kind: "fountain" });
         for (let a = 0; a < 5; a++) {
           const an = a / 5 * TAU;
