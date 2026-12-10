@@ -1513,7 +1513,7 @@
         bool roadX=rx<12.; bool roadZ=rz<12.;
         float nz=gn(p*0.4)*0.5+gn(p*2.3)*0.3+gn(p*9.)*0.2;
         vec3 col;
-        if(inPark || vWP.y>1.5 && false){ col=vec3(0.07,0.26,0.07)*(0.7+nz*0.6); float path=0.;
+        if(inPark || vWP.y>1.5 && false){ col=mix(vec3(0.05,0.15,0.045),vec3(0.085,0.2,0.06),nz)*(0.8+nz*0.4); float path=0.;
           float c1=abs(p.y-(-780.+170.*sin(p.x*0.012)))-2.4; float c2=abs(p.x-(-60.+190.*sin(p.y*0.011)))-2.4; float c3=abs(length(p-vec2(-60.,-780.))-165.)-2.2;
           path=1.-smoothstep(0.,0.9,min(min(c1,c2),c3)); col=mix(col,vec3(0.55,0.5,0.42)*(0.8+nz*0.3),path);
           vec2 lq=(p-uLake.xy)/uLake.zw; float lr=length(lq); col=mix(col,vec3(0.6,0.55,0.4),smoothstep(1.25,1.0,lr)*smoothstep(0.9,1.0,lr)); gRough=0.95; }
@@ -1535,6 +1535,13 @@
           if(vWP.y>3.0) col*=0.9;
         } else {
           bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.09,0.2,0.075)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
+          if(!sw && bm.a<=0.5){ // lot surface variety, hashed per block
+            float bh=gh(bi*1.37+4.1); vec2 q=p; float fine=gn(p*3.1)*0.5+gn(p*11.)*0.5;
+            if(bh<0.38){ vec2 tc=floor(q/3.5); float tv=gh(tc+bi*7.); vec2 tf=fract(q/3.5); float seam=1.-step(0.035,min(min(tf.x,1.-tf.x),min(tf.y,1.-tf.y))*3.5/1.0); col=vec3(0.27,0.265,0.255)*(0.9+tv*0.16)*(0.92+fine*0.14); col*=1.-0.35*seam; gRough=0.85; }
+            else if(bh<0.7){ col=vec3(0.085,0.088,0.095)*(0.85+fine*0.35); float st=step(fract(q.x/3.0),0.045)*step(fract(q.y/22.),0.45); col=mix(col,vec3(0.34),st*0.8); float oil=smoothstep(0.66,0.76,gn(p*0.2+bi)); col*=1.-0.25*oil; gRough=0.7; }
+            else { col=mix(vec3(0.17,0.14,0.1),vec3(0.22,0.2,0.16),fine)*(0.85+nz*0.3); gRough=0.97; }
+            col=mix(col,col*(lot/max(0.001,dot(lot,vec3(0.333)))),0.18);
+          }
           if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
         }
         // wet / ruin
