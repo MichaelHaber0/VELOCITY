@@ -92,7 +92,15 @@ const NPCs = {
 const CAR_COLORS = [0xb22a2a, 0x2a4a9a, 0xe8e8e8, 0x1a1a1e, 0xd8a020, 0x4a7a4a, 0x8a8a92, 0x6a2a7a, 0xe86a1a];
 const Cars = {
   glass: new T.MeshStandardMaterial({ color: 0x0a1218, roughness: 0.05, metalness: 0.8 }), tail: null, head: null, wheelM: new T.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }),
+  makeModel(type, color) {
+    const names = { car: ['car_sedan', 'car_hatch', 'car_suv', 'car_sport'], police: ['police'], van: ['van'], truck: ['truck'] }[type] || ['car_sedan']; const have = names.filter((n) => Assets.has(n)); if (!have.length) return null;
+    const g = Assets.make(have[Math.floor(Math.random() * have.length)]); const col = type === 'police' ? 0x16181d : (color ?? pick(CAR_COLORS));
+    g.traverse((m) => { if (m.isMesh && m.material.name === 'paint') { m.material = m.material.clone(); m.material.color.set(col); } });
+    if (type === 'police') g.userData.bars = ['bar_red', 'bar_blue'].map((n) => g.getObjectByName(n)).filter(Boolean);
+    const sz = g.userData.size; return { g, L: sz.z, W: sz.x, H: sz.y * 0.55, type };
+  },
   make(type = 'car', color) {
+    const mm = this.makeModel(type, color); if (mm) return mm;
     this.tail = this.tail || new T.MeshBasicMaterial({ color: new C3(0xff1111).multiplyScalar(1.4) }); this.head = this.head || new T.MeshBasicMaterial({ color: new C3(0xffeecc).multiplyScalar(2.2) });
     const g = new T.Group(); const col = color ?? pick(CAR_COLORS); const bm = new T.MeshStandardMaterial({ color: col, roughness: 0.3, metalness: 0.6 });
     const L = type === 'truck' ? 7.5 : type === 'van' ? 5.2 : 4.4, W = 1.95, H = type === 'truck' ? 2.8 : type === 'van' ? 1.5 : 0.85;

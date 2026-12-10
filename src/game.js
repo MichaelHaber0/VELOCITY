@@ -106,4 +106,4 @@ const Game = {
     this.composer.render(raw);
   },
 };
-window.addEventListener('load', () => { try { Game.init(); } catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;inset:0;background:#200;color:#fcc;padding:20px;z-index:99999;white-space:pre-wrap">' + (e.stack || e) + '</pre>'); } });
+window.addEventListener('load', () => { Assets.load().catch((e) => console.warn('assets', e)).then(() => { try { Game.init(); } catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;inset:0;background:#200;color:#fcc;padding:20px;z-index:99999;white-space:pre-wrap">' + (e.stack || e) + '</pre>'); } }); });

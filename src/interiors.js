@@ -4,7 +4,7 @@
 // ============================================================================
 World.breakProp = function (p, from) {
   if (!p || !p.alive) return; p.alive = false; p.mesh.visible = false; if (p.col) p.col.dead = true; const pos = new V3(p.x, p.y + 0.6, p.z);
-  const col = { barrel: 0x3a5f8a, bench: 0x6a4a2a, bin: 0x3a3a3e, crate2: 0x8a6a3a, cone: 0xff6a1a }[p.kind] || 0x777777; FX.debris(pos, col, 10); Snd.sfx('crash', 0.35); G.stats.props = (G.stats.props || 0) + 1;
+  const col = { barrel: 0x3a5f8a, bench: 0x6a4a2a, bin: 0x3a3a3e, crate2: 0x8a6a3a, cone: 0xff6a1a, hydrant: 0xb03030, bag: 0x15151a, news: 0x2a5aa8, meter: 0x4a4d55, bollard: 0x444448 }[p.kind] || 0x777777; FX.debris(pos, col, 10); Snd.sfx('crash', 0.35); G.stats.props = (G.stats.props || 0) + 1;
   if (p.kind === 'barrel' && Math.random() < 0.5) { FX.explosion(pos, 0.7); FX.fireAt && FX.fireAt(pos, 0.8); for (const e of G.enemies) if (!e.ko && e.pos.distanceTo(pos) < 6) Foes.hurt(e, 28, 'explosion', pos, { knock: 8, stun: 0.8 }); if (Player.pos.distanceTo(pos) < 5) Player.hurt(10, pos, 'explosion', { knock: 8, cap: true }); for (const n of G.npcs) if (n.pos.distanceTo(pos) < 20) n.startle(pos); Rep.add(-0.3); }
   Timers.after(40, () => { p.alive = true; p.mesh.visible = true; if (p.col) p.col.dead = false; });
 };
@@ -41,8 +41,27 @@ const Interiors = {
     const ex = s.entry[0], ez = s.entry[1]; I.pts.entry = new V3(O.x + ex, 0.5, O.z + ez * 0.55); I.pts.exit = new V3(O.x + ex, 0.5, O.z + (ez >= 0 ? D / 2 - 1.6 : -D / 2 + 1.6)); if (name === 'underground') I.pts.exit = new V3(O.x - W / 2 + 2, 0.5, O.z);
     box(3.2, 3, 0.1, ex, 0, name === 'underground' ? 0 : (ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1), am, false);
     if (this['dress_' + name]) this['dress_' + name](I, box, am, wm, O, W, D, H);
+    this.furnish(I, name);
     if (s.ruin) { g.traverse((m) => { if (m.material && m.material.color && m.isMesh && m.material !== am) m.material.color.multiplyScalar(0.7); }); for (let i = 0; i < 14; i++) box(rnd(1, 3), rnd(0.5, 3), rnd(1, 3), rnd(-W / 2 + 3, W / 2 - 3), 0, rnd(-D / 2 + 3, D / 2 - 3), IM('#3a3632', 1), true); }
     this.built[name] = I; return I;
+  },
+  // real furniture models (Assets) placed from a table: [asset, x, z, rotationY, {s, y, solid}]
+  deco(I, n, x, z, ry = 0, o = {}) {
+    const g = Assets.make(n, { s: o.s || 1 }); if (!g) return null; g.position.set(x, o.y || 0, z); g.rotation.y = ry; I.g.add(g);
+    if (o.solid) { const sz = g.userData.size, c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); I.cols.push(Col.box(I.O.x + x, I.O.z + z, sz.x * c + sz.z * sn, sz.x * sn + sz.z * c, o.y || 0, (o.y || 0) + sz.y, { kind: 'bld' })); }
+    return g;
+  },
+  furnish(I, name) {
+    const PI = Math.PI, S = { solid: true };
+    const L = {
+      apartment: [['sofa_03', -2.6, 2.0, 0, S], ['coffee_table_round_01', -2.6, 3.7, 0, S], ['ArmChair_01', -6.3, 3.3, 0.75, S], ['side_table_01', -4.7, 4.9, 0, S], ['wooden_bookshelf_worn', -8.45, 5.0, PI / 2, S], ['dining_table', 6.3, 3.3, 0, S], ['dining_chair_02', 5.6, 4.6, PI, S], ['dining_chair_02', 7.0, 4.6, PI, S], ['dining_chair_02', 5.6, 2.0, 0, S], ['electric_stove', 8.55, 0.2, -PI / 2, S], ['desk_lamp_arm_01', 5.3, 0.4, 0.5, { y: 0.8 }], ['drawer_cabinet', -8.5, -0.2, PI / 2, S]],
+      hospital: [['plastic_monobloc_chair_01', -14, 8.6, PI, S], ['plastic_monobloc_chair_01', -12.6, 8.6, PI, S], ['plastic_monobloc_chair_01', -11.2, 8.6, PI, S], ['plastic_monobloc_chair_01', -9.8, 8.6, PI, S], ['wheelchair_01', -5.6, 7.2, 0.4, S], ['drawer_cabinet', 16.3, -4, -PI / 2, S], ['drawer_cabinet', 16.3, 2, -PI / 2, S], ['metal_office_desk', 11.5, 7.8, PI, S], ['plastic_monobloc_chair_01', 11.5, 6.3, 0, S], ['hand_truck', 15.5, 9.6, 2.4, S], ['side_table_01', -15.5, -9.8, 0, S]],
+      lab: [['tool_cart', -13, -9, 0.3, S], ['industrial_storage_cart', 13, -9, -0.2, S], ['portable_welding_cart', -16, 3, 1.2, S], ['portable_generator', 16, 5, -PI / 2, S], ['metal_office_desk', -9, 12.2, PI, S], ['plastic_monobloc_chair_01', -9, 10.7, 0.2, S], ['metal_office_desk', 9, 12.2, PI, S], ['desk_lamp_arm_01', 9.6, 12.2, 3.6, { y: 0.8 }], ['modern_wooden_cabinet', 0, 14.35, PI, S], ['hand_truck', 18.6, -3, 0.5, S], ['portable_searchlight', -17.5, -11.5, 0.7, { y: 0 }]],
+      nexus: [['sofa_03', -18, 10, PI, S], ['sofa_02', -12.5, 12.2, PI, S], ['coffee_table_round_01', -15.4, 8.0, 0, S], ['sofa_03', 18, 10, PI, S], ['coffee_table_round_01', 15, 8.0, 0, S], ['ArmChair_01', 10.5, 11.2, PI - 0.6, S], ['ArmChair_01', -8.5, 11.2, PI + 0.6, S], ['modern_wooden_cabinet', -21.2, 0, PI / 2, S], ['modern_wooden_cabinet', 21.2, 0, -PI / 2, S], ['wooden_bookshelf_worn', -21.3, -8.5, PI / 2, S], ['wooden_bookshelf_worn', 21.3, -8.5, -PI / 2, S], ['metal_office_desk', 0, 15.6, PI, S]],
+      underground: [['barrel_stove', -26, -8.2, 0, S], ['barrel_03', -24.6, -8.6, 0, S], ['barrel_03', -25.5, -7.4, 0, S], ['wooden_military_crate', -14, 8.4, 0.1, S], ['wooden_military_crate', -14, 8.4, 0.1, { y: 0.46 }], ['wooden_crate_01', 0, 8.6, 0.3, S], ['portable_generator', 12, -8.2, 3.14, S], ['hand_truck', 28, 8.4, 0.6, S], ['wooden_military_crate', 30, -8.4, -0.2, S], ['Barrel_01', 31, -7.6, 0, S], ['tool_cart', 4, -8.4, 0, S]],
+      base: [['wooden_military_crate', -16, 11, 0.2, S], ['wooden_military_crate', -16, 11, 0.2, { y: 0.46 }], ['wooden_military_crate', -13.7, 12, -0.1, S], ['Barrel_01', 16, 11.5, 0, S], ['Barrel_01', 17.2, 12, 0, S], ['barrel_03', 15.4, 12.4, 0, S], ['tool_cart', 18.5, 8, -PI / 2, S], ['portable_generator', -18.5, 4, PI / 2, S], ['portable_searchlight', -16, 11, 0.4, { y: 0.92 }], ['industrial_storage_cart', 18.5, -4, -PI / 2, S], ['hand_truck', -19.5, -9, 0.6, S]],
+    }[name] || [];
+    for (const [n, x, z, ry, o] of L) this.deco(I, n, x, z, ry, o);
   },
   desk(I, x, z, w, mat) { return I.box(w, 0.9, 1.6, x, 0, z, mat); },
   dress_apartment(I, box, am, wm, O, W, D) { const wood = IM('#6a4a2e'), cloth = IM('#3a4a6a'), grey = IM('#2e2e34');

@@ -16,3 +16,8 @@ npm run dist:win   # package Windows build into dist/win-unpacked
 ```
 
 Source lives in `src/` (concatenated in the order in `src/order.txt`); `tools/build.mjs` bundles it.
+
+## 3D assets & Blender pipeline
+Real models are embedded from `game/assets.pack.js` (see `ASSET_CREDITS.md`; CC0 from Poly Haven). They are optimised with **Blender** (free) using the scripts in `tools/`:
+`fetch_assets.py` (download) → `blender_pack.py` (decimate/shrink/export) → `pack_default.sh` (bundle). Trees (`blender_trees.py`), cars (`blender_cars.py`) and a few city props (`blender_make.py`) are modelled from scratch in Blender.
+If a model is missing the game falls back to its old procedural geometry.

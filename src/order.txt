@@ -1,5 +1,6 @@
 core.js
 fx.js
+assets.js
 world.js
 city.js
 bodydata.js

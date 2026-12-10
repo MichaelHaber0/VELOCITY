@@ -78,6 +78,7 @@ const City = {
     const ic = new T.IcosahedronGeometry(1, 1); ic.translate(0, 0, 0);
     this.canopy = new Inst(ic, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), 4500, true);
     this.emBox = new Inst(box, new T.MeshBasicMaterial({ color: 0xffffff }), 1500, false);
+    this.initAssets();
     for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) this.block(i, j);
     this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs();
   },
@@ -87,6 +88,18 @@ const City = {
     this.blds.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); info.set([b.style, b.seed, b.ruinF, 0], i * 4); });
     geo.setAttribute('iInfo', new T.InstancedBufferAttribute(info, 4)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.bmesh = mesh; this.group.add(mesh);
     for (const o of [this.pBox, this.pCyl, this.pLamp, this.trunk, this.canopy, this.emBox]) { o.done(); this.group.add(o.mesh); }
+    this.buildAssets();
+  },
+  // ---- real models (Assets) with procedural fallback ----
+  initAssets() {
+    this.tf = []; this.tfw = []; const sp = [['tree_a', 0.9, 0.3], ['tree_b', 0.8, 0.25], ['tree_c', 1.0, 0.15], ['tree_jac', 0.9, 0.1], ['tree_pine', 0.75, 0.12], ['tree_pine2', 1.0, 0.08]];
+    for (const [n, sc, w] of sp) if (Assets.has(n)) { const f = Assets.field(n, { shadow: true, range: 380, cell: 160 }); f.sc = sc; this.tf.push(f); this.tfw.push(w); }
+    this.lampF = Assets.has('street_lamp_01') ? Assets.field('street_lamp_01', { shadow: false, range: 330, cell: 160 }) : null;
+  },
+  buildAssets() { for (const f of this.tf) Assets.build(f, this.group); if (this.lampF) Assets.build(this.lampF, this.group); },
+  lamp(x, gy, z, head) {
+    if (this.lampF) { this.lampF.add(x, gy, z, 1.8, this.r() * TAU); this.pLamp.add(x, gy + 5.9, z, 0.55, 0.7, 0.55, 0, 0xffe0a0); return; }
+    this.pLamp.add(x, gy, z, 0.22, 8.2, 0.22, 0, 0x555a60); this.pLamp.add(head[0], gy + 8.1, head[1], head[2], 0.22, 0.45, 0, 0xffe0a0);
   },
   setRuin(on) { for (const b of this.blds) if (b.col) b.col.y1 = on ? b.y + b.h * b.ruinF : b.y + b.h; },
   tower(cx, cz, w, d, H, pal, style = 1, dy = 0) {
@@ -138,6 +151,7 @@ const City = {
     }
   },
   tree(x, z, s = 1, y = 0) {
+    if (this.tf && this.tf.length) { let w = this.r() * this.tfw.reduce((a, b) => a + b, 0), k = 0; while (k < this.tf.length - 1 && w > this.tfw[k]) { w -= this.tfw[k]; k++; } const f = this.tf[k]; f.add(x, y, z, f.sc * s * this.rr(0.78, 1.08), this.r() * TAU, 0); return; }
     const h = this.rr(3, 4.5) * s; this.trunk.add(x, y, z, 0.28 * s, h, 0.28 * s, 0, 0x5a3f2a);
     const g = this.rp([0x2f6b2f, 0x3a7a35, 0x2a5e30, 0x487a3a, 0x5a8a3a, 0x7a8a35]); const r = this.rr(2.2, 3.2) * s; this.canopy.add(x, y + h + r * 0.6, z, r, r * this.rr(0.9, 1.25), r, this.r() * 6, g);
   },
@@ -230,20 +244,30 @@ const City = {
     for (let kz = -12; kz <= 12; kz++) for (let kx = -12; kx <= 12; kx++) {
       const x = kx * BS, z = kz * BS; if (waterAt(x, z) || Math.abs(x) > 1430 || Math.abs(z) > 1430) continue; const i = kx + 12, j = kz + 12; if (x > PARK_RECT.x0 && x < PARK_RECT.x1 && z > PARK_RECT.z0 && z < PARK_RECT.z1) continue;
       const gy = groundHeight(x, z); if (this.r() < 0.45) continue;
-      for (const [sx, sz] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) { if (this.r() < 0.5) continue; const lx = x + sx * 13.8, lz = z + sz * 13.8; if (this.blocked(lx, lz, 1)) continue; this.pLamp.add(lx, gy, lz, 0.22, 8.2, 0.22, 0, 0x555a60); this.pLamp.add(lx - sx * 0.7, gy + 8.1, lz, 1.5, 0.22, 0.45, 0, 0xffe0a0); }
+      for (const [sx, sz] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) { if (this.r() < 0.5) continue; const lx = x + sx * 13.8, lz = z + sz * 13.8; if (this.blocked(lx, lz, 1)) continue; this.lamp(lx, gy, lz, [lx - sx * 0.7, lz, 1.5]); }
     }
     // random streetlights along road lines
-    for (let a = 0; a < 700; a++) { const kx = rndiSeed(this, -11, 11), kz = rndiSeed(this, -11, 11); const axis = this.r() < 0.5; const t = this.rr(16, 104); const x = axis ? kx * BS + (this.r() < 0.5 ? -13.8 : 13.8) : kx * BS + t, z = axis ? kz * BS + t : kz * BS + (this.r() < 0.5 ? -13.8 : 13.8); if (waterAt(x, z) || (x > PARK_RECT.x0 && x < PARK_RECT.x1 && z > PARK_RECT.z0 && z < PARK_RECT.z1) || this.blocked(x, z, 1)) continue; const gy = groundHeight(x, z); this.pLamp.add(x, gy, z, 0.22, 8.2, 0.22, 0, 0x555a60); this.pLamp.add(x, gy + 8.1, z, 1.2, 0.22, 0.45, 0, 0xffe0a0); }
+    for (let a = 0; a < 700; a++) { const kx = rndiSeed(this, -11, 11), kz = rndiSeed(this, -11, 11); const axis = this.r() < 0.5; const t = this.rr(16, 104); const x = axis ? kx * BS + (this.r() < 0.5 ? -13.8 : 13.8) : kx * BS + t, z = axis ? kz * BS + t : kz * BS + (this.r() < 0.5 ? -13.8 : 13.8); if (waterAt(x, z) || (x > PARK_RECT.x0 && x < PARK_RECT.x1 && z > PARK_RECT.z0 && z < PARK_RECT.z1) || this.blocked(x, z, 1)) continue; const gy = groundHeight(x, z); this.lamp(x, gy, z, [x, z, 1.2]); }
     // street trees in old meridian & heights
     for (let a = 0; a < 600; a++) { const kx = rndiSeed(this, -12, 11), kz = rndiSeed(this, -12, 11); const axis = this.r() < 0.5; const t = this.rr(16, 104); const side = this.r() < 0.5 ? -14.2 : 14.2; const x = axis ? kx * BS + side : kx * BS + t, z = axis ? kz * BS + t : kz * BS + side; const d = districtOf(bidx(x), bidx(z)); if (d !== 'old' && d !== 'heights' && d !== 'downtown') continue; if (waterAt(x, z) || this.blocked(x, z, 2)) continue; this.tree(x, z, this.rr(0.8, 1.2), groundHeight(x, z)); }
     // hydrants, benches and breakable props
-    this.props = []; const kinds = ['barrel', 'bench', 'bin', 'crate2', 'cone'];
+    this.props = []; const kinds = ['barrel', 'bench', 'bin', 'crate2', 'cone'].concat(Assets.has('fire_hydrant_a') ? ['hydrant', 'hydrant', 'hydrant', 'bollard', 'meter', 'news', 'bag'] : []);
     for (let a = 0; a < 420; a++) { const kx = rndiSeed(this, -11, 11), kz = rndiSeed(this, -11, 11); const axis = this.r() < 0.5; const t = this.rr(16, 104); const side = this.r() < 0.5 ? -13.2 : 13.2; const x = axis ? kx * BS + side : kx * BS + t, z = axis ? kz * BS + t : kz * BS + side; if (waterAt(x, z) || this.blocked(x, z, 1.5) || Math.abs(x) > 1400 || Math.abs(z) > 1400) continue; const k = this.rp(kinds); this.props.push({ kind: k, x, z, y: groundHeight(x, z), alive: true }); }
   },
-  propMeshes() { // breakable props are individual Meshes added at init (limited)
+  propMeshes() { // breakable props: real models when available, else the old primitives
     const geo = { barrel: new T.CylinderGeometry(0.45, 0.45, 1, 10), bench: new T.BoxGeometry(1.8, 0.8, 0.6), bin: new T.CylinderGeometry(0.4, 0.35, 0.9, 8), crate2: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(0.3, 0.8, 8) };
     const colr = { barrel: 0x3a5f8a, bench: 0x6a4a2a, bin: 0x3a3a3e, crate2: 0x8a6a3a, cone: 0xff6a1a };
-    for (const p of this.props) { const m = new T.Mesh(geo[p.kind], new T.MeshStandardMaterial({ color: colr[p.kind], roughness: 0.8 })); const h = p.kind === 'cone' ? 0.4 : p.kind === 'bench' ? 0.4 : p.kind === 'barrel' ? 0.5 : p.kind === 'bin' ? 0.45 : 0.5; m.position.set(p.x, p.y + h, p.z); m.castShadow = true; m.rotation.y = rnd(0, 3); this.group.add(m); p.mesh = m; p.col = Col.box(p.x, p.z, p.kind === 'bench' ? 1.8 : 1, p.kind === 'bench' ? 0.7 : 1, p.y, p.y + h * 2, { kind: 'prop', prop: p }); }
+    const AM = { barrel: [['barrel_03', 1.0], ['Barrel_01', 1.0]], bench: [['painted_wooden_bench', 1.55]], bin: [['metal_trash_can_a', 0.95], ['metal_trash_can_b', 0.95]], crate2: [['wooden_military_crate', 1.0], ['wooden_crate_01', 1.3], ['plastic_crate_01', 1.8], ['cardboard_box_01', 1.8]],
+      cone: [['traffic_cone', 1.0]], hydrant: [['fire_hydrant_a', 1.0], ['fire_hydrant_b', 1.0]], bollard: [['bollard', 1.0]], meter: [['parking_meter', 1.0]], news: [['news_box', 1.0]], bag: [['trashbag', 1.2]] };
+    const keep = [];
+    for (const p of this.props) {
+      const am = AM[p.kind]; const pick = am && am.filter((a) => Assets.has(a[0])); let m, w, d, hh;
+      if (pick && pick.length) { const a = pick[Math.floor(this.r() * pick.length)]; m = Assets.make(a[0], { s: a[1] }); const sz = m.userData.size; w = sz.x; d = sz.z; hh = sz.y; m.position.set(p.x, p.y, p.z); }
+      else if (geo[p.kind]) { m = new T.Mesh(geo[p.kind], new T.MeshStandardMaterial({ color: colr[p.kind], roughness: 0.8 })); const h = p.kind === 'cone' ? 0.4 : p.kind === 'bench' ? 0.4 : p.kind === 'barrel' ? 0.5 : p.kind === 'bin' ? 0.45 : 0.5; m.position.set(p.x, p.y + h, p.z); m.castShadow = true; w = p.kind === 'bench' ? 1.8 : 1; d = p.kind === 'bench' ? 0.7 : 1; hh = h * 2; }
+      else continue;
+      m.rotation.y = rnd(0, 3); this.group.add(m); p.mesh = m; p.col = Col.box(p.x, p.z, Math.max(w, 0.35), Math.max(d, 0.35), p.y, p.y + hh, { kind: 'prop', prop: p }); keep.push(p);
+    }
+    this.props = keep;
   },
   signs() {
     const words = ['HORIZON', 'MERIDIAN TRUST', 'NOODLE BAR', 'ARCADE', 'PIZZA', 'VOLT COLA', 'HOTEL', 'METRO NEWS', 'KARAOKE', 'RECORDS', 'DINER 24', 'ELECTRONICS', 'CINEMA', 'SUSHI', 'PHARMACY', 'BOOKS'];

@@ -1019,6 +1019,137 @@
       }
     }
   };
+  const Assets = {
+    defs: {},
+    fields: [],
+    _cullT: 0,
+    load() {
+      const pack = window.ASSET_PACK;
+      if (!pack || !PP.GLTFLoader) return Promise.resolve();
+      const loader = new PP.GLTFLoader();
+      const jobs = Object.keys(pack).map((name) => new Promise((res) => {
+        try {
+          const bin = atob(pack[name]), u8 = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          loader.parse(u8.buffer, "", (gltf) => {
+            try {
+              this.defs[name] = this.prep(gltf.scene);
+            } catch (e) {
+              console.warn("asset", name, e);
+            }
+            res();
+          }, (e) => {
+            console.warn("asset", name, e);
+            res();
+          });
+        } catch (e) {
+          console.warn("asset", name, e);
+          res();
+        }
+      }));
+      return Promise.all(jobs).then(() => {
+        delete window.ASSET_PACK;
+      });
+    },
+    prep(scene) {
+      scene.updateMatrixWorld(true);
+      const parts = [], box = new T.Box3();
+      scene.traverse((m) => {
+        if (!m.isMesh) return;
+        const geo2 = m.geometry.clone();
+        geo2.applyMatrix4(m.matrixWorld);
+        const mat = m.material;
+        if (mat.alphaMap || mat.map && mat.transparent) {
+          mat.transparent = false;
+          mat.alphaTest = 0.45;
+          mat.side = T.DoubleSide;
+          mat.depthWrite = true;
+        }
+        mat.envMapIntensity = 0.8;
+        geo2.computeBoundingBox();
+        box.union(geo2.boundingBox);
+        parts.push({ geo: geo2, mat, name: m.name });
+      });
+      const size = new T.Vector3();
+      box.getSize(size);
+      return { parts, size, box };
+    },
+    has(n) {
+      return !!this.defs[n];
+    },
+    // one standalone copy (shared geometry/materials); h = target height in metres, s = uniform scale
+    make(n, o = {}) {
+      const d = this.defs[n];
+      if (!d) return null;
+      const g = new T.Group();
+      const s = o.s || (o.h ? o.h / Math.max(d.size.y, 1e-3) : 1);
+      for (const p of d.parts) {
+        const m = new T.Mesh(p.geo, p.mat);
+        m.name = p.name;
+        m.castShadow = o.shadow !== false;
+        m.receiveShadow = true;
+        g.add(m);
+      }
+      g.scale.setScalar(s);
+      g.userData.size = d.size.clone().multiplyScalar(s);
+      return g;
+    },
+    // many copies: instanced per 150 m cell so frustum + distance culling work
+    field(n, o = {}) {
+      const d = this.defs[n];
+      if (!d) return null;
+      const f = { d, cells: /* @__PURE__ */ new Map(), cell: o.cell || 150, shadow: !!o.shadow, built: null, range: o.range || 420 };
+      f.add = (x, y, z, s = 1, ry = 0, tilt = 0) => {
+        const k = Math.floor(x / f.cell) + "," + Math.floor(z / f.cell);
+        let c = f.cells.get(k);
+        if (!c) f.cells.set(k, c = []);
+        c.push(x, y, z, s, ry, tilt);
+      };
+      return f;
+    },
+    build(f, parent) {
+      const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S2 = new T.Vector3();
+      f.built = [];
+      for (const [k, arr] of f.cells) {
+        const n = arr.length / 6, grp = new T.Group();
+        let cx = 0, cz = 0;
+        for (const p of f.d.parts) {
+          const im = new T.InstancedMesh(p.geo, p.mat, n);
+          im.castShadow = f.shadow;
+          im.receiveShadow = true;
+          for (let i = 0; i < n; i++) {
+            const o = i * 6;
+            P.set(arr[o], arr[o + 1], arr[o + 2]);
+            E.set(arr[o + 5], arr[o + 4], 0, "YXZ");
+            Q.setFromEuler(E);
+            S2.setScalar(arr[o + 3]);
+            M.compose(P, Q, S2);
+            im.setMatrixAt(i, M);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          im.computeBoundingSphere();
+          grp.add(im);
+        }
+        for (let i = 0; i < n; i++) {
+          cx += arr[i * 6];
+          cz += arr[i * 6 + 2];
+        }
+        grp.userData.c = [cx / n, cz / n];
+        parent.add(grp);
+        f.built.push(grp);
+        this.fields.indexOf(f) < 0 && this.fields.push(f);
+      }
+    },
+    cull(cam, dt) {
+      this._cullT -= dt;
+      if (this._cullT > 0) return;
+      this._cullT = 0.35;
+      for (const f of this.fields) for (const g of f.built) {
+        const c = g.userData.c;
+        g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range + f.cell;
+      }
+    }
+  };
   const BS = 120;
   const NB = 24;
   const HALFW = NB * BS / 2;
@@ -1563,6 +1694,7 @@
       }
     },
     update(dt, cam, player) {
+      Assets.cull(cam.position, G.rawDt || 0.016);
       UNI.uTime.value += dt;
       this.waterNormal.offset.x += dt * 4e-3;
       this.waterNormal.offset.y += dt * 25e-4;
@@ -1791,6 +1923,7 @@
       ic.translate(0, 0, 0);
       this.canopy = new Inst(ic, new T.MeshStandardMaterial({ color: 16777215, roughness: 0.95, flatShading: true }), 4500, true);
       this.emBox = new Inst(box, new T.MeshBasicMaterial({ color: 16777215 }), 1500, false);
+      this.initAssets();
       for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) this.block(i, j);
       this.landmarks();
       this.rail();
@@ -1821,6 +1954,33 @@
         o.done();
         this.group.add(o.mesh);
       }
+      this.buildAssets();
+    },
+    // ---- real models (Assets) with procedural fallback ----
+    initAssets() {
+      this.tf = [];
+      this.tfw = [];
+      const sp = [["tree_a", 0.9, 0.3], ["tree_b", 0.8, 0.25], ["tree_c", 1, 0.15], ["tree_jac", 0.9, 0.1], ["tree_pine", 0.75, 0.12], ["tree_pine2", 1, 0.08]];
+      for (const [n, sc, w] of sp) if (Assets.has(n)) {
+        const f = Assets.field(n, { shadow: true, range: 380, cell: 160 });
+        f.sc = sc;
+        this.tf.push(f);
+        this.tfw.push(w);
+      }
+      this.lampF = Assets.has("street_lamp_01") ? Assets.field("street_lamp_01", { shadow: false, range: 330, cell: 160 }) : null;
+    },
+    buildAssets() {
+      for (const f of this.tf) Assets.build(f, this.group);
+      if (this.lampF) Assets.build(this.lampF, this.group);
+    },
+    lamp(x, gy, z, head) {
+      if (this.lampF) {
+        this.lampF.add(x, gy, z, 1.8, this.r() * TAU);
+        this.pLamp.add(x, gy + 5.9, z, 0.55, 0.7, 0.55, 0, 16769184);
+        return;
+      }
+      this.pLamp.add(x, gy, z, 0.22, 8.2, 0.22, 0, 5593696);
+      this.pLamp.add(head[0], gy + 8.1, head[1], head[2], 0.22, 0.45, 0, 16769184);
     },
     setRuin(on) {
       for (const b of this.blds) if (b.col) b.col.y1 = on ? b.y + b.h * b.ruinF : b.y + b.h;
@@ -1956,6 +2116,16 @@
       }
     },
     tree(x, z, s = 1, y = 0) {
+      if (this.tf && this.tf.length) {
+        let w = this.r() * this.tfw.reduce((a, b) => a + b, 0), k = 0;
+        while (k < this.tf.length - 1 && w > this.tfw[k]) {
+          w -= this.tfw[k];
+          k++;
+        }
+        const f = this.tf[k];
+        f.add(x, y, z, f.sc * s * this.rr(0.78, 1.08), this.r() * TAU, 0);
+        return;
+      }
       const h = this.rr(3, 4.5) * s;
       this.trunk.add(x, y, z, 0.28 * s, h, 0.28 * s, 0, 5914410);
       const g = this.rp([3107631, 3832373, 2776624, 4749882, 5933626, 8030773]);
@@ -2246,8 +2416,7 @@
           if (this.r() < 0.5) continue;
           const lx = x + sx * 13.8, lz = z + sz * 13.8;
           if (this.blocked(lx, lz, 1)) continue;
-          this.pLamp.add(lx, gy, lz, 0.22, 8.2, 0.22, 0, 5593696);
-          this.pLamp.add(lx - sx * 0.7, gy + 8.1, lz, 1.5, 0.22, 0.45, 0, 16769184);
+          this.lamp(lx, gy, lz, [lx - sx * 0.7, lz, 1.5]);
         }
       }
       for (let a = 0; a < 700; a++) {
@@ -2257,8 +2426,7 @@
         const x = axis ? kx * BS + (this.r() < 0.5 ? -13.8 : 13.8) : kx * BS + t, z = axis ? kz * BS + t : kz * BS + (this.r() < 0.5 ? -13.8 : 13.8);
         if (waterAt(x, z) || x > PARK_RECT.x0 && x < PARK_RECT.x1 && z > PARK_RECT.z0 && z < PARK_RECT.z1 || this.blocked(x, z, 1)) continue;
         const gy = groundHeight(x, z);
-        this.pLamp.add(x, gy, z, 0.22, 8.2, 0.22, 0, 5593696);
-        this.pLamp.add(x, gy + 8.1, z, 1.2, 0.22, 0.45, 0, 16769184);
+        this.lamp(x, gy, z, [x, z, 1.2]);
       }
       for (let a = 0; a < 600; a++) {
         const kx = rndiSeed(this, -12, 11), kz = rndiSeed(this, -12, 11);
@@ -2272,7 +2440,7 @@
         this.tree(x, z, this.rr(0.8, 1.2), groundHeight(x, z));
       }
       this.props = [];
-      const kinds = ["barrel", "bench", "bin", "crate2", "cone"];
+      const kinds = ["barrel", "bench", "bin", "crate2", "cone"].concat(Assets.has("fire_hydrant_a") ? ["hydrant", "hydrant", "hydrant", "bollard", "meter", "news", "bag"] : []);
       for (let a = 0; a < 420; a++) {
         const kx = rndiSeed(this, -11, 11), kz = rndiSeed(this, -11, 11);
         const axis = this.r() < 0.5;
@@ -2287,16 +2455,47 @@
     propMeshes() {
       const geo2 = { barrel: new T.CylinderGeometry(0.45, 0.45, 1, 10), bench: new T.BoxGeometry(1.8, 0.8, 0.6), bin: new T.CylinderGeometry(0.4, 0.35, 0.9, 8), crate2: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(0.3, 0.8, 8) };
       const colr = { barrel: 3825546, bench: 6965802, bin: 3815998, crate2: 9071162, cone: 16738842 };
+      const AM = {
+        barrel: [["barrel_03", 1], ["Barrel_01", 1]],
+        bench: [["painted_wooden_bench", 1.55]],
+        bin: [["metal_trash_can_a", 0.95], ["metal_trash_can_b", 0.95]],
+        crate2: [["wooden_military_crate", 1], ["wooden_crate_01", 1.3], ["plastic_crate_01", 1.8], ["cardboard_box_01", 1.8]],
+        cone: [["traffic_cone", 1]],
+        hydrant: [["fire_hydrant_a", 1], ["fire_hydrant_b", 1]],
+        bollard: [["bollard", 1]],
+        meter: [["parking_meter", 1]],
+        news: [["news_box", 1]],
+        bag: [["trashbag", 1.2]]
+      };
+      const keep = [];
       for (const p of this.props) {
-        const m = new T.Mesh(geo2[p.kind], new T.MeshStandardMaterial({ color: colr[p.kind], roughness: 0.8 }));
-        const h = p.kind === "cone" ? 0.4 : p.kind === "bench" ? 0.4 : p.kind === "barrel" ? 0.5 : p.kind === "bin" ? 0.45 : 0.5;
-        m.position.set(p.x, p.y + h, p.z);
-        m.castShadow = true;
+        const am = AM[p.kind];
+        const pick2 = am && am.filter((a) => Assets.has(a[0]));
+        let m, w, d, hh;
+        if (pick2 && pick2.length) {
+          const a = pick2[Math.floor(this.r() * pick2.length)];
+          m = Assets.make(a[0], { s: a[1] });
+          const sz = m.userData.size;
+          w = sz.x;
+          d = sz.z;
+          hh = sz.y;
+          m.position.set(p.x, p.y, p.z);
+        } else if (geo2[p.kind]) {
+          m = new T.Mesh(geo2[p.kind], new T.MeshStandardMaterial({ color: colr[p.kind], roughness: 0.8 }));
+          const h = p.kind === "cone" ? 0.4 : p.kind === "bench" ? 0.4 : p.kind === "barrel" ? 0.5 : p.kind === "bin" ? 0.45 : 0.5;
+          m.position.set(p.x, p.y + h, p.z);
+          m.castShadow = true;
+          w = p.kind === "bench" ? 1.8 : 1;
+          d = p.kind === "bench" ? 0.7 : 1;
+          hh = h * 2;
+        } else continue;
         m.rotation.y = rnd(0, 3);
         this.group.add(m);
         p.mesh = m;
-        p.col = Col.box(p.x, p.z, p.kind === "bench" ? 1.8 : 1, p.kind === "bench" ? 0.7 : 1, p.y, p.y + h * 2, { kind: "prop", prop: p });
+        p.col = Col.box(p.x, p.z, Math.max(w, 0.35), Math.max(d, 0.35), p.y, p.y + hh, { kind: "prop", prop: p });
+        keep.push(p);
       }
+      this.props = keep;
     },
     signs() {
       const words = ["HORIZON", "MERIDIAN TRUST", "NOODLE BAR", "ARCADE", "PIZZA", "VOLT COLA", "HOTEL", "METRO NEWS", "KARAOKE", "RECORDS", "DINER 24", "ELECTRONICS", "CINEMA", "SUSHI", "PHARMACY", "BOOKS"];
@@ -6838,7 +7037,25 @@
     tail: null,
     head: null,
     wheelM: new T.MeshStandardMaterial({ color: 1118481, roughness: 0.9 }),
+    makeModel(type, color) {
+      const names = { car: ["car_sedan", "car_hatch", "car_suv", "car_sport"], police: ["police"], van: ["van"], truck: ["truck"] }[type] || ["car_sedan"];
+      const have = names.filter((n) => Assets.has(n));
+      if (!have.length) return null;
+      const g = Assets.make(have[Math.floor(Math.random() * have.length)]);
+      const col = type === "police" ? 1447965 : color ?? pick(CAR_COLORS);
+      g.traverse((m) => {
+        if (m.isMesh && m.material.name === "paint") {
+          m.material = m.material.clone();
+          m.material.color.set(col);
+        }
+      });
+      if (type === "police") g.userData.bars = ["bar_red", "bar_blue"].map((n) => g.getObjectByName(n)).filter(Boolean);
+      const sz = g.userData.size;
+      return { g, L: sz.z, W: sz.x, H: sz.y * 0.55, type };
+    },
     make(type = "car", color) {
+      const mm = this.makeModel(type, color);
+      if (mm) return mm;
       this.tail = this.tail || new T.MeshBasicMaterial({ color: new C3(16716049).multiplyScalar(1.4) });
       this.head = this.head || new T.MeshBasicMaterial({ color: new C3(16772812).multiplyScalar(2.2) });
       const g = new T.Group();
@@ -7186,7 +7403,7 @@
     p.mesh.visible = false;
     if (p.col) p.col.dead = true;
     const pos = new V3(p.x, p.y + 0.6, p.z);
-    const col = { barrel: 3825546, bench: 6965802, bin: 3815998, crate2: 9071162, cone: 16738842 }[p.kind] || 7829367;
+    const col = { barrel: 3825546, bench: 6965802, bin: 3815998, crate2: 9071162, cone: 16738842, hydrant: 11546672, bag: 1381658, news: 2775720, meter: 4869461, bollard: 4473928 }[p.kind] || 7829367;
     FX.debris(pos, col, 10);
     Snd.sfx("crash", 0.35);
     G.stats.props = (G.stats.props || 0) + 1;
@@ -7290,6 +7507,7 @@
       if (name === "underground") I.pts.exit = new V3(O.x - W / 2 + 2, 0.5, O.z);
       box(3.2, 3, 0.1, ex, 0, name === "underground" ? 0 : ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1, am, false);
       if (this["dress_" + name]) this["dress_" + name](I, box, am, wm, O, W, D, H);
+      this.furnish(I, name);
       if (s.ruin) {
         g.traverse((m) => {
           if (m.material && m.material.color && m.isMesh && m.material !== am) m.material.color.multiplyScalar(0.7);
@@ -7298,6 +7516,31 @@
       }
       this.built[name] = I;
       return I;
+    },
+    // real furniture models (Assets) placed from a table: [asset, x, z, rotationY, {s, y, solid}]
+    deco(I, n, x, z, ry = 0, o = {}) {
+      const g = Assets.make(n, { s: o.s || 1 });
+      if (!g) return null;
+      g.position.set(x, o.y || 0, z);
+      g.rotation.y = ry;
+      I.g.add(g);
+      if (o.solid) {
+        const sz = g.userData.size, c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry));
+        I.cols.push(Col.box(I.O.x + x, I.O.z + z, sz.x * c + sz.z * sn, sz.x * sn + sz.z * c, o.y || 0, (o.y || 0) + sz.y, { kind: "bld" }));
+      }
+      return g;
+    },
+    furnish(I, name) {
+      const PI = Math.PI, S2 = { solid: true };
+      const L = {
+        apartment: [["sofa_03", -2.6, 2, 0, S2], ["coffee_table_round_01", -2.6, 3.7, 0, S2], ["ArmChair_01", -6.3, 3.3, 0.75, S2], ["side_table_01", -4.7, 4.9, 0, S2], ["wooden_bookshelf_worn", -8.45, 5, PI / 2, S2], ["dining_table", 6.3, 3.3, 0, S2], ["dining_chair_02", 5.6, 4.6, PI, S2], ["dining_chair_02", 7, 4.6, PI, S2], ["dining_chair_02", 5.6, 2, 0, S2], ["electric_stove", 8.55, 0.2, -PI / 2, S2], ["desk_lamp_arm_01", 5.3, 0.4, 0.5, { y: 0.8 }], ["drawer_cabinet", -8.5, -0.2, PI / 2, S2]],
+        hospital: [["plastic_monobloc_chair_01", -14, 8.6, PI, S2], ["plastic_monobloc_chair_01", -12.6, 8.6, PI, S2], ["plastic_monobloc_chair_01", -11.2, 8.6, PI, S2], ["plastic_monobloc_chair_01", -9.8, 8.6, PI, S2], ["wheelchair_01", -5.6, 7.2, 0.4, S2], ["drawer_cabinet", 16.3, -4, -PI / 2, S2], ["drawer_cabinet", 16.3, 2, -PI / 2, S2], ["metal_office_desk", 11.5, 7.8, PI, S2], ["plastic_monobloc_chair_01", 11.5, 6.3, 0, S2], ["hand_truck", 15.5, 9.6, 2.4, S2], ["side_table_01", -15.5, -9.8, 0, S2]],
+        lab: [["tool_cart", -13, -9, 0.3, S2], ["industrial_storage_cart", 13, -9, -0.2, S2], ["portable_welding_cart", -16, 3, 1.2, S2], ["portable_generator", 16, 5, -PI / 2, S2], ["metal_office_desk", -9, 12.2, PI, S2], ["plastic_monobloc_chair_01", -9, 10.7, 0.2, S2], ["metal_office_desk", 9, 12.2, PI, S2], ["desk_lamp_arm_01", 9.6, 12.2, 3.6, { y: 0.8 }], ["modern_wooden_cabinet", 0, 14.35, PI, S2], ["hand_truck", 18.6, -3, 0.5, S2], ["portable_searchlight", -17.5, -11.5, 0.7, { y: 0 }]],
+        nexus: [["sofa_03", -18, 10, PI, S2], ["sofa_02", -12.5, 12.2, PI, S2], ["coffee_table_round_01", -15.4, 8, 0, S2], ["sofa_03", 18, 10, PI, S2], ["coffee_table_round_01", 15, 8, 0, S2], ["ArmChair_01", 10.5, 11.2, PI - 0.6, S2], ["ArmChair_01", -8.5, 11.2, PI + 0.6, S2], ["modern_wooden_cabinet", -21.2, 0, PI / 2, S2], ["modern_wooden_cabinet", 21.2, 0, -PI / 2, S2], ["wooden_bookshelf_worn", -21.3, -8.5, PI / 2, S2], ["wooden_bookshelf_worn", 21.3, -8.5, -PI / 2, S2], ["metal_office_desk", 0, 15.6, PI, S2]],
+        underground: [["barrel_stove", -26, -8.2, 0, S2], ["barrel_03", -24.6, -8.6, 0, S2], ["barrel_03", -25.5, -7.4, 0, S2], ["wooden_military_crate", -14, 8.4, 0.1, S2], ["wooden_military_crate", -14, 8.4, 0.1, { y: 0.46 }], ["wooden_crate_01", 0, 8.6, 0.3, S2], ["portable_generator", 12, -8.2, 3.14, S2], ["hand_truck", 28, 8.4, 0.6, S2], ["wooden_military_crate", 30, -8.4, -0.2, S2], ["Barrel_01", 31, -7.6, 0, S2], ["tool_cart", 4, -8.4, 0, S2]],
+        base: [["wooden_military_crate", -16, 11, 0.2, S2], ["wooden_military_crate", -16, 11, 0.2, { y: 0.46 }], ["wooden_military_crate", -13.7, 12, -0.1, S2], ["Barrel_01", 16, 11.5, 0, S2], ["Barrel_01", 17.2, 12, 0, S2], ["barrel_03", 15.4, 12.4, 0, S2], ["tool_cart", 18.5, 8, -PI / 2, S2], ["portable_generator", -18.5, 4, PI / 2, S2], ["portable_searchlight", -16, 11, 0.4, { y: 0.92 }], ["industrial_storage_cart", 18.5, -4, -PI / 2, S2], ["hand_truck", -19.5, -9, 0.6, S2]]
+      }[name] || [];
+      for (const [n, x, z, ry, o] of L) this.deco(I, n, x, z, ry, o);
     },
     desk(I, x, z, w, mat) {
       return I.box(w, 0.9, 1.6, x, 0, z, mat);
@@ -11708,11 +11951,13 @@
     }
   };
   window.addEventListener("load", () => {
-    try {
-      Game.init();
-    } catch (e) {
-      console.error(e);
-      document.body.insertAdjacentHTML("beforeend", '<pre style="position:fixed;inset:0;background:#200;color:#fcc;padding:20px;z-index:99999;white-space:pre-wrap">' + (e.stack || e) + "</pre>");
-    }
+    Assets.load().catch((e) => console.warn("assets", e)).then(() => {
+      try {
+        Game.init();
+      } catch (e) {
+        console.error(e);
+        document.body.insertAdjacentHTML("beforeend", '<pre style="position:fixed;inset:0;background:#200;color:#fcc;padding:20px;z-index:99999;white-space:pre-wrap">' + (e.stack || e) + "</pre>");
+      }
+    });
   });
 })();

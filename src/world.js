@@ -279,6 +279,7 @@ const World = {
     if (ruin) { this.setTime(17.8); this.setWeather(1, true); } if (alt) { this.setTime(22.5); this.setWeather(0, true); } if (field) { this.setTime(2); this.setWeather(0, true); }
   },
   update(dt, cam, player) {
+    Assets.cull(cam.position, G.rawDt || 0.016);
     UNI.uTime.value += dt; this.waterNormal.offset.x += dt * 0.004; this.waterNormal.offset.y += dt * 0.0025;
     if (!this.freezeTime && G.state !== 'menu') this.hour = (this.hour + this.timeRate * dt) % 24; else if (G.state === 'menu') this.hour = (this.hour + this.timeRate * 0.5 * dt) % 24;
     this.envT += dt;
