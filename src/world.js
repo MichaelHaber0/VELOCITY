@@ -226,7 +226,13 @@ const World = {
   buildWater() {
     const c = makeCanvas(256, 256, (g, w, h) => { const im = g.createImageData(w, h); const hf = new Float32Array(w * h); for (let o = 0; o < 4; o++) { const f = 2 << o, ph = Math.random() * 6; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) hf[y * w + x] += Math.sin((x / w) * TAU * f + ph + Math.sin((y / h) * TAU * f * 0.5) * 2) * Math.cos((y / h) * TAU * (f + 1) + ph) / (1 + o); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = hf[y * w + (x - 1 + w) % w], r = hf[y * w + (x + 1) % w], u = hf[((y - 1 + h) % h) * w + x], d = hf[((y + 1) % h) * w + x]; const k = (y * w + x) * 4; im.data[k] = 128 + (l - r) * 40; im.data[k + 1] = 128 + (u - d) * 40; im.data[k + 2] = 255; im.data[k + 3] = 255; } g.putImageData(im, 0, 0); });
     const nm = new T.CanvasTexture(c); nm.wrapS = nm.wrapT = T.RepeatWrapping; nm.repeat.set(60, 60); this.waterNormal = nm;
-    const mat = new T.MeshStandardMaterial({ color: 0x0a3347, roughness: 0.06, metalness: 0.4, normalMap: nm, normalScale: new T.Vector2(0.6, 0.6), transparent: true, opacity: 0.93, envMapIntensity: 1.4 });
+    const mat = new T.MeshStandardMaterial({ color: 0x1b5d77, roughness: 0.1, metalness: 0.05, normalMap: nm, normalScale: new T.Vector2(0.9, 0.9), transparent: true, opacity: 0.94, envMapIntensity: 1.6 });
+    mat.onBeforeCompile = (sh) => { // second, finer normal layer scrolling the other way
+      sh.uniforms.uTime = UNI.uTime;
+      sh.fragmentShader = 'uniform float uTime;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `
+        { vec3 m1 = texture2D(normalMap, vNormalMapUv).xyz * 2. - 1.; vec3 m2 = texture2D(normalMap, vNormalMapUv * 2.7 + vec2(uTime * 0.012, -uTime * 0.009)).xyz * 2. - 1.;
+          vec3 mapN = normalize(vec3(m1.xy + m2.xy * 0.7, m1.z)); mapN.xy *= normalScale; normal = normalize(tbn * mapN); }`);
+    };
     const mk = (x0, z0, x1, z1) => { const m = new T.Mesh(new T.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2); this.group.add(m); return m; };
     mk(RIVER.x0, -1700, RIVER.x1, 1700); mk(948, 360, 1800, 1800); mk(-120, 1200, 1800, 1800);
     const lake = new T.Mesh(new T.CircleGeometry(1, 48), mat); lake.rotation.x = -Math.PI / 2; lake.scale.set(LAKE.rx, LAKE.rz, 1); lake.position.set(LAKE.x, 0.06, LAKE.z); this.group.add(lake);

@@ -1569,7 +1569,13 @@
       nm.wrapS = nm.wrapT = T.RepeatWrapping;
       nm.repeat.set(60, 60);
       this.waterNormal = nm;
-      const mat = new T.MeshStandardMaterial({ color: 668487, roughness: 0.06, metalness: 0.4, normalMap: nm, normalScale: new T.Vector2(0.6, 0.6), transparent: true, opacity: 0.93, envMapIntensity: 1.4 });
+      const mat = new T.MeshStandardMaterial({ color: 1793399, roughness: 0.1, metalness: 0.05, normalMap: nm, normalScale: new T.Vector2(0.9, 0.9), transparent: true, opacity: 0.94, envMapIntensity: 1.6 });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uTime = UNI.uTime;
+        sh.fragmentShader = "uniform float uTime;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>", `
+        { vec3 m1 = texture2D(normalMap, vNormalMapUv).xyz * 2. - 1.; vec3 m2 = texture2D(normalMap, vNormalMapUv * 2.7 + vec2(uTime * 0.012, -uTime * 0.009)).xyz * 2. - 1.;
+          vec3 mapN = normalize(vec3(m1.xy + m2.xy * 0.7, m1.z)); mapN.xy *= normalScale; normal = normalize(tbn * mapN); }`);
+      };
       const mk = (x0, z0, x1, z1) => {
         const m = new T.Mesh(new T.PlaneGeometry(x1 - x0, z1 - z0), mat);
         m.rotation.x = -Math.PI / 2;
