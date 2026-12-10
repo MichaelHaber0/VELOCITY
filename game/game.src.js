@@ -631,7 +631,7 @@ const World = {
             float dcl=roadX&&!roadZ?rx:(roadZ&&!roadX?rz:99.);
             float wear=exp(-pow((dcl-3.)/1.7,2.))+exp(-pow((dcl-9.)/1.7,2.)); col*=1.-0.16*wear; gRough-=0.14*wear;
             float pch=smoothstep(0.7,0.74,gn(p*0.11+3.7)); col*=1.-0.12*pch; gRough+=0.1*pch;
-            float crk=1.-smoothstep(0.0,0.035,abs(gn(p*0.55)-0.5)); crk*=smoothstep(0.35,0.7,gn(p*0.05)); col*=1.-0.55*crk;
+            float crk=1.-smoothstep(0.0,0.012,abs(gn(p*0.55)-0.5)); crk*=smoothstep(0.45,0.75,gn(p*0.05)); col*=1.-0.22*crk;
             float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
             float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
