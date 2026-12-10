@@ -45,6 +45,27 @@ function emblemTex(kind, col, c2) {
     }
   }); _emblemCache[key] = t; return t;
 }
+
+// grayscale relief map for the torso: pecs, abs, linea alba, ribs (u=0.5 is the chest centre line)
+let _torsoBump = null;
+function torsoBump() {
+  if (_torsoBump) return _torsoBump;
+  const W = 256, H = 512, tx = new T.CanvasTexture(makeCanvas(W, H, (g) => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, W, H); const cx = W / 2;
+    const groove = (w, a, fn) => { g.save(); g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = w; g.lineCap = 'round'; g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 5; g.beginPath(); fn(); g.stroke(); g.restore(); };
+    const bulge = (x, y, rx, ry, a) => { g.save(); g.translate(x, y); g.scale(rx, ry); const r = g.createRadialGradient(0, 0, 0, 0, 0, 1); r.addColorStop(0, `rgba(255,255,255,${a})`); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); };
+    for (const sd of [-1, 1]) { bulge(cx + sd * 33, 190, 36, 30, 0.55); for (let r = 0; r < 3; r++) for (const c of [0.5]) bulge(cx + sd * 15, 280 + r * 58, 20, 26, 0.32); }
+    bulge(cx, 130, 60, 26, 0.18);
+    groove(4, 0.8, () => { g.moveTo(cx, 160); g.lineTo(cx, 420); });
+    for (let r = 0; r < 3; r++) groove(3.2, 0.7, () => { const y = 279 + r * 58; g.moveTo(cx - 32, y); g.quadraticCurveTo(cx, y + 6, cx + 32, y); });
+    for (const sd of [-1, 1]) {
+      groove(4, 0.75, () => { g.moveTo(cx + sd * 3, 232); g.bezierCurveTo(cx + sd * 30, 240, cx + sd * 56, 232, cx + sd * 66, 205); });
+      for (let r = 0; r < 4; r++) groove(2.6, 0.5, () => { const y = 238 + r * 26; g.moveTo(cx + sd * 66, y); g.lineTo(cx + sd * 84, y + 12); });
+      groove(3, 0.5, () => { g.moveTo(cx + sd * 36, 168); g.quadraticCurveTo(cx + sd * 60, 150, cx + sd * 74, 150); });
+    }
+  }));
+  tx.colorSpace = T.NoColorSpace; tx.anisotropy = 8; _torsoBump = tx; return tx;
+}
 function suitTex(design, c1, c2) {
   const key = design + c1 + c2; if (_suitCache[key]) return _suitCache[key];
   const t = canvasTex(128, 128, (g, w, h) => {
@@ -138,7 +159,70 @@ const UG = {};
 function ug() { if (UG.sph) return UG; UG.sph = new T.SphereGeometry(1, 16, 11); UG.sphL = new T.SphereGeometry(1, 9, 6); UG.box = new T.BoxGeometry(1, 1, 1); UG.cyl = new T.CylinderGeometry(1, 1, 1, 10, 1); UG.cone = new T.ConeGeometry(1, 1, 8, 1); return UG; }
 const _mx = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new V3(), _sc = new V3();
 function MX(x, y, z, rx, ry, rz, sx, sy, sz) { _e.set(rx, ry, rz); _q.setFromEuler(_e); _p.set(x, y, z); _sc.set(sx, sy, sz); return _mx.compose(_p, _q, _sc).clone(); }
-function Parts() { const m = new Map(); return { add(j, g, mat, mx) { let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
+function Parts() { const m = new Map(); return { mute: false, pre: new Map(), add(j, g, mat, mx) { if (this.mute) return; const pm = this.pre.get(j); if (pm) mx = mx ? pm.clone().multiply(mx) : pm; let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
+
+// ---------- sculpted realistic hero body (skinned mesh from src/bodydata.js, built by tools/make_body.py) ----------
+const RB = (() => {
+  if (typeof BODY_META === 'undefined' || typeof BODY_B64 === 'undefined') return null;
+  try {
+    const S = 0.0035, ZC = 46, SOLE = -0.099, m = BODY_META, n = m.n, nt = m.t;
+    const bin = atob(BODY_B64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    let off = 0; const take = (b) => { const r = u8.buffer.slice(off, off + b); off += b; return r; };
+    const pos16 = new Int16Array(take(n * 6)), idx16 = new Uint16Array(take(nt * 6)), ti = new Uint8Array(take(n * 4)), tw = new Uint8Array(take(n * 4)), zone = new Uint8Array(take(n)), zt = new Uint8Array(take(n));
+    const tf = (p) => new V3((p[0] - m.xc) * S, (p[1] - m.ymin) * S + SOLE, (p[2] - ZC) * S);
+    const lp = {}; for (const k in m.lm) lp[k] = tf(m.lm[k]);
+    const pos = new Float32Array(n * 3), sw = new Float32Array(n * 4), zf = new Float32Array(n), tzf = new Float32Array(n), si = new Uint16Array(n * 4);
+    for (let i = 0; i < n; i++) { pos[3 * i] = (pos16[3 * i] / 100 - m.xc) * S; pos[3 * i + 1] = (pos16[3 * i + 1] / 100 - m.ymin) * S + SOLE; pos[3 * i + 2] = (pos16[3 * i + 2] / 100 - ZC) * S; zf[i] = zone[i]; tzf[i] = zt[i] / 255; for (let k = 0; k < 4; k++) { si[4 * i + k] = ti[4 * i + k]; sw[4 * i + k] = tw[4 * i + k] / 255; } }
+    const geom = new T.BufferGeometry(); geom.setAttribute('position', new T.BufferAttribute(pos, 3)); geom.setIndex(new T.BufferAttribute(idx16, 1)); geom.computeVertexNormals();
+    geom.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); geom.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); geom.setAttribute('aZone', new T.BufferAttribute(zf, 1)); geom.setAttribute('aZt', new T.BufferAttribute(tzf, 1));
+    // bind pose (A-pose) world matrices, one per bone; limb bones are rotated so their local -Y runs along the limb
+    const down = new V3(0, -1, 0), bm = (pt, to) => { const q = new T.Quaternion(); if (to) q.setFromUnitVectors(down, to.clone().sub(pt).normalize()); return new T.Matrix4().compose(pt, q, new V3(1, 1, 1)); };
+    const L = lp, bindW = [bm(L.pelvis), bm(L.spine), bm(L.neck), bm(L.head), bm(L.shL, L.elL), bm(L.elL, L.wrL), bm(L.wrL, L.tipL), bm(L.shR, L.elR), bm(L.elR, L.wrR), bm(L.wrR, L.tipR), bm(L.hpL, L.knL), bm(L.knL, L.anL), bm(L.hpR, L.knR), bm(L.knR, L.anR)];
+    const inv = bindW.map((x) => x.clone().invert());
+    const len = { u: L.shL.distanceTo(L.elL), f: L.elL.distanceTo(L.wrL), t: L.hpL.distanceTo(L.knL), s: L.knL.distanceTo(L.anL) };
+    const eyeL = tf(m.eyeL), eyeR = tf(m.eyeR);
+    // skull fit (head-local, for hair / cowl pieces authored around the stylised head ellipsoid)
+    const hj = L.head, fit = new T.Matrix4().compose(new V3(0, (L.top.y + 0.2 * (hj.y - L.top.y) - hj.y) * 0 + 0.077, 0.04), new T.Quaternion(), new V3(0.78, 0.89, 0.81));
+    const hfit = new T.Matrix4().multiplyMatrices(new T.Matrix4().makeTranslation(0, 0.076, 0.046), new T.Matrix4().multiplyMatrices(new T.Matrix4().makeScale(0.92, 0.98, 1.1), new T.Matrix4().makeTranslation(0, -0.11, 0)));
+    return { lp, len, geom, inv, eyeL, eyeR, hfit };
+  } catch (e) { console.warn('realistic body unavailable', e); return null; }
+})();
+function realBodyMat(app, skinHex, hood) {
+  const U = { uSkin: { value: new C3(skinHex) }, uC1: { value: new C3(app.c1) }, uC2: { value: new C3(app.c2) }, uGlove: { value: new C3(app.glovesCol) }, uBoot: { value: new C3(app.bootsCol) }, uLight: { value: new C3(app.lightning) }, uEye: { value: new C3(app.eye) },
+    uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight };
+  const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.1 });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone=aZone; vZt=aZt; vObj=position; vNObj=normal;');
+    sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR; uniform float uDesign,uHood,uNight;
+    ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float gR=0.5, gM=0.1, gGlow=0.; vec3 bcol;
+    {
+      int z=int(vZone+0.5); float y=vObj.y, x=vObj.x; vec3 suit=uC1;
+      if(uDesign>0.5&&uDesign<1.5) suit=mix(uC1,uC2,step(0.,x));
+      else if(uDesign>1.5&&uDesign<2.5) suit=mix(uC1,uC1*0.45,step(0.5,fract(y*9.)));
+      else if(uDesign>2.5&&uDesign<3.5) suit=mix(uC1,uC2,step(abs(y-1.36),0.07));
+      else if(uDesign>3.5&&uDesign<4.5){ suit=uC1*0.3; suit=mix(suit,uC2,step(0.9,fract((x*0.6+y*0.9)*8.))); }
+      else if(uDesign>4.5) suit=mix(uC1,uC2,clamp((y-0.2)/1.6,0.,1.));
+      float belt=step(abs(y-1.03),0.024)*step(abs(x),0.165);
+      if(uDesign<0.5) suit=mix(suit,uC2,belt);
+      gR=0.58; gM=0.06; bcol=suit;
+      if(z==9){ vec3 ec=(x<0.)?uEyeL:uEyeR; float f=normalize(vObj-ec).z; bcol=vec3(0.93,0.92,0.9); bcol=mix(bcol,uEye*(0.5+0.9*smoothstep(0.9,0.82,f)),smoothstep(0.8,0.83,f)); bcol=mix(bcol,vec3(0.015),smoothstep(0.953,0.962,f)); gR=0.12; gM=0.; }
+      else if(z==0||z==10){ bcol=uSkin; gR=0.55; gM=0.; }
+      else if(z==4){ bcol=uGlove; gR=0.5; gM=0.3; }
+      else if(z==3 && vZt>0.62){ bcol=uGlove; gR=0.5; gM=0.3; }
+      else if(z==8){ bcol=uBoot; gR=0.45; gM=0.35; }
+      else if(z==7 && vZt>0.4){ bcol=mix(uBoot,uC2,step(abs(vZt-0.4),0.025)); gR=0.45; gM=0.35; }
+      if(z==1){ float nk=smoothstep(1.485,1.51,y)*(1.-smoothstep(0.07,0.1,abs(x))); bcol=mix(bcol,mix(uSkin,suit,uHood),nk); if(nk>0.5&&uHood<0.5){ gR=0.55; gM=0.; } }
+      float lat=(1.-smoothstep(0.006,0.011,abs(vObj.z+0.004)))*smoothstep(0.6,0.85,abs(vNObj.x)); if(uDesign<3.5&&(z==1||z==2||z==3||z==5||z==6||(z==7&&vZt<0.4))) gGlow=lat;
+      diffuseColor.rgb=bcol;
+    }`).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor=gR; metalnessFactor=gM;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += uLight*1.3*gGlow + (vZone<0.5||vZone>8.5?uSkin*0.05:vec3(0.));
+      { float rf=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); totalEmissiveRadiance += vec3(0.30,0.42,0.7)*rf*(0.22+0.55*uNight); }`);
+  };
+  m.customProgramCacheKey = () => 'realbody'; return m;
+}
 const BODY = [{ w: 0.36, t: 0.2, lr: 0.075, ar: 0.045 }, { w: 0.42, t: 0.22, lr: 0.085, ar: 0.05 }, { w: 0.48, t: 0.24, lr: 0.092, ar: 0.058 }, { w: 0.56, t: 0.3, lr: 0.105, ar: 0.062 }];
 const Char = {
   mat(color, rough = 0.7, metal = 0.05, extra) { const m = new T.MeshStandardMaterial(Object.assign({ color: new C3(color), roughness: rough, metalness: metal }, extra)); return this.rim(m); },
@@ -156,36 +240,38 @@ const Char = {
   boxm(w, h, d, mat) { const m = new T.Mesh(geo('box', () => new T.BoxGeometry(1, 1, 1)), mat); m.scale.set(w, h, d); m.castShadow = true; return m; },
   build(app, o = {}) {
     app = Object.assign({}, DEFAULT_APP, app || {}); const hero = !!o.hero, detail = o.detail !== false; const B = BODY[app.body] || BODY[1]; ug();
-    const root = new T.Group(); const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1); const h = { group: root, app, hero, a: { mode: 'idle', phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
+    const real = !!(o.real && hero && RB); const root = new T.Group(); const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1); const h = { group: root, app, hero, a: { mode: 'idle', phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
     const SEG = detail ? 18 : 10, skinHex = SKINS[app.skin % SKINS.length] || app.skinHex || '#d9a37c';
     const skin = this.mat(skinHex, 0.58, 0.0, { emissive: new C3(skinHex).multiplyScalar(0.06) }), hairM = this.mat(app.hairColor, 0.45, 0.12, { map: hairTex(), bumpMap: hairTex(), bumpScale: 0.6 });
     const suitMap = hero ? suitTex(app.suit, app.c1, app.c2) : null; const fab = { roughness: 0.62, metalness: 0.12 };
     const topM = hero ? this.mat(0xffffff, 0.42, 0.28, { map: suitMap }) : this.mat(app.outfitCol, 0.88), botM = hero ? this.mat(0xffffff, 0.42, 0.28, { map: suitMap }) : this.mat(app.bottomCol, 0.85);
     const bootM = this.mat(hero ? app.bootsCol : (o.shoe || '#2a2a2a'), 0.45, hero ? 0.45 : 0.1), gloveM = this.mat(hero ? app.glovesCol : skinHex, 0.5, hero ? 0.35 : 0);
     const accM = hero ? this.mat(app.c2, 0.35, 0.55) : null, glowM = hero ? new T.MeshBasicMaterial({ color: new C3(app.lightning).multiplyScalar(2.2), toneMapped: false }) : null;
+    const torsoM = hero ? this.mat(0xffffff, 0.42, 0.28, { map: suitMap, bumpMap: torsoBump(), bumpScale: 2.4 }) : topM;
     h.mats = { skin, hair: hairM, top: topM, bot: botM };
     const J = (p, x, y, z) => { const g = new T.Group(); g.position.set(x, y, z); p.add(g); return g; };
-    const pelvis = J(root, 0, 0.93, 0); h.pelvis = pelvis; const spine = J(pelvis, 0, 0.04, 0); h.spine = spine;
-    const P = Parts(), add = (j, g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => P.add(j, g, m, MX(x, y, z, rx, ry, rz, sx, sy, sz));
+    const LP = real ? RB.lp : null, dv = (a, b) => [a.x - b.x, a.y - b.y, a.z - b.z];
+    const pelvis = real ? J(root, LP.pelvis.x, LP.pelvis.y, LP.pelvis.z) : J(root, 0, 0.93, 0); h.pelvis = pelvis; h.py = pelvis.position.y; const spine = real ? J(pelvis, ...dv(LP.spine, LP.pelvis)) : J(pelvis, 0, 0.04, 0); h.spine = spine;
+    const P = Parts(); P.mute = real; const add = (j, g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => P.add(j, g, m, MX(x, y, z, rx, ry, rz, sx, sy, sz));
     const sph = (j, m, r, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => add(j, detail ? UG.sph : UG.sphL, m, x, y, z, rx, ry, rz, r * sx, r * sy, r * sz), bx = (j, m, w, hh, d, x, y, z, rx, ry, rz) => add(j, UG.box, m, x, y, z, rx || 0, ry || 0, rz || 0, w, hh, d);
     // --- torso / hips ---
     const tk = [{ y: -0.12, rx: B.w * 0.4, rz: B.t * 0.47 }, { y: 0.04, rx: B.w * 0.385, rz: B.t * 0.44 }, { y: 0.18, rx: B.w * 0.44, rz: B.t * 0.49 }, { y: 0.33, rx: B.w * 0.53, rz: B.t * 0.56 }, { y: 0.44, rx: B.w * 0.56, rz: B.t * 0.5 }, { y: 0.51, rx: B.w * 0.42, rz: B.t * 0.4 }, { y: 0.555, rx: B.w * 0.2, rz: B.t * 0.28 }, { y: 0.585, rx: 0.025, rz: 0.025 }];
-    const tr = ringsFrom(tk, 20); P.add(spine, loft(tr.slice().reverse(), SEG, 2.5), topM); const rzAt = (y) => { for (let i = 0; i < tr.length - 1; i++) { if (y >= tr[i].y && y <= tr[i + 1].y) return lerp(tr[i].rz, tr[i + 1].rz, (y - tr[i].y) / (tr[i + 1].y - tr[i].y)); } return B.t * 0.5; };
+    const tr = ringsFrom(tk, 20); P.add(spine, loft(tr.slice().reverse(), SEG, 2.5), torsoM); const rzAt = (y) => { for (let i = 0; i < tr.length - 1; i++) { if (y >= tr[i].y && y <= tr[i + 1].y) return lerp(tr[i].rz, tr[i + 1].rz, (y - tr[i].y) / (tr[i + 1].y - tr[i].y)); } return B.t * 0.5; };
     const rxAt = (y) => { for (let i = 0; i < tr.length - 1; i++) { if (y >= tr[i].y && y <= tr[i + 1].y) return lerp(tr[i].rx, tr[i + 1].rx, (y - tr[i].y) / (tr[i + 1].y - tr[i].y)); } return B.w * 0.5; };
     const hk = [{ y: 0.07, rx: B.w * 0.41, rz: B.t * 0.45 }, { y: 0.0, rx: B.w * 0.45, rz: B.t * 0.5, cz: -0.008 }, { y: -0.09, rx: B.w * 0.46, rz: B.t * 0.52, cz: -0.01 }, { y: -0.16, rx: B.w * 0.4, rz: B.t * 0.45 }, { y: -0.2, rx: B.w * 0.18, rz: B.t * 0.22 }, { y: -0.215, rx: 0.02, rz: 0.02 }];
     P.add(pelvis, loft(ringsFrom(hk, 14), SEG, 2.4), botM);
     // --- neck / head joint ---
-    const neck = J(spine, 0, 0.55, 0); const headJ = J(neck, 0, 0.06, 0); h.head = headJ; const hood = hero && app.mask >= 2;
+    const neck = real ? J(spine, ...dv(LP.neck, LP.spine)) : J(spine, 0, 0.55, 0); const headJ = real ? J(neck, ...dv(LP.head, LP.neck)) : J(neck, 0, 0.06, 0); if (!real) headJ.scale.setScalar(0.88); h.head = headJ; const hood = hero && app.mask >= 2;
     P.add(neck, loft(ringsFrom([{ y: 0.12, rx: 0.045, rz: 0.045 }, { y: 0.04, rx: 0.05, rz: 0.052 }, { y: -0.04, rx: 0.056, rz: 0.06 }], 6), 10, 2.2), hood ? topM : skin);
     // --- arms ---
     const shW = B.w / 2 + B.ar + 0.015, shY = 0.47; const sleeveLong = hero || app.outfit !== 0; const ar = B.ar;
     const uaP = [[0, ar * 1.05], [0.3, ar * 1.16], [0.7, ar * 0.96], [1, ar * 0.86]], faP = [[0, ar * 0.88], [0.22, ar * 0.95], [0.6, ar * 0.76], [1, ar * 0.6]];
     const uaG = limbGeo(0.3, uaP, detail ? 12 : 8), faG = limbGeo(0.27, faP, detail ? 12 : 8), uaS = limbGeo(0.16, [[0, ar * 1.14], [0.5, ar * 1.26], [1, ar * 1.22]], detail ? 12 : 8);
     const mkArm = (s) => {
-      const sh = J(spine, s * shW, shY, 0); sph(sh, topM, ar * 1.12, 0, 0.005, 0, 1, 0.95, 1); P.add(sh, uaG, sleeveLong ? topM : skin);
+      const sh = real ? J(spine, ...dv(s < 0 ? LP.shL : LP.shR, LP.spine)) : J(spine, s * shW, shY, 0); sph(sh, topM, ar * 1.12, 0, 0.005, 0, 1, 0.95, 1); P.add(sh, uaG, sleeveLong ? topM : skin);
       if (!sleeveLong) P.add(sh, uaS, topM);
-      const el = J(sh, 0, -0.3, 0); sph(el, sleeveLong ? (hero ? botM : topM) : skin, ar * 0.9, 0, 0, 0); P.add(el, faG, hero ? botM : (sleeveLong ? topM : skin));
-      const hm = hero ? gloveM : skin; const hand = J(el, 0, -0.3, 0);
+      const el = J(sh, 0, real ? -RB.len.u : -0.3, 0); sph(el, sleeveLong ? (hero ? botM : topM) : skin, ar * 0.9, 0, 0, 0); P.add(el, faG, hero ? botM : (sleeveLong ? topM : skin));
+      const hm = hero ? gloveM : skin; const hand = J(el, 0, real ? -RB.len.f : -0.3, 0);
       sph(hand, hm, 0.045, 0, -0.03, 0.0, 0.85, 1.15, 0.55);
       if (detail) { for (let i = 0; i < 4; i++) { add(hand, UG.cyl, hm, (i - 1.5) * 0.0165, -0.088, 0.012, 0.35, 0, 0, 0.0085, 0.056, 0.0085); } add(hand, UG.cyl, hm, s * -0.034, -0.045, 0.02, 0.4, 0, s * -0.7, 0.0095, 0.045, 0.0095); } else sph(hand, hm, 0.04, 0, -0.07, 0.01, 0.9, 1.1, 0.6);
       if (hero && app.gloves === 0) { P.add(el, limbGeo(0.12, [[0, ar * 0.7], [0.6, ar * 0.78], [1, ar * 0.9]], 10), gloveM, MX(0, -0.17, 0, 0, 0, 0, 1, 1, 1)); }
@@ -198,15 +284,15 @@ const Char = {
     const lr = B.lr; const thP = [[0, lr * 1.22], [0.25, lr * 1.18], [0.7, lr * 0.95], [1, lr * 0.8]], shP = [[0, lr * 0.8], [0.2, lr * 0.88], [0.55, lr * 0.68], [1, lr * 0.52]];
     const thG = limbGeo(0.46, thP, detail ? 12 : 8, 0.95), shG = limbGeo(0.44, shP, detail ? 12 : 8, 0.95);
     const mkLeg = (s) => {
-      const hp = J(pelvis, s * B.w * 0.26, -0.06, 0); P.add(hp, thG, botM); sph(hp, botM, lr * 1.1, 0, 0.01, 0);
-      const kn = J(hp, 0, -0.46, 0); sph(kn, botM, lr * 0.82, 0, 0, 0.005); P.add(kn, shG, botM);
+      const hp = real ? J(pelvis, ...dv(s < 0 ? LP.hpL : LP.hpR, LP.pelvis)) : J(pelvis, s * B.w * 0.26, -0.06, 0); P.add(hp, thG, botM); sph(hp, botM, lr * 1.1, 0, 0.01, 0);
+      const kn = J(hp, 0, real ? -RB.len.t : -0.46, 0); sph(kn, botM, lr * 0.82, 0, 0, 0.005); P.add(kn, shG, botM);
       // foot
       const sole = hero || app.boots !== 3 ? bootM : this.mat('#e8e8e8', 0.6); const bt = hero ? app.boots : 3;
       const fk = [{ y: -0.08, rx: 0.036, rz: 0.04 }, { y: -0.03, rx: 0.046, rz: 0.044 }, { y: 0.07, rx: 0.052, rz: 0.04 }, { y: 0.15, rx: 0.05, rz: 0.028 }, { y: 0.215, rx: 0.036, rz: 0.017 }, { y: 0.235, rx: 0.016, rz: 0.008 }];
       const fg = loft(ringsFrom(fk, 10), 10, 2.6); fg.rotateX(Math.PI / 2); // along +z (toe)
       P.add(kn, fg, bootM, MX(0, -0.455, -0.02, 0, 0, 0, bt === 1 ? 1.12 : 1, bt === 1 ? 1.12 : 1, 1.02));
       if (bt !== 3 || true) bx(kn, sole, 0.1, 0.018, 0.27, 0, -0.5, 0.06);
-      if (hero && bt <= 2) { P.add(kn, limbGeo(0.22, [[0, lr * 0.86], [0.5, lr * 0.74], [1, lr * 0.66]].map(([t, r]) => [t, r * (bt === 1 ? 1.12 : 1.04)]), 12, 0.95), bootM, MX(0, -0.22, 0, 0, 0, 0, 1, 1, 1)); bx(kn, accM, lr * 1.55, 0.02, lr * 1.55, 0, -0.225, 0); }
+      if (hero && bt <= 2) { P.add(kn, limbGeo(0.2, [[0, lr * 0.74], [0.45, lr * 0.64], [1, lr * 0.58]].map(([t, r]) => [t, r * (bt === 1 ? 1.14 : 1.05)]), 12, 0.95), bootM, MX(0, -0.255, 0, 0, 0, 0, 1, 1, 1)); bx(kn, accM, lr * 1.42, 0.012, lr * 1.42, 0, -0.258, 0); }
       if (bt === 2 && hero) { bx(kn, accM, 0.014, 0.1, 0.2, s * 0.085, -0.3, -0.05, 0.4); }
       if (hero && app.suit === 2) { bx(kn, accM, 0.13, 0.13, 0.08, 0, 0, lr * 0.85); }
       if (hero && glowM && app.suit !== 4) { const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new V3(s * (lr * lerp(1.15, 0.8, t) + 0.004), -0.46 * t, 0)); } P.add(hp, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 8, 0.0055, 4, false), glowM); const p2 = []; for (let i = 0; i <= 6; i++) { const t = i / 6; p2.push(new V3(s * (lr * lerp(0.82, 0.55, t) + 0.004), -0.2 * t - 0.02, 0)); } P.add(kn, new T.TubeGeometry(new T.CatmullRomCurve3(p2), 6, 0.005, 4, false), glowM); }
@@ -225,18 +311,19 @@ const Char = {
     }
     // --- hero extras ---
     if (hero) {
-      const em = new T.Mesh(geo('plane', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: emblemTex(app.emblem, app.emblemCol, app.c2), transparent: true, toneMapped: false })); em.material.color.setScalar(1.4); em.scale.set(0.2, 0.2, 1); em.position.set(0, 0.34, rzAt(0.34) + 0.016); spine.add(em);
+      const em = new T.Mesh(geo('plane', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: emblemTex(app.emblem, app.emblemCol, app.c2), transparent: true, toneMapped: false })); em.material.color.setScalar(1.4); em.scale.set(real ? 0.17 : 0.2, real ? 0.17 : 0.2, 1); if (real) em.position.set(0, 0.29, 0.126); else em.position.set(0, 0.34, rzAt(0.34) + 0.016); spine.add(em);
       P.add(pelvis, loft(ringsFrom([{ y: 0.075, rx: B.w * 0.43, rz: B.t * 0.455 }, { y: 0.05, rx: B.w * 0.44, rz: B.t * 0.465 }, { y: 0.0, rx: B.w * 0.45, rz: B.t * 0.47 }, { y: -0.01, rx: B.w * 0.44, rz: B.t * 0.46 }], 4), SEG, 2.4), accM); bx(pelvis, glowM, 0.045, 0.035, 0.012, 0, 0.03, B.t * 0.47 + 0.004);
       if (app.suit === 2) { const pl = this.mat(app.c2, 0.4, 0.6); bx(spine, pl, B.w * 0.92, 0.2, 0.02, 0, 0.36, rzAt(0.36) + 0.006); em.position.z += 0.012; for (const sd of [-1, 1]) sph(spine, pl, 1, sd * (shW - 0.01), shY + 0.02, 0, 0.085, 0.045, 0.085); }
       if (glowM && app.suit !== 4) for (const sd of [-1, 1]) { const pts = []; for (let i = 0; i <= 8; i++) { const y = lerp(0.46, 0.05, i / 8), th = 1.05, sn = Math.sin(th), cs = Math.cos(th); pts.push(new V3(sd * (rxAt(y) * Math.pow(sn, 0.83) + 0.004), y, rzAt(y) * Math.pow(cs, 0.83) + 0.004)); } P.add(spine, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 10, 0.006, 4, false), glowM); }
     }
     // --- head ---
+    P.mute = false; if (real) P.pre.set(headJ, RB.hfit);
     const fv = [[1, 1, 1], [0.94, 1.06, 0.98], [1.06, 0.97, 1.04], [1.0, 1.0, 1.06], [1.04, 0.98, 1]][app.face % 5]; h.fv = fv;
     const faceMat = hood ? skin : new T.MeshStandardMaterial({ map: faceTex(app, detail ? 1024 : 512), roughness: 0.58, metalness: 0, emissive: new C3(skinHex).multiplyScalar(0.06) });
-    const head = new T.Mesh(headGeo(app.face, detail ? 1 : 0), faceMat); head.scale.set(0.118 * fv[0], 0.134 * fv[1], 0.118 * fv[2]); head.position.y = 0.11; head.castShadow = true; headJ.add(head); h.headMesh = head;
+    const head = new T.Mesh(headGeo(app.face, detail ? 1 : 0), faceMat); head.scale.set(0.118 * fv[0], 0.134 * fv[1], 0.118 * fv[2]); head.position.y = 0.11; head.castShadow = true; if (!real) headJ.add(head); h.headMesh = head;
     const eyeY = 0.125, hide = hood;
-    if (!hide) for (const sd of [-1, 1]) { if (detail) sph(headJ, skin, 0.012, sd * 0.113 * fv[0], 0.105, -0.005, 0.5, 1.4, 1, 0, 0, sd * 0.2); }
-    if (detail && !hide) {
+    if (!hide && !real) for (const sd of [-1, 1]) { if (detail) sph(headJ, skin, 0.012, sd * 0.113 * fv[0], 0.105, -0.005, 0.5, 1.4, 1, 0, 0, sd * 0.2); }
+    if (detail && !hide && !real) {
       const white = this.mat('#f1efe9', 0.3), iris = this.mat(app.eye, 0.25, 0.1), glow = hero && app.mask >= 1 ? new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.2), toneMapped: false }) : null, pup = new T.MeshBasicMaterial({ color: 0x050303 }), shine = new T.MeshBasicMaterial({ color: 0xffffff });
       if (!(hero && app.mask >= 4)) for (const sd of [-1, 1]) { const ex = sd * 0.04 * fv[0], ez = 0.089 * fv[2]; sph(headJ, white, 0.0205, ex, eyeY, ez, 1, 0.95, 0.9); sph(headJ, glow || iris, 0.0125, ex, eyeY, ez + 0.0125, 1, 1, 0.5); if (!glow) { sph(headJ, pup, 0.006, ex, eyeY, ez + 0.0195, 1, 1, 0.4); sph(headJ, shine, 0.0028, ex - 0.0045, eyeY + 0.005, ez + 0.0205, 1, 1, 0.5); } sph(headJ, skin, 0.0235, ex, eyeY + 0.0045, ez - 0.0012, 1.06, 0.7, 1.02, -0.5); }
     }
@@ -256,11 +343,15 @@ const Char = {
       const c1 = this.mat(app.c1, 0.35, 0.3, { map: null }), c2 = this.mat(app.c2, 0.35, 0.4), eyeM = new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.4), toneMapped: false });
       const hb = (sx, sy, sz, ph, y = 0.11) => { const g = geo('hm' + ph, () => new T.SphereGeometry(1, 20, 14, 0, TAU, 0, Math.PI * ph)); add(headJ, g, c1, 0, y, 0, 0, 0, 0, 0.112 * fv[0] * sx, 0.128 * fv[1] * sy, 0.112 * fv[2] * sz); };
       if (app.mask === 1) { bx(headJ, c1, 0.236 * fv[0], 0.052, 0.215 * fv[2], 0, eyeY, 0.012); for (const sd of [-1, 1]) bx(headJ, eyeM, 0.042, 0.02, 0.01, sd * 0.042, eyeY + 0.001, 0.116); }
-      else if (app.mask === 2) { hb(1.07, 1.06, 1.1, 0.78); sph(headJ, c1, 1, 0, 0.022, 0.005, 0.105 * fv[0], 0.06, 0.1 * fv[2]); for (const sd of [-1, 1]) { bx(headJ, eyeM, 0.05, 0.018, 0.01, sd * 0.04, eyeY, 0.113, 0, 0, sd * 0.12); } bx(headJ, c2, 0.02, 0.06, 0.02, 0, 0.255, 0.04, 0.6); }
+      else if (app.mask === 2) { hb(1.07, 1.06, 1.1, 0.78); sph(headJ, c1, 1, 0, 0.022, 0.005, 0.105 * fv[0], 0.06, 0.1 * fv[2]); for (const sd of [-1, 1]) { bx(headJ, eyeM, 0.05, 0.018, 0.01, sd * 0.04, eyeY, 0.113, 0, 0, sd * 0.12); } bx(headJ, c2, 0.012, 0.03, 0.08, 0, 0.228, -0.025, 0.3); }
       else if (app.mask === 3 || app.mask === 5) { hb(1.07, 1.08, 1.1, 1.0); sph(headJ, c1, 1, 0, 0.035, 0.0, 0.11 * fv[0], 0.1, 0.105 * fv[2]); bx(headJ, eyeM, 0.19, app.mask === 3 ? 0.065 : 0.034, 0.05, 0, eyeY, 0.088); if (app.mask === 3) { bx(headJ, c2, 0.02, 0.14, 0.15, 0, 0.23, -0.01); } else { for (const sd of [-1, 1]) bx(headJ, c2, 0.012, 0.07, 0.1, sd * 0.118, 0.1, 0.02); } }
       else if (app.mask === 4) { bx(headJ, eyeM, 0.21, 0.045, 0.1, 0, eyeY, 0.078); bx(headJ, c1, 0.235 * fv[0], 0.06, 0.22 * fv[2], 0, eyeY, 0.0); }
     }
     P.flush();
+    if (real) {
+      const bones = [pelvis, spine, neck, headJ, h.aL.sh, h.aL.el, h.aL.hand, h.aR.sh, h.aR.el, h.aR.hand, h.lL.hp, h.lL.kn, h.lR.hp, h.lR.kn];
+      const sk = new T.SkinnedMesh(RB.geom, realBodyMat(app, skinHex, hood)); sk.frustumCulled = false; sk.castShadow = true; root.add(sk); sk.bind(new T.Skeleton(bones, RB.inv), new T.Matrix4()); h.body = sk; h.bones = bones;
+    }
     root.scale.setScalar(scale); h.scale = scale; h.shoW = shW; h.B = B;
     root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     return h;
@@ -311,19 +402,25 @@ const Char = {
     if (a.hit > 0) { a.hit -= dt; T0.spineX = (T0.spineX || 0) - 0.5 * clamp(a.hit * 4, 0, 1); T0.headX = (T0.headX || 0) - 0.4 * clamp(a.hit * 4, 0, 1); }
     // apply with damping
     for (const key in T0) c[key] = c[key] === undefined ? T0[key] : damp(c[key], T0[key], k, dt);
-    h.pelvis.position.y = 0.93 + rootY * 0.9 - bob * 0 + bob * 0.5; h.pelvis.rotation.x = c.pelvisX || 0;
+    h.pelvis.position.y = (h.py || 0.93) + rootY * 0.9 - bob * 0 + bob * 0.5; h.pelvis.rotation.x = c.pelvisX || 0;
     h.spine.rotation.set(c.spineX, c.spineY, c.spineZ); h.head.rotation.set(c.headX, c.headY, 0);
     h.aL.sh.rotation.set(c.aLsx, c.aLsy, c.aLsz); h.aR.sh.rotation.set(c.aRsx, c.aRsy, c.aRsz); h.aL.el.rotation.x = c.aLe; h.aR.el.rotation.x = c.aRe;
     h.lL.hp.rotation.x = c.lLh; h.lR.hp.rotation.x = c.lRh; h.lL.kn.rotation.x = c.lLk; h.lR.kn.rotation.x = c.lRk;
-    if (mode === 'slide' || mode === 'crash') { h.pelvis.position.y = 0.55; }
+    if (mode === 'slide' || mode === 'crash') { h.pelvis.position.y = (h.py || 0.93) * 0.59; }
     h.group.rotation.x = damp(h.group.rotation.x, rootPitch + a.pitch, 14, dt); h.group.rotation.z = damp(h.group.rotation.z, rootRoll + (a.roll || 0), 10, dt);
     h.inner = h.inner || 0; h.group.position.y += 0; if (rootYaw) h.spine.rotation.y += rootYaw;
   },
   ghostMat: {},
   ghost(h, color = 0x66ccff, opacity = 0.5) {
     const key = color + ':' + opacity; const gm = this.ghostMat[key] || (this.ghostMat[key] = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(1.6), transparent: true, opacity, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }));
-    const g = h.group.clone(true); g.traverse((m) => { if (m.isMesh) { m.material = gm; m.castShadow = false; } }); return g;
+    const g = h.group.clone(true);
+    if (h.body) { // a cloned SkinnedMesh would still follow the original skeleton: rebind it to the cloned joints (static snapshot pose)
+      const a = [], b = []; h.group.traverse((o) => a.push(o)); g.traverse((o) => b.push(o)); const map = new Map(a.map((o, i) => [o, b[i]]));
+      const sk = map.get(h.body); sk.bind(new T.Skeleton(h.bones.map((j) => map.get(j)), RB.inv), new T.Matrix4()); g.userData.sk = sk.skeleton;
+    }
+    g.traverse((m) => { if (m.isMesh) { m.material = gm; m.castShadow = false; } }); return g;
   },
+  freeGhost(g) { if (g && g.userData && g.userData.sk) { g.userData.sk.dispose(); g.userData.sk = null; } },
 };
 // Preset NPC look generator
 function randomNPCApp(kind) {

@@ -2,6 +2,7 @@ core.js
 fx.js
 world.js
 city.js
+bodydata.js
 character.js
 player.js
 enemies.js
