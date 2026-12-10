@@ -161,6 +161,7 @@
     bind: JSON.parse(JSON.stringify(DEFAULT_BIND)),
     autosave: true,
     showFps: false,
+    adaptive: true,
     bloom: true,
     shadows: true,
     scale: 1,
@@ -2613,7 +2614,7 @@
         this.tree(x, z, this.rr(0.8, 1.2), groundHeight(x, z));
       }
       this.props = [];
-      const kinds = ["barrel", "bench", "bin", "crate2", "cone"].concat(Assets.has("fire_hydrant_a") ? ["hydrant", "hydrant", "hydrant", "bollard", "meter", "news", "bag"] : []);
+      const kinds = ["barrel", "bench", "bin", "crate2", "cone"].concat(Assets.has("fire_hydrant_a") ? ["hydrant", "hydrant", "hydrant", "bollard", "meter", "news", "bag"] : []).concat(Assets.has("mailbox") ? ["mailbox", "dumpster", "planter", "planter", "signpole", "bikerack", "vending", "phone", "busstop"] : []);
       for (let a = 0; a < 420; a++) {
         const kx = rndiSeed(this, -11, 11), kz = rndiSeed(this, -11, 11);
         const axis = this.r() < 0.5;
@@ -2638,7 +2639,15 @@
         bollard: [["bollard", 1]],
         meter: [["parking_meter", 1]],
         news: [["news_box", 1]],
-        bag: [["trashbag", 1.2]]
+        bag: [["trashbag", 1.2]],
+        mailbox: [["mailbox", 1]],
+        dumpster: [["dumpster", 1]],
+        planter: [["planter", 1]],
+        signpole: [["sign_pole", 1]],
+        bikerack: [["bike_rack", 1]],
+        vending: [["vending", 1]],
+        phone: [["phone_booth", 1]],
+        busstop: [["bus_stop", 1]]
       };
       const keep = [];
       for (const p of this.props) {
@@ -13566,10 +13575,10 @@
     }
   };
   const POST_SHADER = {
-    uniforms: { tDiffuse: { value: null }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
     vertexShader: "varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
     fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch; uniform vec4 uFx; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
@@ -13580,6 +13589,16 @@
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
       col=acc/tw;
+      if(uQ>0.5){ // edge-aware AA + sharpen
+        vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb, e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
+        float ln=dot(n,vec3(0.299,0.587,0.114)), ls=dot(s,vec3(0.299,0.587,0.114)), le=dot(e,vec3(0.299,0.587,0.114)), lw=dot(w,vec3(0.299,0.587,0.114)), lc=dot(col,vec3(0.299,0.587,0.114));
+        float cn=max(max(ln,ls),max(le,lw))-min(min(ln,ls),min(le,lw)); vec3 av=(n+s+e+w)*0.25;
+        col=mix(col+(col-av)*0.28*(1.-uSpeed), mix(col,(n+s+e+w+col)*0.2,0.55), smoothstep(0.1,0.35,cn)*(1.-uSpeed*0.5));
+      }
+      if(uSunS.z>0.01){ // sun shafts: radial march toward the sun on bright pixels
+        vec2 d=(uSunS.xy-uv)/10.; vec2 q=uv; float sh=0.; for(int i=0;i<10;i++){ q+=d; vec3 t=texture2D(tDiffuse,q).rgb; sh+=smoothstep(1.1,2.2,dot(t,vec3(0.3,0.5,0.2)))*(1.-float(i)/10.); }
+        col+=vec3(1.,0.82,0.55)*sh*0.022*uSunS.z*smoothstep(1.4,0.1,length((uSunS.xy-uv)*vec2(uAsp,1.)));
+      }
       // grade
       float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.1+uVision*0.0); col=pow(max(col,0.),vec3(0.98)); col=max((col-0.16)*1.07+0.16,0.); col*=mix(vec3(0.95,0.985,1.05),vec3(1.05,1.0,0.94),smoothstep(0.05,1.1,l));
       col=mix(col,vec3(l)*vec3(0.55,0.75,1.1),uVision*0.55); col*=1.-uVision*0.12;
@@ -13825,6 +13844,18 @@
         this.fps = this.fpsN / this.fpsAcc;
         this.fpsAcc = 0;
         this.fpsN = 0;
+        if (Settings.adaptive !== false && (G.state === "play" || G.state === "cutscene") && !this._noAdapt) {
+          const lo = this.fps < 40, hi = this.fps > 57;
+          this._dyn = this._dyn || 1;
+          const nd = lo ? Math.max(0.55, this._dyn - 0.1) : hi ? Math.min(1, this._dyn + 0.05) : this._dyn;
+          if (Math.abs(nd - this._dyn) > 0.01) {
+            this._dyn = nd;
+            const q = Settings.quality;
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === "low" ? 0.75 : 1) * nd);
+            this.composer.setPixelRatio(this.renderer.getPixelRatio());
+            this.composer.setSize(innerWidth, innerHeight);
+          }
+        }
       }
       try {
         this.tick(raw);
@@ -13943,6 +13974,17 @@
       G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6);
       u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === "play" ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
       u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6);
+      u.uQ.value = Settings.quality === "low" ? 0 : 1;
+      {
+        const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2()));
+        u.uTexel.value.set(1 / rr.x, 1 / rr.y);
+        const sv = this._sv || (this._sv = new T.Vector3());
+        sv.copy(this.camera.position).addScaledVector(World.sunDir, 800);
+        const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3()));
+        sv.project(this.camera);
+        const vis = fwd > 0 && !G.interior && Settings.quality !== "low" && st !== "menu" ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0;
+        u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw));
+      }
       u.uTime.value = performance.now() / 1e3;
       u.uGlitch.value = World.dimension === "alt" ? 1 : 0;
       G.phaseTint = Math.max(0, (G.phaseTint || 0) - raw * 0.8);

@@ -56,3 +56,6 @@ They were decimated, texture-reduced and re-exported with Blender (GPL, free) by
 - van
 - police
 - truck
+
+## Original models (made for this game)
+Modelled from scratch in Blender (`tools/blender_street.py`, `tools/blender_make.py`, `tools/blender_trees.py`, `tools/blender_cars.py`) with procedurally generated base-colour textures: mailbox, phone_booth, dumpster, bus_stop, planter, sign_pole, bike_rack, vending, traffic_cone, bollard, parking_meter, news_box, trees and cars.

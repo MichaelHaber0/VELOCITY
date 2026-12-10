@@ -336,14 +336,14 @@ const City = {
     // street trees in old meridian & heights
     for (let a = 0; a < 600; a++) { const kx = rndiSeed(this, -12, 11), kz = rndiSeed(this, -12, 11); const axis = this.r() < 0.5; const t = this.rr(16, 104); const side = this.r() < 0.5 ? -14.2 : 14.2; const x = axis ? kx * BS + side : kx * BS + t, z = axis ? kz * BS + t : kz * BS + side; const d = districtOf(bidx(x), bidx(z)); if (d !== 'old' && d !== 'heights' && d !== 'downtown') continue; if (waterAt(x, z) || this.blocked(x, z, 2)) continue; this.tree(x, z, this.rr(0.8, 1.2), groundHeight(x, z)); }
     // hydrants, benches and breakable props
-    this.props = []; const kinds = ['barrel', 'bench', 'bin', 'crate2', 'cone'].concat(Assets.has('fire_hydrant_a') ? ['hydrant', 'hydrant', 'hydrant', 'bollard', 'meter', 'news', 'bag'] : []);
+    this.props = []; const kinds = ['barrel', 'bench', 'bin', 'crate2', 'cone'].concat(Assets.has('fire_hydrant_a') ? ['hydrant', 'hydrant', 'hydrant', 'bollard', 'meter', 'news', 'bag'] : []).concat(Assets.has('mailbox') ? ['mailbox', 'dumpster', 'planter', 'planter', 'signpole', 'bikerack', 'vending', 'phone', 'busstop'] : []);
     for (let a = 0; a < 420; a++) { const kx = rndiSeed(this, -11, 11), kz = rndiSeed(this, -11, 11); const axis = this.r() < 0.5; const t = this.rr(16, 104); const side = this.r() < 0.5 ? -13.2 : 13.2; const x = axis ? kx * BS + side : kx * BS + t, z = axis ? kz * BS + t : kz * BS + side; if (waterAt(x, z) || this.blocked(x, z, 1.5) || Math.abs(x) > 1400 || Math.abs(z) > 1400) continue; const k = this.rp(kinds); this.props.push({ kind: k, x, z, y: groundHeight(x, z), alive: true }); }
   },
   propMeshes() { // breakable props: real models when available, else the old primitives
     const geo = { barrel: new T.CylinderGeometry(0.45, 0.45, 1, 10), bench: new T.BoxGeometry(1.8, 0.8, 0.6), bin: new T.CylinderGeometry(0.4, 0.35, 0.9, 8), crate2: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(0.3, 0.8, 8) };
     const colr = { barrel: 0x3a5f8a, bench: 0x6a4a2a, bin: 0x3a3a3e, crate2: 0x8a6a3a, cone: 0xff6a1a };
     const AM = { barrel: [['barrel_03', 1.0], ['Barrel_01', 1.0]], bench: [['painted_wooden_bench', 1.55]], bin: [['metal_trash_can_a', 0.95], ['metal_trash_can_b', 0.95]], crate2: [['wooden_military_crate', 1.0], ['wooden_crate_01', 1.3], ['plastic_crate_01', 1.8], ['cardboard_box_01', 1.8]],
-      cone: [['traffic_cone', 1.0]], hydrant: [['fire_hydrant_a', 1.0], ['fire_hydrant_b', 1.0]], bollard: [['bollard', 1.0]], meter: [['parking_meter', 1.0]], news: [['news_box', 1.0]], bag: [['trashbag', 1.2]] };
+      cone: [['traffic_cone', 1.0]], hydrant: [['fire_hydrant_a', 1.0], ['fire_hydrant_b', 1.0]], bollard: [['bollard', 1.0]], meter: [['parking_meter', 1.0]], news: [['news_box', 1.0]], bag: [['trashbag', 1.2]], mailbox: [['mailbox', 1]], dumpster: [['dumpster', 1]], planter: [['planter', 1]], signpole: [['sign_pole', 1]], bikerack: [['bike_rack', 1]], vending: [['vending', 1]], phone: [['phone_booth', 1]], busstop: [['bus_stop', 1]] };
     const keep = [];
     for (const p of this.props) {
       const am = AM[p.kind]; const pick = am && am.filter((a) => Assets.has(a[0])); let m, w, d, hh;
