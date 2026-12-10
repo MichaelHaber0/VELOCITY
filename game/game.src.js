@@ -1357,6 +1357,7 @@ const RB = (() => {
     return { lp, len, geom, inv, eyeL, eyeR, hfit };
   } catch (e) { console.warn('realistic body unavailable', e); return null; }
 })();
+const REAL_MATS = [];
 function realBodyMat(app, skinHex, hood, civ, hairVol) {
   const U = { uSkin: { value: new C3(skinHex) }, uC1: { value: new C3(app.c1) }, uC2: { value: new C3(app.c2) }, uGlove: { value: new C3(app.glovesCol) }, uBoot: { value: new C3(app.bootsCol) }, uLight: { value: new C3(app.lightning) }, uEye: { value: new C3(app.eye) },
     uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uCivil: { value: civ ? 1 : 0 }, uHair: { value: new C3(app.hairColor) }, uHairVol: { value: hairVol || 0 }, uHeadY: { value: RB.eyeL.y }, uHeadZ: { value: RB.lp.head.z }, uShirt: { value: new C3(app.outfitCol) }, uPants: { value: new C3(app.bottomCol) }, uShoe: { value: new C3(civ ? civ.shoe : '#2a2a2a') }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight };
@@ -1404,7 +1405,7 @@ function realBodyMat(app, skinHex, hood, civ, hairVol) {
       totalEmissiveRadiance += uLight*1.3*gGlow + (vZone<0.5||vZone>8.5?uSkin*0.05:vec3(0.));
       { float rf=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); totalEmissiveRadiance += vec3(0.30,0.42,0.7)*rf*(0.22+0.55*uNight); }`);
   };
-  m.customProgramCacheKey = () => 'realbody'; return m;
+  m.customProgramCacheKey = () => 'realbody'; m.userData.fb = new C3(civ ? skinHex : app.c1).getHex(); REAL_MATS.push(m); if (REAL_MATS.length > 24) REAL_MATS.shift(); return m;
 }
 const BODY = [{ w: 0.36, t: 0.2, lr: 0.075, ar: 0.045 }, { w: 0.42, t: 0.22, lr: 0.085, ar: 0.05 }, { w: 0.48, t: 0.24, lr: 0.092, ar: 0.058 }, { w: 0.56, t: 0.3, lr: 0.105, ar: 0.062 }];
 const Char = {
@@ -4001,6 +4002,7 @@ const Game = {
     if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
     this.composer.render(raw);
     // one-time safety net: if the detailed building shader fails to compile on this GPU, fall back to the plain material so buildings never vanish
+    if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) { for (const m of REAL_MATS) { if (m.userData.chk) continue; try { const pr = this.renderer.properties.get(m); const cp = pr && pr.currentProgram; if (!cp) continue; m.userData.chk = 1; if (cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('body shader failed, using plain fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); m.onBeforeCompile = () => { }; m.customProgramCacheKey = () => 'realbody-plain'; m.color.setHex(m.userData.fb); m.needsUpdate = true; } } catch (e) { } } }
     if (!this._shChk && !cr && City.bmesh && ++this._shN > 12) { this._shChk = 1; try { const pr = this.renderer.properties.get(City.bmat); const cp = pr && pr.currentProgram; if (cp && cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('building shader failed, using fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); City.bmat.onBeforeCompile = () => { }; City.bmat.customProgramCacheKey = () => 'plain'; City.bmat.needsUpdate = true; } } catch (e) { } }
   },
 };

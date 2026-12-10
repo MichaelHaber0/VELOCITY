@@ -105,6 +105,7 @@ const Game = {
     if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
     this.composer.render(raw);
     // one-time safety net: if the detailed building shader fails to compile on this GPU, fall back to the plain material so buildings never vanish
+    if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) { for (const m of REAL_MATS) { if (m.userData.chk) continue; try { const pr = this.renderer.properties.get(m); const cp = pr && pr.currentProgram; if (!cp) continue; m.userData.chk = 1; if (cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('body shader failed, using plain fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); m.onBeforeCompile = () => { }; m.customProgramCacheKey = () => 'realbody-plain'; m.color.setHex(m.userData.fb); m.needsUpdate = true; } } catch (e) { } } }
     if (!this._shChk && !cr && City.bmesh && ++this._shN > 12) { this._shChk = 1; try { const pr = this.renderer.properties.get(City.bmat); const cp = pr && pr.currentProgram; if (cp && cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('building shader failed, using fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); City.bmat.onBeforeCompile = () => { }; City.bmat.customProgramCacheKey = () => 'plain'; City.bmat.needsUpdate = true; } } catch (e) { } }
   },
 };

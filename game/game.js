@@ -3346,6 +3346,7 @@
       return null;
     }
   })();
+  const REAL_MATS = [];
   function realBodyMat(app, skinHex, hood, civ, hairVol) {
     const U = {
       uSkin: { value: new C3(skinHex) },
@@ -3413,6 +3414,9 @@
       { float rf=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); totalEmissiveRadiance += vec3(0.30,0.42,0.7)*rf*(0.22+0.55*uNight); }`);
     };
     m.customProgramCacheKey = () => "realbody";
+    m.userData.fb = new C3(civ ? skinHex : app.c1).getHex();
+    REAL_MATS.push(m);
+    if (REAL_MATS.length > 24) REAL_MATS.shift();
     return m;
   }
   const BODY = [{ w: 0.36, t: 0.2, lr: 0.075, ar: 0.045 }, { w: 0.42, t: 0.22, lr: 0.085, ar: 0.05 }, { w: 0.48, t: 0.24, lr: 0.092, ar: 0.058 }, { w: 0.56, t: 0.3, lr: 0.105, ar: 0.062 }];
@@ -13642,6 +13646,26 @@
         this.renderPass.camera = this.camera;
       }
       this.composer.render(raw);
+      if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) {
+        for (const m of REAL_MATS) {
+          if (m.userData.chk) continue;
+          try {
+            const pr = this.renderer.properties.get(m);
+            const cp = pr && pr.currentProgram;
+            if (!cp) continue;
+            m.userData.chk = 1;
+            if (cp.diagnostics && cp.diagnostics.runnable === false) {
+              console.warn("body shader failed, using plain fallback", cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log);
+              m.onBeforeCompile = () => {
+              };
+              m.customProgramCacheKey = () => "realbody-plain";
+              m.color.setHex(m.userData.fb);
+              m.needsUpdate = true;
+            }
+          } catch (e) {
+          }
+        }
+      }
       if (!this._shChk && !cr && City.bmesh && ++this._shN > 12) {
         this._shChk = 1;
         try {
