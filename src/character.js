@@ -19,7 +19,7 @@ const RUNFX_NAMES = ['Static Sparks', 'Shock Rings', 'Footfall Flames', 'Dust Bu
 const DEFAULT_APP = {
   name: 'Alex Mercer', alias: 'Velocity', voice: 0, face: 0, skin: 2, body: 2, height: 0.5, hair: 2, hairColor: '#2b1a10', eye: '#5a3a1a', facial: 0,
   outfit: 0, outfitCol: '#3f6aa0', bottomCol: '#2a2f3d',
-  suit: 0, c1: '#c8102e', c2: '#ffc61a', emblem: 0, emblemCol: '#ffffff', mask: 2, boots: 0, bootsCol: '#1a1a22', gloves: 0, glovesCol: '#1a1a22', lightning: '#66ddff', trail: 0, eyeGlow: '#66ddff', runfx: 0,
+  suit: 0, c1: '#c8102e', c2: '#ffc61a', emblem: 0, emblemCol: '#ffffff', mask: 2, boots: 0, bootsCol: '#d9a617', gloves: 0, glovesCol: '#d9a617', lightning: '#66ddff', trail: 0, eyeGlow: '#66ddff', runfx: 0,
   costumes: [],
 };
 const GEO = {};
@@ -141,7 +141,16 @@ function MX(x, y, z, rx, ry, rz, sx, sy, sz) { _e.set(rx, ry, rz); _q.setFromEul
 function Parts() { const m = new Map(); return { add(j, g, mat, mx) { let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
 const BODY = [{ w: 0.36, t: 0.2, lr: 0.075, ar: 0.045 }, { w: 0.42, t: 0.22, lr: 0.085, ar: 0.05 }, { w: 0.48, t: 0.24, lr: 0.092, ar: 0.058 }, { w: 0.56, t: 0.3, lr: 0.105, ar: 0.062 }];
 const Char = {
-  mat(color, rough = 0.7, metal = 0.05, extra) { return new T.MeshStandardMaterial(Object.assign({ color: new C3(color), roughness: rough, metalness: metal }, extra)); },
+  mat(color, rough = 0.7, metal = 0.05, extra) { const m = new T.MeshStandardMaterial(Object.assign({ color: new C3(color), roughness: rough, metalness: metal }, extra)); return this.rim(m); },
+  // Fresnel rim light: separates characters from the dark city and gives silhouettes volume (stronger at night)
+  rim(m) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uNight = UNI.uNight;
+      sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float rf=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); totalEmissiveRadiance += vec3(0.30,0.42,0.7)*rf*(0.22+0.55*uNight); }`);
+    };
+    m.customProgramCacheKey = () => 'charrim'; return m;
+  },
   limb(len, r0, r1, mat) { const g = geo('limb' + len.toFixed(2) + r0.toFixed(3) + r1.toFixed(3), () => { const x = new T.CylinderGeometry(r0, r1, len, 10, 1); x.translate(0, -len / 2, 0); return x; }); const m = new T.Mesh(g, mat); m.castShadow = true; return m; },
   ball(r, mat, sx = 1, sy = 1, sz = 1) { const m = new T.Mesh(geo('ball', () => new T.SphereGeometry(1, 14, 10)), mat); m.scale.set(r * sx, r * sy, r * sz); m.castShadow = true; return m; },
   boxm(w, h, d, mat) { const m = new T.Mesh(geo('box', () => new T.BoxGeometry(1, 1, 1)), mat); m.scale.set(w, h, d); m.castShadow = true; return m; },
@@ -265,7 +274,7 @@ const Char = {
     const sw = Math.sin(ph), co = Math.cos(ph);
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
-    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.spineZ = 0; T0.headX = -br; T0.headY = 0; T0.aLsx = 0.04; T0.aLsz = 0.08; T0.aRsx = 0.04; T0.aRsz = -0.08; T0.aLe = -0.15; T0.aRe = -0.15; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
+    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.1 + br * 2; T0.aLsz = 0.13; T0.aRsx = 0.06 - br * 2; T0.aRsz = -0.13; T0.aLe = -0.38 - br * 3; T0.aRe = -0.46 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
     if (a.fight && mode === 'idle') { T0.aLsx = -1.1; T0.aRsx = -1.0; T0.aLsz = 0.2; T0.aRsz = -0.2; T0.aLe = -1.7; T0.aRe = -1.8; T0.lLh = -0.35; T0.lRh = 0.35; T0.lLk = 0.4; T0.lRk = 0.4; T0.spineX = 0.18; rootY = -0.06; }
     if (mode === 'run' || mode === 'walk') {
       const run = mode === 'run', n = a.spdN, sprint = h.hero && n > 0.55; const amp = run ? 0.55 + n * 0.6 : 0.35;

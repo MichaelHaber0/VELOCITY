@@ -183,7 +183,7 @@ const World = {
       float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}
       ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float gRough=0.92; float gGlow=0.;
+      float gRough=0.92; float gGlow=0.; float gPud=0.;
       {
         vec2 p=vWP.xz; vec2 cell=floor(p/120.); vec2 loc=p-cell*120.; float rx=min(loc.x,120.-loc.x), rz=min(loc.y,120.-loc.y);
         vec2 bi=cell+12.; vec4 bm=texture2D(uBlockMap,(bi+0.5)/32.); vec3 lot=bm.rgb;
@@ -197,6 +197,13 @@ const World = {
           vec2 lq=(p-uLake.xy)/uLake.zw; float lr=length(lq); col=mix(col,vec3(0.6,0.55,0.4),smoothstep(1.25,1.0,lr)*smoothstep(0.9,1.0,lr)); gRough=0.95; }
         else if(roadX||roadZ){
           col=vec3(0.07,0.072,0.08)*(0.8+nz*0.5); gRough=0.62;
+          { float grain=gn(p*21.)*0.5+gn(p*53.)*0.5; col*=0.86+grain*0.3;
+            float dcl=roadX&&!roadZ?rx:(roadZ&&!roadX?rz:99.);
+            float wear=exp(-pow((dcl-3.)/1.7,2.))+exp(-pow((dcl-9.)/1.7,2.)); col*=1.-0.16*wear; gRough-=0.14*wear;
+            float pch=smoothstep(0.7,0.74,gn(p*0.11+3.7)); col*=1.-0.12*pch; gRough+=0.1*pch;
+            float crk=1.-smoothstep(0.0,0.035,abs(gn(p*0.55)-0.5)); crk*=smoothstep(0.35,0.7,gn(p*0.05)); col*=1.-0.55*crk;
+            float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
+            float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
           if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.75),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.7); }
           else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.75),dsh); if(az>11.0&&az<11.35) col=vec3(0.7); }
@@ -209,7 +216,7 @@ const World = {
           if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
         }
         // wet / ruin
-        col*=mix(1.,0.78,uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08)));
+        col*=mix(1.,0.78,uWet)*(1.-0.35*gPud*uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08))); gRough=mix(gRough,0.03,gPud*uWet);
         col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(0.8,0.55,0.5),uRuin*0.8)*uTint;
         diffuseColor.rgb=col;
       }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=gRough;');

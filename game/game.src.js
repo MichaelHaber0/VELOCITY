@@ -557,7 +557,7 @@ const World = {
       float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}
       ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float gRough=0.92; float gGlow=0.;
+      float gRough=0.92; float gGlow=0.; float gPud=0.;
       {
         vec2 p=vWP.xz; vec2 cell=floor(p/120.); vec2 loc=p-cell*120.; float rx=min(loc.x,120.-loc.x), rz=min(loc.y,120.-loc.y);
         vec2 bi=cell+12.; vec4 bm=texture2D(uBlockMap,(bi+0.5)/32.); vec3 lot=bm.rgb;
@@ -571,6 +571,13 @@ const World = {
           vec2 lq=(p-uLake.xy)/uLake.zw; float lr=length(lq); col=mix(col,vec3(0.6,0.55,0.4),smoothstep(1.25,1.0,lr)*smoothstep(0.9,1.0,lr)); gRough=0.95; }
         else if(roadX||roadZ){
           col=vec3(0.07,0.072,0.08)*(0.8+nz*0.5); gRough=0.62;
+          { float grain=gn(p*21.)*0.5+gn(p*53.)*0.5; col*=0.86+grain*0.3;
+            float dcl=roadX&&!roadZ?rx:(roadZ&&!roadX?rz:99.);
+            float wear=exp(-pow((dcl-3.)/1.7,2.))+exp(-pow((dcl-9.)/1.7,2.)); col*=1.-0.16*wear; gRough-=0.14*wear;
+            float pch=smoothstep(0.7,0.74,gn(p*0.11+3.7)); col*=1.-0.12*pch; gRough+=0.1*pch;
+            float crk=1.-smoothstep(0.0,0.035,abs(gn(p*0.55)-0.5)); crk*=smoothstep(0.35,0.7,gn(p*0.05)); col*=1.-0.55*crk;
+            float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
+            float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
           if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.75),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.7); }
           else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.75),dsh); if(az>11.0&&az<11.35) col=vec3(0.7); }
@@ -583,7 +590,7 @@ const World = {
           if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
         }
         // wet / ruin
-        col*=mix(1.,0.78,uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08)));
+        col*=mix(1.,0.78,uWet)*(1.-0.35*gPud*uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08))); gRough=mix(gRough,0.03,gPud*uWet);
         col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(0.8,0.55,0.5),uRuin*0.8)*uTint;
         diffuseColor.rgb=col;
       }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=gRough;');
@@ -996,7 +1003,7 @@ const RUNFX_NAMES = ['Static Sparks', 'Shock Rings', 'Footfall Flames', 'Dust Bu
 const DEFAULT_APP = {
   name: 'Alex Mercer', alias: 'Velocity', voice: 0, face: 0, skin: 2, body: 2, height: 0.5, hair: 2, hairColor: '#2b1a10', eye: '#5a3a1a', facial: 0,
   outfit: 0, outfitCol: '#3f6aa0', bottomCol: '#2a2f3d',
-  suit: 0, c1: '#c8102e', c2: '#ffc61a', emblem: 0, emblemCol: '#ffffff', mask: 2, boots: 0, bootsCol: '#1a1a22', gloves: 0, glovesCol: '#1a1a22', lightning: '#66ddff', trail: 0, eyeGlow: '#66ddff', runfx: 0,
+  suit: 0, c1: '#c8102e', c2: '#ffc61a', emblem: 0, emblemCol: '#ffffff', mask: 2, boots: 0, bootsCol: '#d9a617', gloves: 0, glovesCol: '#d9a617', lightning: '#66ddff', trail: 0, eyeGlow: '#66ddff', runfx: 0,
   costumes: [],
 };
 const GEO = {};
@@ -1118,7 +1125,16 @@ function MX(x, y, z, rx, ry, rz, sx, sy, sz) { _e.set(rx, ry, rz); _q.setFromEul
 function Parts() { const m = new Map(); return { add(j, g, mat, mx) { let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
 const BODY = [{ w: 0.36, t: 0.2, lr: 0.075, ar: 0.045 }, { w: 0.42, t: 0.22, lr: 0.085, ar: 0.05 }, { w: 0.48, t: 0.24, lr: 0.092, ar: 0.058 }, { w: 0.56, t: 0.3, lr: 0.105, ar: 0.062 }];
 const Char = {
-  mat(color, rough = 0.7, metal = 0.05, extra) { return new T.MeshStandardMaterial(Object.assign({ color: new C3(color), roughness: rough, metalness: metal }, extra)); },
+  mat(color, rough = 0.7, metal = 0.05, extra) { const m = new T.MeshStandardMaterial(Object.assign({ color: new C3(color), roughness: rough, metalness: metal }, extra)); return this.rim(m); },
+  // Fresnel rim light: separates characters from the dark city and gives silhouettes volume (stronger at night)
+  rim(m) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uNight = UNI.uNight;
+      sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float rf=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); totalEmissiveRadiance += vec3(0.30,0.42,0.7)*rf*(0.22+0.55*uNight); }`);
+    };
+    m.customProgramCacheKey = () => 'charrim'; return m;
+  },
   limb(len, r0, r1, mat) { const g = geo('limb' + len.toFixed(2) + r0.toFixed(3) + r1.toFixed(3), () => { const x = new T.CylinderGeometry(r0, r1, len, 10, 1); x.translate(0, -len / 2, 0); return x; }); const m = new T.Mesh(g, mat); m.castShadow = true; return m; },
   ball(r, mat, sx = 1, sy = 1, sz = 1) { const m = new T.Mesh(geo('ball', () => new T.SphereGeometry(1, 14, 10)), mat); m.scale.set(r * sx, r * sy, r * sz); m.castShadow = true; return m; },
   boxm(w, h, d, mat) { const m = new T.Mesh(geo('box', () => new T.BoxGeometry(1, 1, 1)), mat); m.scale.set(w, h, d); m.castShadow = true; return m; },
@@ -1242,7 +1258,7 @@ const Char = {
     const sw = Math.sin(ph), co = Math.cos(ph);
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
-    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.spineZ = 0; T0.headX = -br; T0.headY = 0; T0.aLsx = 0.04; T0.aLsz = 0.08; T0.aRsx = 0.04; T0.aRsz = -0.08; T0.aLe = -0.15; T0.aRe = -0.15; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
+    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.1 + br * 2; T0.aLsz = 0.13; T0.aRsx = 0.06 - br * 2; T0.aRsz = -0.13; T0.aLe = -0.38 - br * 3; T0.aRe = -0.46 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
     if (a.fight && mode === 'idle') { T0.aLsx = -1.1; T0.aRsx = -1.0; T0.aLsz = 0.2; T0.aRsz = -0.2; T0.aLe = -1.7; T0.aRe = -1.8; T0.lLh = -0.35; T0.lRh = 0.35; T0.lLk = 0.4; T0.lRk = 0.4; T0.spineX = 0.18; rootY = -0.06; }
     if (mode === 'run' || mode === 'walk') {
       const run = mode === 'run', n = a.spdN, sprint = h.hero && n > 0.55; const amp = run ? 0.55 + n * 0.6 : 0.35;
