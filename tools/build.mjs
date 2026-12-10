@@ -1,0 +1,13 @@
+import { build } from 'esbuild';
+import fs from 'fs';
+import path from 'path';
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const minify = process.argv.includes('--min');
+await build({ entryPoints: [path.join(root, 'src/vendor.js')], bundle: true, format: 'iife', outfile: path.join(root, 'game/vendor.js'), minify: true, logLevel: 'warning' });
+const order = fs.readFileSync(path.join(root, 'src/order.txt'), 'utf8').split(/\s+/).filter(Boolean);
+let code = '';
+for (const f of order) code += `\n// ===== ${f} =====\n` + fs.readFileSync(path.join(root, 'src', f), 'utf8') + '\n';
+fs.writeFileSync(path.join(root, 'game/game.src.js'), code);
+await build({ entryPoints: [path.join(root, 'game/game.src.js')], bundle: false, format: 'iife', outfile: path.join(root, 'game/game.js'), minify, logLevel: 'warning', target: 'chrome120' });
+fs.copyFileSync(path.join(root, 'src/index.html'), path.join(root, 'game/index.html'));
+console.log('built', (fs.statSync(path.join(root, 'game/game.js')).size / 1024).toFixed(0) + 'KB game,', (fs.statSync(path.join(root, 'game/vendor.js')).size / 1024).toFixed(0) + 'KB vendor');

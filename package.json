@@ -1,0 +1,41 @@
+{
+  "name": "velocity-after-the-strike",
+  "productName": "VELOCITY After the Strike",
+  "version": "1.0.0",
+  "description": "Open-world superhero speedster action-adventure RPG",
+  "main": "electron/main.js",
+  "author": "VELOCITY Studio",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:game": "node tools/build.mjs",
+    "start": "electron .",
+    "dist:win": "node tools/build.mjs && electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.velocity.afterthestrike",
+    "productName": "VELOCITY After the Strike",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "game/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "signAndEditExecutable": false
+    },
+    "asar": true
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.2"
+  }
+}

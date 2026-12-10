@@ -1,0 +1,109 @@
+'use strict';
+// ============================================================================
+// GAME: bootstrap, post-processing, main loop, state machine
+// ============================================================================
+const POST_SHADER = {
+  uniforms: { tDiffuse: { value: null }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch; uniform vec4 uFx; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+    void main(){
+      vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
+      if(uGlitch>0.01){ float g=step(0.985,h(vec2(floor(uv.y*40.),floor(uTime*8.)))); uv.x+=g*0.03*uGlitch; }
+      float ca=0.0015+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
+      // radial speed blur
+      float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
+      for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
+        acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
+      col=acc/tw;
+      // grade
+      float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.08+uVision*0.0); col=pow(max(col,0.),vec3(0.98));
+      col=mix(col,vec3(l)*vec3(0.55,0.75,1.1),uVision*0.55); col*=1.-uVision*0.12;
+      col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
+      col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));
+      float vig=smoothstep(0.95,0.25,r); col*=mix(0.62,1.,vig);
+      col+=(h(uv*vec2(1920.,1080.)+uTime)-0.5)*0.025;
+      gl_FragColor=vec4(col,1.);
+    }`,
+};
+const Game = {
+  composer: null, slowT: 0, slowS: 1, autosaveT: 0, preview: null, fpsAcc: 0, fpsN: 0, fps: 60, started: false, menuAng: 0,
+  init() {
+    Settings.load(); const canvas = $('#gl');
+    const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale); r.setSize(innerWidth, innerHeight, false); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+    const scene = this.scene = new T.Scene(); const cam = this.camera = new T.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000); scene.add(cam);
+    G.scene = scene; G.camera = cam; G.renderer = r; G.settings = Settings; G.prog = Prog.blank(); G.stats = G.prog.stats;
+    Input.init(canvas); Snd.init(); FX.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
+    // post
+    const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
+    const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }); const comp = this.composer = new PP.EffectComposer(r, rt);
+    this.renderPass = new PP.RenderPass(scene, cam); comp.addPass(this.renderPass); this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.95); comp.addPass(this.bloom);
+    this.post = new PP.ShaderPass(POST_SHADER); comp.addPass(this.post); comp.addPass(new PP.OutputPass());
+    // preview scene (character creator)
+    const ps = new T.Scene(); ps.background = new T.Color(0x07090f); const pc = new T.PerspectiveCamera(32, 1, 0.1, 50); pc.position.set(-1.1, 1.35, 5.0); pc.lookAt(-1.1, 1.0, 0);
+    ps.add(new T.HemisphereLight(0x99bbff, 0x221a14, 0.9)); const k = new T.DirectionalLight(0xffffff, 2.6); k.position.set(2, 3, 3); ps.add(k); const rim = new T.DirectionalLight(0x66ccff, 2.4); rim.position.set(-3, 2, -2); ps.add(rim); const rim2 = new T.DirectionalLight(0xff6a3a, 1.2); rim2.position.set(3, 1, -3); ps.add(rim2);
+    const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring);
+    this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
+    addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
+    window.GAME = { G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
+    this.menu(); requestAnimationFrame((t) => this.frame(t));
+  },
+  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.resize(); },
+  resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
+  slowmo(scale, dur) { if (dur > this.slowT || scale < this.slowS) { this.slowS = scale; } this.slowT = Math.max(this.slowT, dur); },
+  // ---- states ----
+  menu() { G.state = 'menu'; Player.setHero(false, true); Player.locked = true; Player.hum.group.visible = false; Player.teleport(new V3(0, 0.5, -40)); World.setTime(21.5); World.setWeather(3, true); World.stormLock = true; Snd.music('menu'); UI.showMenu(); Input.unlock(); },
+  startCreator(kind, done) { G.state = 'creator'; UI.openCreator(kind, done); },
+  newGame() { G.prog = Prog.blank(); G.stats = G.prog.stats; G.checkpoint = null; this.resetWorld(); this.startCreator('civilian', () => { G.prog.created = true; this.beginPlay(); Missions.start(0); }); },
+  resetWorld() { Foes.clear(); Proj.clear(); Tele.clear(); NPCs.clearAll(); Player.clones.length = 0; Interact.clear('step'); Interact.clear('crime'); Interact.clear('int'); Bosses.clear(); if (G.interior) { World.exitInterior(); } G.interior = null; World.setDimension('city'); World.stormLock = false; Player.hum && (Player.hum.group.visible = true); Player.locked = false; Player.downed = false; Player.rebuild(); Player.hp = Player.maxHp; Player.en = Player.maxEn; Missions.reset && Missions.reset(); },
+  beginPlay() { G.state = 'play'; UI.hideMenu(); UI.showHud(true); Player.locked = false; World.stormLock = false; Player.hum.group.visible = !Cam.fp; Cam.override = null; Cam.lookOverride = null; if (!Input.locked && !Input.freelook) UI.clickToPlay(true); },
+  loadGame(slot) {
+    const d = Prog.read(slot); if (!d) { UI.toast('NO SAVE', 'That slot is empty.', 'bad'); return false; }
+    G.prog = Object.assign(Prog.blank(), d.prog); G.stats = G.prog.stats; this.resetWorld(); Player.setHero(!!d.hero, true); Player.rebuild(); Player.maxHp = 100 + (Player.sk('c6') ? 25 : 0) + G.prog.level * 3; Player.maxEn = 100 + G.prog.level * 2; Player.hp = Math.max(d.hp || Player.maxHp, 10); Player.en = d.en ?? Player.maxEn;
+    World.setTime(d.hour); World.setWeather(d.weather || 0, true); World.setDimension(d.dimension || 'city'); G.checkpoint = d.checkpoint ? { pos: new V3().fromArray(d.checkpoint.pos), interior: d.checkpoint.interior, yaw: d.checkpoint.yaw } : null;
+    if (d.interior) World.enterInterior(d.interior, new V3(d.pos[0], d.pos[1], d.pos[2])); Player.teleport(new V3(d.pos[0], d.pos[1] + 0.3, d.pos[2]), d.yaw); News.log = G.prog.newsLog || []; this.beginPlay(); Missions.resume(); UI.toast('GAME LOADED', G.prog.app.name + ' — Level ' + G.prog.level, 'good'); return true;
+  },
+  pause() { if (G.state !== 'play') return; G.state = 'paused'; Input.unlock(); UI.showPause(true); },
+  resume() { if (G.state !== 'paused' && G.state !== 'map' && G.state !== 'skills' && G.state !== 'journal') return; UI.closePanels(); G.state = 'play'; UI.clickToPlay(!Input.locked && !Input.freelook); },
+  quitToMenu() { Prog.save(0, true); UI.closePanels(); this.resetWorld(); this.menu(); },
+  // ---- frame ----
+  frame(ts) {
+    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
+    this.fpsAcc += raw; this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; }
+    try { this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
+    this.render(raw);
+  },
+  tick(raw) {
+    G.rawDt = raw; G.frame++; Input.pollPad && Input.pollPad();
+    // slow motion and vision combine
+    let ts = G.timeScale; if (this.slowT > 0) { this.slowT -= raw; ts = Math.min(ts, this.slowS); if (this.slowT <= 0) this.slowS = 1; }
+    if (G.state === 'menu' || G.state === 'creator') ts = 1; if (G.state === 'paused' || G.state === 'map' || G.state === 'skills' || G.state === 'journal') { ts = 0; }
+    const dt = raw * ts; G.dt = dt; if (ts > 0) G.time += dt;
+    UI.hotkeys();
+    const st = G.state;
+    if (st === 'play' || st === 'cutscene') {
+      Timers.update(dt, raw); G.prog.playtime += raw; Player.update(raw); Cam.update(raw, Player);
+      Foes.update(dt); Proj.update(dt); Tele.update(dt); Tornadoes.update(dt); Pickups.update(dt); NPCs.update(dt); Cars.update(dt); Train.update(dt); Interact.update(dt); Interiors.update(dt); Missions.update(dt, raw); Police.update && Police.update(dt);
+      World.update(dt, this.camera, Player); FX.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
+      UI.update(raw);
+    } else if (st === 'menu') {
+      Timers.update(dt, raw); this.menuAng += raw * 0.045; const a = this.menuAng; const R = 360; const cam = this.camera; cam.position.set(Math.cos(a) * R, 175 + Math.sin(a * 0.7) * 18, Math.sin(a) * R - 40); cam.lookAt(0, 55, -40); cam.fov = 58; cam.updateProjectionMatrix();
+      Player.pos.set(0, 0.5, -40); NPCs.update(dt); Cars.update(dt); Train.update(dt); World.update(dt, cam, Player); FX.update(raw); UI.update(raw);
+    } else if (st === 'creator') { Timers.update(dt, raw); const pv = this.preview; if (pv.h) { if (!pv.drag) pv.yaw += raw * 0.5; pv.h.group.rotation.y = pv.yaw; pv.h.a.mode = pv.anim || 'idle'; Char.animate(pv.h, raw); } UI.update(raw); }
+    else { World.update(0, this.camera, Player); UI.update(raw); }
+    Input.endFrame && Input.endFrame();
+  },
+  render(raw) {
+    const u = this.post.uniforms; const P = Player; const st = G.state; const cr = st === 'creator';
+    const sp = (st === 'play' || st === 'cutscene') && P.hero ? P.speedN : 0; u.uSpeed.value = damp(u.uSpeed.value, clamp((sp - 0.35) / 0.65, 0, 1) * (Settings.motion ? 1 : 0.3), 8, raw); u.uVision.value = damp(u.uVision.value, P.vision ? 1 : 0, 10, raw);
+    G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6); u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === 'play' ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
+    u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6); u.uTime.value = performance.now() / 1000; u.uGlitch.value = World.dimension === 'alt' ? 1 : 0;
+    G.phaseTint = Math.max(0, (G.phaseTint || 0) - raw * 0.8); G.rewindFx = Math.max(0, (G.rewindFx || 0) - raw * 1.1); G.frozenFx = Math.max(0, (G.frozenFx || 0) - raw); G.stasisFx = Math.max(0, (G.stasisFx || 0) - raw);
+    const fx = u.uFx.value; if (G.rewindFx > 0) fx.set(0.6, 0.35, 1, G.rewindFx * 0.45); else if (G.frozenFx > 0) fx.set(0.6, 0.9, 1, 0.5); else if (G.stasisFx > 0) fx.set(0.2, 1, 0.8, 0.4); else if (G.phaseTint > 0) fx.set(0.5, 0.7, 1, G.phaseTint * 0.35); else fx.w = 0;
+    if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
+    this.composer.render(raw);
+  },
+};
+window.addEventListener('load', () => { try { Game.init(); } catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;inset:0;background:#200;color:#fcc;padding:20px;z-index:99999;white-space:pre-wrap">' + (e.stack || e) + '</pre>'); } });
