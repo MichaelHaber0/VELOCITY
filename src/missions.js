@@ -5,10 +5,10 @@
 const v3 = (x, y, z) => new V3(x, y, z);
 const addI = (o) => { o.tag = o.tag || 'step'; o.marker = Interact.beacon(o.pos); G.scene.add(o.marker); return Interact.add(o); };
 const NPC_APPS = {
-  marcus: { name: 'Marcus Reed', skin: 3, body: 2, height: 0.6, hair: 3, hairColor: '#111', outfit: 1, outfitCol: '#c89a30', bottomCol: '#2a2f3d', facial: 2, face: 3 },
-  cross: { name: 'Dr. Elena Cross', skin: 1, body: 0, height: 0.4, hair: 7, hairColor: '#2a1a10', outfit: 3, outfitCol: '#e8eef0', bottomCol: '#2a2a34', facial: 0, face: 4 },
-  maya: { name: 'Det. Maya Torres', skin: 2, body: 1, height: 0.45, hair: 4, hairColor: '#0a0a0a', outfit: 2, outfitCol: '#4a3a2a', bottomCol: '#22262e', facial: 0, face: 1 },
-  vale: { name: 'Adrian Vale', skin: 0, body: 1, height: 0.7, hair: 3, hairColor: '#b8b8c0', outfit: 4, outfitCol: '#20242e', bottomCol: '#16181e', facial: 3, face: 1 },
+  marcus: { name: 'Marcus Reed', skin: 3, body: 2, height: 0.6, hair: 3, hairColor: '#111', outfit: 1, outfitCol: '#c89a30', bottomCol: '#2a2f3d', facial: 2, face: 3, fa: [1.25, 0.5, 0.95, 2], fb: [0, 0.55, 0.45, 0], eye: '#3a2412' },
+  cross: { name: 'Dr. Elena Cross', skin: 1, body: 0, height: 0.4, hair: 7, hairColor: '#2a1a10', outfit: 3, outfitCol: '#e8eef0', bottomCol: '#2a2a34', facial: 0, face: 4, gender: 'f', eye: '#4a6a3a', fb: [0.55, 0.25, 0.7, 0] },
+  maya: { name: 'Det. Maya Torres', skin: 2, body: 1, height: 0.45, hair: 4, hairColor: '#0a0a0a', outfit: 2, outfitCol: '#4a3a2a', bottomCol: '#22262e', facial: 0, face: 1, gender: 'f', eye: '#2a1a10', lipHex: '#8a2a3a', fb: [0, 0.2, 0.55, 0] },
+  vale: { name: 'Adrian Vale', skin: 0, body: 1, height: 0.7, hair: 3, hairColor: '#b8b8c0', outfit: 4, outfitCol: '#20242e', bottomCol: '#16181e', facial: 3, face: 1, eye: '#5a7a9a', fa: [0.95, 1.1, 0.8, 3], fb: [0, 0.55, 0.2, 0] },
 };
 const COL = { marcus: '#ffcf5a', cross: '#7fe3ff', maya: '#ff9a7a', vale: '#c8b8ff', null: '#aab4c4', player: '#ffffff', arch: '#ffe14a', news: '#ff7a7a', sys: '#9fe' };
 // ---------------- cutscene runner ----------------

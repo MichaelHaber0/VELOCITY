@@ -184,7 +184,30 @@ const RB = (() => {
     // skull fit (head-local, for hair / cowl pieces authored around the stylised head ellipsoid)
     const hj = L.head, fit = new T.Matrix4().compose(new V3(0, (L.top.y + 0.2 * (hj.y - L.top.y) - hj.y) * 0 + 0.077, 0.04), new T.Quaternion(), new V3(0.78, 0.89, 0.81));
     const hfit = new T.Matrix4().multiplyMatrices(new T.Matrix4().makeTranslation(0, 0.052, 0.03), new T.Matrix4().multiplyMatrices(new T.Matrix4().makeScale(0.9, 0.92, 1.0), new T.Matrix4().makeTranslation(0, -0.11, 0)));
-    return { lp, len, geom, inv, eyeL, eyeR, hfit };
+    // LOD copy (NPCs / enemies): position-grid vertex clustering, finer on the head so faces survive; zones never merge, so the mesh stays closed
+    const lod = (() => {
+      const P = geom.attributes.position, N = geom.attributes.normal, ix = geom.index.array, map = new Int32Array(n), cl = new Map(), acc = [];
+      for (let i = 0; i < n; i++) {
+        const x = P.getX(i), y = P.getY(i), z = zf[i]; const head = y > 1.5 && Math.abs(x) < 0.13;
+        const c = z === 9 ? 0.0045 : head ? 0.0075 : (z === 4 || z === 8) ? 0.013 : 0.024;
+        const key = z + '|' + Math.floor(x / c) + '|' + Math.floor(y / c) + '|' + Math.floor(P.getZ(i) / c); let k = cl.get(key);
+        if (k === undefined) { k = acc.length; cl.set(key, k); acc.push({ n: 0, p: [0, 0, 0], nm: [0, 0, 0], zt: 0, z, w: new Map() }); }
+        const a2 = acc[k]; a2.n++; a2.p[0] += x; a2.p[1] += y; a2.p[2] += P.getZ(i); a2.nm[0] += N.getX(i); a2.nm[1] += N.getY(i); a2.nm[2] += N.getZ(i); a2.zt += tzf[i];
+        for (let q = 0; q < 4; q++) { const wv = sw[4 * i + q]; if (wv > 0) a2.w.set(si[4 * i + q], (a2.w.get(si[4 * i + q]) || 0) + wv); }
+        map[i] = k;
+      }
+      const m2 = acc.length, p2 = new Float32Array(m2 * 3), n2 = new Float32Array(m2 * 3), z2 = new Float32Array(m2), t2 = new Float32Array(m2), si2 = new Uint16Array(m2 * 4), sw2 = new Float32Array(m2 * 4);
+      for (let k = 0; k < m2; k++) {
+        const a2 = acc[k], inv = 1 / a2.n; p2[3 * k] = a2.p[0] * inv; p2[3 * k + 1] = a2.p[1] * inv; p2[3 * k + 2] = a2.p[2] * inv;
+        const l = Math.hypot(a2.nm[0], a2.nm[1], a2.nm[2]) || 1; n2[3 * k] = a2.nm[0] / l; n2[3 * k + 1] = a2.nm[1] / l; n2[3 * k + 2] = a2.nm[2] / l; z2[k] = a2.z; t2[k] = a2.zt * inv;
+        const ws = [...a2.w.entries()].sort((u, v) => v[1] - u[1]).slice(0, 4); let tot = 0; for (const e of ws) tot += e[1]; ws.forEach((e, q) => { si2[4 * k + q] = e[0]; sw2[4 * k + q] = e[1] / tot; });
+      }
+      const idx = []; for (let t = 0; t < ix.length; t += 3) { const A = map[ix[t]], Bq = map[ix[t + 1]], C = map[ix[t + 2]]; if (A !== Bq && Bq !== C && A !== C) idx.push(A, Bq, C); }
+      const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.BufferAttribute(p2, 3)); g2.setAttribute('normal', new T.BufferAttribute(n2, 3)); g2.setIndex(new T.BufferAttribute(m2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+      g2.setAttribute('skinIndex', new T.BufferAttribute(si2, 4)); g2.setAttribute('skinWeight', new T.BufferAttribute(sw2, 4)); g2.setAttribute('aZone', new T.BufferAttribute(z2, 1)); g2.setAttribute('aZt', new T.BufferAttribute(t2, 1));
+      return g2;
+    })();
+    return { lp, len, geom, lod, inv, eyeL, eyeR, hfit };
   } catch (e) { console.warn('realistic body unavailable', e); return null; }
 })();
 const REAL_MATS = [];
@@ -199,12 +222,13 @@ function faceParams(app, skinHex) {
   const fm = [[0, 0, 0], [0.05, 0.004, 0.02], [-0.06, -0.003, 0.05], [0.08, 0.006, 0], [-0.03, -0.002, 0.03]][fs];
   const lip = app.lipHex ? new C3(app.lipHex) : sk.clone().lerp(new C3('#b03f4a').lerp(new C3('#5a2a2e'), dark), 0.68 + 0.1 * r());
   const brow = new C3(app.browHex || app.hairColor).multiplyScalar(0.78); if (brow.r + brow.g + brow.b > 1.9) brow.multiplyScalar(0.8);
-  return { fa: new T.Vector4(...fa), fb: new T.Vector4(...fb), fm: new T.Vector3(...fm), lip, brow };
+  const F = app.gender === 'f' ? 1 : 0; if (F && !app.fa) { fa[0] *= 0.62; fa[2] *= 1.25; fa[1] += 0.25; fa[3] = 0; } if (F) { fm[0] -= 0.05; fb[1] *= 0.6; fb[2] = Math.min(1, fb[2] * 1.2 + 0.15); if (!app.lipHex) lip.lerp(new C3('#b8344a'), 0.25 * (1 - dark)); }
+  return { fa: new T.Vector4(...fa), fb: new T.Vector4(...fb), fm: new T.Vector3(...fm), lip, brow, fem: F };
 }
 function realBodyMat(app, skinHex, hood, civ, hairVol) {
   const FP = faceParams(app, skinHex);
-  const U = { uSkin: { value: new C3(skinHex).multiplyScalar(0.96 - 0.4 * Math.pow(new C3(skinHex).g, 1.5)) }, uC1: { value: new C3(app.c1) }, uC2: { value: new C3(app.c2) }, uGlove: { value: new C3(app.glovesCol) }, uBoot: { value: new C3(app.bootsCol) }, uLight: { value: new C3(app.lightning) }, uEye: { value: new C3(app.eye) },
-    uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uCivil: { value: civ ? 1 : 0 }, uHair: { value: new C3(app.hairColor) }, uHairVol: { value: hairVol || 0 }, uHeadY: { value: RB.eyeL.y }, uHeadZ: { value: RB.lp.head.z }, uShirt: { value: new C3(app.outfitCol) }, uPants: { value: new C3(app.bottomCol) }, uShoe: { value: new C3(civ ? civ.shoe : '#2a2a2a') }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight, uFA: { value: FP.fa }, uFB: { value: FP.fb }, uFM: { value: FP.fm }, uLip: { value: FP.lip }, uBrowC: { value: FP.brow }, uGlowE: { value: app.glowEye ? 1 : 0 } };
+  const U = { uSkin: { value: (() => { const k = new C3(skinHex), w = Math.pow(k.g, 1.5); return k.lerp(new C3('#c98a66'), 0.3 * w).multiplyScalar(0.95 - 0.42 * w); })() }, uC1: { value: new C3(app.c1) }, uC2: { value: new C3(app.c2) }, uGlove: { value: new C3(app.glovesCol) }, uBoot: { value: new C3(app.bootsCol) }, uLight: { value: new C3(app.lightning) }, uEye: { value: new C3(app.eye) },
+    uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uCivil: { value: civ ? 1 : 0 }, uHair: { value: new C3(app.hairColor) }, uHairVol: { value: hairVol || 0 }, uHeadY: { value: RB.eyeL.y }, uHeadZ: { value: RB.lp.head.z }, uShirt: { value: new C3(app.outfitCol) }, uPants: { value: new C3(app.bottomCol) }, uShoe: { value: new C3(civ ? civ.shoe : '#2a2a2a') }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight, uFA: { value: FP.fa }, uFB: { value: FP.fb }, uFM: { value: FP.fm }, uLip: { value: FP.lip }, uBrowC: { value: FP.brow }, uGlowE: { value: app.glowEye ? 1 : 0 }, uFem: { value: FP.fem } };
   const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.1 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -212,7 +236,7 @@ function realBodyMat(app, skinHex, hood, civ, hairVol) {
  vZone=aZone; vZt=aZt; vObj=position; vNObj=normal; vHairM=0.;
  if((aZone<0.5||aZone>9.5)&&position.y>1.53){ float jw=smoothstep(1.64,1.56,position.y)*smoothstep(1.53,1.57,position.y); float fr=smoothstep(-0.02,0.05,position.z); transformed.x*=1.+uFM.x*jw; transformed.z+=uFM.y*jw*fr*smoothstep(0.0,0.05,abs(position.x)+0.05); transformed.x*=1.+uFM.z*exp(-pow((position.y-1.6)/0.03,2.))*0.5; }
  if(uHairVol>0.&&aZone<0.5){ float fz=smoothstep(uHeadZ-0.015,uHeadZ+0.06,position.z); float hl=mix(uHeadY-0.025,uHeadY+0.085,fz); hl=mix(hl,uHeadY+0.04,smoothstep(0.05,0.075,abs(position.x))*(1.-fz*0.6)); vHairM=smoothstep(hl-0.004,hl+0.012,position.y); transformed+=normal*uHairVol*vHairM*(0.55+0.45*smoothstep(hl,hl+0.05,position.y)); }`);
-    sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform vec3 uHair; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe,uLip,uBrowC; uniform float uDesign,uHood,uNight,uCivil,uGlowE; uniform vec4 uFA,uFB;
+    sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform vec3 uHair; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe,uLip,uBrowC; uniform float uDesign,uHood,uNight,uCivil,uGlowE,uFem; uniform vec4 uFA,uFB;
     float fcH(vec3 p){ p=fract(p*0.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
     float fcN(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(fcH(i),fcH(i+vec3(1,0,0)),f.x),mix(fcH(i+vec3(0,1,0)),fcH(i+vec3(1,1,0)),f.x),f.y),mix(mix(fcH(i+vec3(0,0,1)),fcH(i+vec3(1,0,1)),f.x),mix(fcH(i+vec3(0,1,1)),fcH(i+vec3(1,1,1)),f.x),f.y),f.z); }
     ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -259,7 +283,7 @@ function realBodyMat(app, skinHex, hood, civ, hairVol) {
         float nose=exp(-pow(ax/0.02,2.)-pow((fy+0.03)/0.02,2.)); c=mix(c,c*vec3(1.05,0.9,0.88),nose*0.35*fr);
         vec2 ep=vec2(ax-ex,fy);
         float soc=exp(-dot(ep*vec2(1./0.03,1./0.021),ep*vec2(1./0.03,1./0.021))); c*=1.-0.2*soc*fr; c=mix(c,c*vec3(0.92,0.84,0.92),0.4*exp(-pow(ep.x/0.022,2.)-pow((ep.y+0.016)/0.009,2.))*fr);
-        float lidy=0.0105-9.*ep.x*ep.x; float lash=smoothstep(0.0022,0.0007,abs(ep.y-lidy))*step(abs(ep.x),0.021); c=mix(c,vec3(0.025,0.015,0.012),lash*0.85*fr);
+        float lidy=0.0105-9.*ep.x*ep.x; float lash=smoothstep(0.0022+0.0013*uFem,0.0007,abs(ep.y-lidy))*step(abs(ep.x),0.021+0.004*uFem); c=mix(c,vec3(0.025,0.015,0.012),lash*(0.85+0.15*uFem)*fr); c=mix(c,c*vec3(0.8,0.7,0.85),uFem*0.35*exp(-pow(ep.x/0.02,2.)-pow((ep.y-0.02)/0.008,2.))*fr);
         float cr=smoothstep(0.0025,0.0008,abs(ep.y-(lidy+0.0075)))*step(abs(ep.x),0.022); c*=1.-0.22*cr*fr;
         float by=ey+0.029+uFA.y*0.011*(1.-pow((ax-0.04)/0.032,2.))-0.2*(ax-0.036); float bt=0.0046*uFA.x*(1.-0.55*smoothstep(0.034,0.06,ax))*(0.6+0.4*smoothstep(0.008,0.03,ax));
         float bm=smoothstep(bt,bt*0.35,abs(y-by))*smoothstep(0.009,0.017,ax)*(1.-smoothstep(0.056,0.064,ax))*fr; float bs=0.7+0.5*fcN(vec3(x*1400.,y*220.,vObj.z*1400.)); c=mix(c,uBrowC*bs,bm*0.93); gR=mix(gR,0.6,bm);
@@ -272,7 +296,7 @@ function realBodyMat(app, skinHex, hood, civ, hairVol) {
         float fr2=exp(-pow(ax/0.05,2.)-pow((fy+0.028)/0.032,2.)); float fk=step(0.8,fcN(vObj*340.)); c=mix(c,c*vec3(0.78,0.58,0.46),fk*fr2*uFB.x*fr);
         float fh=smoothstep(ey+0.038,ey+0.05,y)*(1.-smoothstep(ey+0.085,ey+0.1,y))*fr*(1.-smoothstep(0.06,0.09,ax)); c*=1.-0.07*uFB.y*smoothstep(0.88,1.,sin(y*420.+pn3*3.))*fh;
         float cf=exp(-pow((ax-ex-0.026)/0.008,2.)-pow(fy/0.014,2.)); c*=1.-0.045*uFB.y*smoothstep(0.8,1.,sin(fy*330.+ax*260.))*cf*fw;
-        float fa=uFA.w; if(fa>0.5){ float jaw=smoothstep(ey-0.05,ey-0.082,y)*(1.-smoothstep(0.075,0.095,ax))*smoothstep(1.525,1.54,y); float up=smoothstep(lm+0.004,lm+0.009,y)*smoothstep(ey-0.062,ey-0.068,y)*(1.-smoothstep(0.02,0.034,ax)); float chin=smoothstep(lm-0.008,lm-0.014,y)*(1.-smoothstep(0.014,0.024,ax))*smoothstep(1.525,1.54,y);
+        float fa=uFA.w; if(fa>0.5){ float jaw=smoothstep(ey-0.05,ey-0.082,y)*(1.-smoothstep(0.075,0.095,ax))*smoothstep(1.525,1.54,y); float uyy=clamp((y-lm-0.006)/(ey-0.064-lm-0.006),0.,1.); float up=smoothstep(lm+0.003,lm+0.011,y)*smoothstep(ey-0.062,ey-0.07,y)*(1.-smoothstep(mix(0.026,0.011,uyy*uyy),mix(0.034,0.017,uyy*uyy),ax)); float chin=smoothstep(lm-0.008,lm-0.014,y)*(1.-smoothstep(0.014,0.024,ax))*smoothstep(1.525,1.54,y);
           float bm2=0.; float den=0.;
           if(fa<1.5){ bm2=max(jaw,up); den=0.38; } else if(fa<2.5){ bm2=up; den=0.9; } else if(fa<3.5){ bm2=max(up,chin); den=0.9; } else { bm2=max(max(jaw,up),chin); den=0.97; }
           bm2*=fw*(1.-lip); float dots=smoothstep(1.-den,1.-den+0.2,fcN(vObj*1100.)*0.7+fcN(vObj*400.)*0.3+0.22); c=mix(c,uBrowC*(0.7+0.5*pn),bm2*dots*0.9); c=mix(c,c*0.85,bm2*0.4*step(fa,1.5)); gR=mix(gR,0.8,bm2*dots); }
@@ -415,9 +439,9 @@ const Char = {
     P.flush();
     if (real) {
       const bones = [pelvis, spine, neck, headJ, h.aL.sh, h.aL.el, h.aL.hand, h.aR.sh, h.aR.el, h.aR.hand, h.lL.hp, h.lL.kn, h.lR.hp, h.lR.kn];
-      const sk = new T.SkinnedMesh(RB.geom, realBodyMat(app, skinHex, hood, civil ? { shoe: o.shoe || '#2a2a2a' } : null, hairPaint)); sk.frustumCulled = false; sk.castShadow = true; root.add(sk); sk.bind(new T.Skeleton(bones, RB.inv), new T.Matrix4()); h.body = sk; h.bones = bones;
+      const sk = new T.SkinnedMesh(o.lod ? RB.lod : RB.geom, realBodyMat(app, skinHex, hood, civil ? { shoe: o.shoe || '#2a2a2a' } : null, hairPaint)); sk.frustumCulled = false; sk.castShadow = true; root.add(sk); sk.bind(new T.Skeleton(bones, RB.inv), new T.Matrix4()); h.body = sk; h.bones = bones;
     }
-    root.scale.setScalar(scale); h.scale = scale; h.shoW = shW; h.B = B;
+    root.scale.setScalar(scale); if (real && !hero) { const bw = (app.gender === 'f' ? [0.72, 0.78, 0.85, 0.94] : [0.8, 0.86, 0.93, 1.04])[app.body | 0] || 0.85;  const fs2 = app.gender === 'f' ? 0.965 : 1; root.scale.set(scale * bw * fs2, scale * fs2, scale * bw * fs2); } h.scale = scale; h.shoW = shW; h.B = B; h.real = real;
     root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     return h;
   },
@@ -490,5 +514,5 @@ const Char = {
 // Preset NPC look generator
 function randomNPCApp(kind) {
   const outf = kind === 'cop' ? 'cop' : null; const pal = ['#3f6aa0', '#a04040', '#4a8a5a', '#8a6a3a', '#6a4a8a', '#c9c9c9', '#2a2a2a', '#d0a030', '#4a9aaa'];
-  return { skin: rndi(0, 6), body: rndi(0, 3), height: Math.random(), hair: rndi(0, 7), hairColor: pick(['#1a1008', '#3a2414', '#6a4a2a', '#b08a4a', '#c8c8c8', '#8a2a1a', '#0a0a0a']), eye: pick(['#3a2a1a', '#2a4a7a', '#3a6a3a']), facial: Math.random() < 0.2 ? rndi(1, 4) : 0, face: rndi(0, 4), outfit: rndi(0, 5), outfitCol: pick(pal), bottomCol: pick(['#2a2f3d', '#3a3a3a', '#4a3a2a', '#1a1a22', '#5a6a8a']), voice: rndi(0, 3) };
+  const fem = Math.random() < 0.5; return { gender: fem ? 'f' : 'm', skin: rndi(0, 6), body: fem ? rndi(0, 2) : rndi(0, 3), height: fem ? 0.1 + Math.random() * 0.5 : 0.3 + Math.random() * 0.7, hair: fem ? pick([2, 3, 4, 4, 6, 7, 7]) : pick([0, 1, 2, 2, 3, 5, 6]), hairColor: pick(['#1a1008', '#3a2414', '#6a4a2a', '#b08a4a', '#c8c8c8', '#8a2a1a', '#0a0a0a']), eye: pick(['#3a2a1a', '#2a4a7a', '#3a6a3a']), facial: !fem && Math.random() < 0.25 ? rndi(1, 4) : 0, face: rndi(0, 4), outfit: rndi(0, 5), outfitCol: pick(pal), bottomCol: pick(['#2a2f3d', '#3a3a3a', '#4a3a2a', '#1a1a22', '#5a6a8a']), voice: rndi(0, 3) };
 }

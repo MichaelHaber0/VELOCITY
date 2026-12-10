@@ -38,7 +38,7 @@ const NPCs = {
   targetCount: 34, spawnT: 0, named: {},
   barks: { cheer: ["It's Velocity!", 'Thank you!', 'My hero!', 'Go get em!', 'We love you!', 'Amazing!'], neutral: ['Whoa, was that a person?', 'Did you see that?!', 'Too fast...', 'Wow!', 'Hey, slow down!'], bad: ['Watch it!', 'Reckless!', 'Hey! My car!', 'Somebody stop him!', 'Menace!'], early: ['What was that?', 'A blur... ', 'Freak!'] },
   make(app, o = {}) {
-    const h = Char.build(app, { hero: false, detail: o.detail ?? false }); const n = { hum: h, mesh: h.group, pos: new V3(), vel: new V3(), yaw: rnd(0, TAU), state: 'walk', t: rnd(0, 6), mode: 'walk', kx: 0, kz: 0, dir: 0, prog: 0, side: rnd() < 0.5 ? 1 : -1, speed: rnd(1.1, 1.6), type: o.type || 'civ', flee: 0, bark: rnd(6, 20), kind: o.kind || 'civ', name: o.name, startle(from) { if (this.locked || this.kind === 'cop' && Math.random() < 0.7) return; this.flee = rnd(3, 5); this.fleeFrom = from.clone(); this.mode = 'flee'; }, ko: false };
+    const h = Char.build(app, { hero: false, detail: o.detail ?? false, real: true, civil: true, lod: true }); const n = { hum: h, mesh: h.group, pos: new V3(), vel: new V3(), yaw: rnd(0, TAU), state: 'walk', t: rnd(0, 6), mode: 'walk', kx: 0, kz: 0, dir: 0, prog: 0, side: rnd() < 0.5 ? 1 : -1, speed: rnd(1.1, 1.6), type: o.type || 'civ', flee: 0, bark: rnd(6, 20), kind: o.kind || 'civ', name: o.name, startle(from) { if (this.locked || this.kind === 'cop' && Math.random() < 0.7) return; this.flee = rnd(3, 5); this.fleeFrom = from.clone(); this.mode = 'flee'; }, ko: false };
     G.scene.add(h.group); return n;
   },
   spawnPed(near) {
