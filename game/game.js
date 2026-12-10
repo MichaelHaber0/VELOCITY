@@ -10345,7 +10345,7 @@
       this.t = o.time || 0;
       this.fx = [];
       for (let i = 0; i < n; i++) {
-        const p = b.clone().add(v3(rnd(-12, 12), 0, rnd(-12, 12)));
+        const p = freeSpot(b.clone().add(v3(rnd(-12, 12), 0, rnd(-12, 12))), 2.2);
         p.y = groundHeight(p.x, p.z);
         const c = NPCs.civilian(p, "help", { tag: "m" });
         addI({ pos: p.clone().add(v3(0, 1, 0)), label: o.label || "Rescue civilian", radius: 3, my: 2, onUse: (it) => {
