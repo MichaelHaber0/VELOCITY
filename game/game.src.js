@@ -1346,18 +1346,20 @@ const RB = (() => {
     const eyeL = tf(m.eyeL), eyeR = tf(m.eyeR);
     // skull fit (head-local, for hair / cowl pieces authored around the stylised head ellipsoid)
     const hj = L.head, fit = new T.Matrix4().compose(new V3(0, (L.top.y + 0.2 * (hj.y - L.top.y) - hj.y) * 0 + 0.077, 0.04), new T.Quaternion(), new V3(0.78, 0.89, 0.81));
-    const hfit = new T.Matrix4().multiplyMatrices(new T.Matrix4().makeTranslation(0, 0.076, 0.046), new T.Matrix4().multiplyMatrices(new T.Matrix4().makeScale(0.92, 0.98, 1.1), new T.Matrix4().makeTranslation(0, -0.11, 0)));
+    const hfit = new T.Matrix4().multiplyMatrices(new T.Matrix4().makeTranslation(0, 0.052, 0.03), new T.Matrix4().multiplyMatrices(new T.Matrix4().makeScale(0.9, 0.92, 1.0), new T.Matrix4().makeTranslation(0, -0.11, 0)));
     return { lp, len, geom, inv, eyeL, eyeR, hfit };
   } catch (e) { console.warn('realistic body unavailable', e); return null; }
 })();
-function realBodyMat(app, skinHex, hood, civ) {
+function realBodyMat(app, skinHex, hood, civ, hairVol) {
   const U = { uSkin: { value: new C3(skinHex) }, uC1: { value: new C3(app.c1) }, uC2: { value: new C3(app.c2) }, uGlove: { value: new C3(app.glovesCol) }, uBoot: { value: new C3(app.bootsCol) }, uLight: { value: new C3(app.lightning) }, uEye: { value: new C3(app.eye) },
-    uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uCivil: { value: civ ? 1 : 0 }, uShirt: { value: new C3(app.outfitCol) }, uPants: { value: new C3(app.bottomCol) }, uShoe: { value: new C3(civ ? civ.shoe : '#2a2a2a') }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight };
+    uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uCivil: { value: civ ? 1 : 0 }, uHair: { value: new C3(app.hairColor) }, uHairVol: { value: hairVol || 0 }, uHeadY: { value: RB.eyeL.y }, uHeadZ: { value: RB.lp.head.z }, uShirt: { value: new C3(app.outfitCol) }, uPants: { value: new C3(app.bottomCol) }, uShoe: { value: new C3(civ ? civ.shoe : '#2a2a2a') }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight };
   const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.1 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = 'attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone=aZone; vZt=aZt; vObj=position; vNObj=normal;');
-    sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe; uniform float uDesign,uHood,uNight,uCivil;
+    sh.vertexShader = 'attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform float uHairVol,uHeadY,uHeadZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+ vZone=aZone; vZt=aZt; vObj=position; vNObj=normal; vHairM=0.;
+ if(uHairVol>0.&&aZone<0.5){ float fz=smoothstep(uHeadZ-0.015,uHeadZ+0.06,position.z); float hl=mix(uHeadY-0.025,uHeadY+0.085,fz); hl=mix(hl,uHeadY+0.04,smoothstep(0.05,0.075,abs(position.x))*(1.-fz*0.6)); vHairM=smoothstep(hl-0.004,hl+0.012,position.y); transformed+=normal*uHairVol*vHairM*(0.55+0.45*smoothstep(hl,hl+0.05,position.y)); }`);
+    sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform vec3 uHair; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe; uniform float uDesign,uHood,uNight,uCivil;
     ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     float gR=0.5, gM=0.1, gGlow=0.; vec3 bcol;
     {
@@ -1388,6 +1390,7 @@ function realBodyMat(app, skinHex, hood, civ) {
         float fold=0.96+0.04*sin(y*70.+x*30.); if(c!=uSkin&&z!=8) c*=fold;
         bcol=c; gR=r; gM=0.; gGlow=0.;
       }
+      if(z==0&&vHairM>0.02){ float st=0.82+0.18*sin(vObj.x*340.+vObj.z*210.+vObj.y*90.); float hm=smoothstep(0.35,0.7,vHairM+0.12*sin(vObj.x*500.)*sin(vObj.z*430.)); bcol=mix(bcol,uHair*st,hm); gR=mix(gR,0.42,hm); gM=mix(gM,0.1,hm); }
       diffuseColor.rgb=bcol;
     }`).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor=gR; metalnessFactor=gM;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -1501,8 +1504,9 @@ const Char = {
       if (!(hero && app.mask >= 4)) for (const sd of [-1, 1]) { const ex = sd * 0.04 * fv[0], ez = 0.089 * fv[2]; sph(headJ, white, 0.0205, ex, eyeY, ez, 1, 0.95, 0.9); sph(headJ, glow || iris, 0.0125, ex, eyeY, ez + 0.0125, 1, 1, 0.5); if (!glow) { sph(headJ, pup, 0.006, ex, eyeY, ez + 0.0195, 1, 1, 0.4); sph(headJ, shine, 0.0028, ex - 0.0045, eyeY + 0.005, ez + 0.0205, 1, 1, 0.5); } sph(headJ, skin, 0.0235, ex, eyeY + 0.0045, ez - 0.0012, 1.06, 0.7, 1.02, -0.5); }
     }
     // --- hair ---
+    let hairPaint = 0;
     if (!hide) {
-      const hs = app.hair; const R = 0.118; const cap = (sc, thMax, tilt = 0.18, sy = 1.0, ox = 0, oy = 0.11, oz = 0) => { const g = geo('hcap' + thMax, () => new T.SphereGeometry(1, 22, 12, 0, TAU, 0, Math.PI * thMax)); add(headJ, g, hairM, ox, oy, oz, -tilt, 0, 0, R * sc * fv[0], R * sc * 1.14 * fv[1] * sy, R * sc * fv[2]); };
+      const hs = app.hair; const R = 0.118; const cap = (sc, thMax, tilt = 0.18, sy = 1.0, ox = 0, oy = 0.11, oz = 0) => { if (real) { hairPaint = Math.max(hairPaint, 0.012 + 0.012 * sc * (thMax > 0.45 ? 1 : 0.6)); return; } const g = geo('hcap' + thMax, () => new T.SphereGeometry(1, 22, 12, 0, TAU, 0, Math.PI * thMax)); add(headJ, g, hairM, ox, oy, oz, -tilt, 0, 0, R * sc * fv[0], R * sc * 1.14 * fv[1] * sy, R * sc * fv[2]); };
       const bl = (w, hh, d, x, y, z, rx = 0, ry = 0, rz = 0) => sph(headJ, hairM, 1, x, y, z, w, hh, d, rx, ry, rz);
       if (hs === 1) cap(1.015, 0.46, 0.3); else if (hs === 2) { cap(1.06, 0.48, 0.36); bl(0.085, 0.035, 0.07, 0, 0.215, 0.06, 0.4); }
       else if (hs === 3) { cap(1.06, 0.49, 0.38); bl(0.11, 0.04, 0.09, 0.025, 0.225, 0.06, 0.3, 0, -0.3); bl(0.06, 0.03, 0.05, 0.07, 0.2, 0.095, 0.2, 0, -0.5); }
@@ -1523,7 +1527,7 @@ const Char = {
     P.flush();
     if (real) {
       const bones = [pelvis, spine, neck, headJ, h.aL.sh, h.aL.el, h.aL.hand, h.aR.sh, h.aR.el, h.aR.hand, h.lL.hp, h.lL.kn, h.lR.hp, h.lR.kn];
-      const sk = new T.SkinnedMesh(RB.geom, realBodyMat(app, skinHex, hood, civil ? { shoe: o.shoe || '#2a2a2a' } : null)); sk.frustumCulled = false; sk.castShadow = true; root.add(sk); sk.bind(new T.Skeleton(bones, RB.inv), new T.Matrix4()); h.body = sk; h.bones = bones;
+      const sk = new T.SkinnedMesh(RB.geom, realBodyMat(app, skinHex, hood, civil ? { shoe: o.shoe || '#2a2a2a' } : null, hairPaint)); sk.frustumCulled = false; sk.castShadow = true; root.add(sk); sk.bind(new T.Skeleton(bones, RB.inv), new T.Matrix4()); h.body = sk; h.bones = bones;
     }
     root.scale.setScalar(scale); h.scale = scale; h.shoW = shW; h.B = B;
     root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
