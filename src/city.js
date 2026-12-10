@@ -157,7 +157,7 @@ const City = {
     this.roofCyl = new Inst(cyl, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.2 }), 3000, false);
     const AC = [0xa7abb0, 0x8e9399, 0xb9bcbf, 0x7d8288], TANK = [0x6b4a34, 0x7a5a40, 0x5f4533];
     for (const b of this.blds) {
-      if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9) continue;
+      if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9 || (Math.abs(b.x - 60) < 2 && Math.abs(b.z - 180) < 2)) continue;
       const r = mulberry32(Math.floor(b.seed * 1000) + 77), top = b.y + b.h, hw = b.w / 2 - 2.2, hd = b.d / 2 - 2.2; if (hw < 1 || hd < 1) continue;
       const big = b.w * b.d > 900, tall = b.h > 60;
       const px = () => b.x + (r() * 2 - 1) * hw, pz = () => b.z + (r() * 2 - 1) * hd;

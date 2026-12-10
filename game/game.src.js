@@ -921,7 +921,7 @@ const City = {
     this.roofCyl = new Inst(cyl, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.2 }), 3000, false);
     const AC = [0xa7abb0, 0x8e9399, 0xb9bcbf, 0x7d8288], TANK = [0x6b4a34, 0x7a5a40, 0x5f4533];
     for (const b of this.blds) {
-      if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9) continue;
+      if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9 || (Math.abs(b.x - 60) < 2 && Math.abs(b.z - 180) < 2)) continue;
       const r = mulberry32(Math.floor(b.seed * 1000) + 77), top = b.y + b.h, hw = b.w / 2 - 2.2, hd = b.d / 2 - 2.2; if (hw < 1 || hd < 1) continue;
       const big = b.w * b.d > 900, tall = b.h > 60;
       const px = () => b.x + (r() * 2 - 1) * hw, pz = () => b.z + (r() * 2 - 1) * hd;
@@ -3901,7 +3901,7 @@ const POST_SHADER = {
     }`,
 };
 const Game = {
-  composer: null, slowT: 0, slowS: 1, autosaveT: 0, preview: null, fpsAcc: 0, fpsN: 0, fps: 60, started: false, menuAng: 0,
+  composer: null, _shN: 0, _shChk: 0, slowT: 0, slowS: 1, autosaveT: 0, preview: null, fpsAcc: 0, fpsN: 0, fps: 60, started: false, menuAng: 0,
   init() {
     Settings.load(); const canvas = $('#gl');
     const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -3977,6 +3977,8 @@ const Game = {
     const fx = u.uFx.value; if (G.rewindFx > 0) fx.set(0.6, 0.35, 1, G.rewindFx * 0.45); else if (G.frozenFx > 0) fx.set(0.6, 0.9, 1, 0.5); else if (G.stasisFx > 0) fx.set(0.2, 1, 0.8, 0.4); else if (G.phaseTint > 0) fx.set(0.5, 0.7, 1, G.phaseTint * 0.35); else fx.w = 0;
     if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
     this.composer.render(raw);
+    // one-time safety net: if the detailed building shader fails to compile on this GPU, fall back to the plain material so buildings never vanish
+    if (!this._shChk && !cr && City.bmesh && ++this._shN > 12) { this._shChk = 1; try { const pr = this.renderer.properties.get(City.bmat); const cp = pr && pr.currentProgram; if (cp && cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('building shader failed, using fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); City.bmat.onBeforeCompile = () => { }; City.bmat.customProgramCacheKey = () => 'plain'; City.bmat.needsUpdate = true; } } catch (e) { } }
   },
 };
 window.addEventListener('load', () => { Assets.load().catch((e) => console.warn('assets', e)).then(() => { try { Game.init(); } catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;inset:0;background:#200;color:#fcc;padding:20px;z-index:99999;white-space:pre-wrap">' + (e.stack || e) + '</pre>'); } }); });

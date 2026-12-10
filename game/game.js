@@ -2062,7 +2062,7 @@
       this.roofCyl = new Inst(cyl, new T.MeshStandardMaterial({ color: 16777215, roughness: 0.75, metalness: 0.2 }), 3e3, false);
       const AC = [10988464, 9343897, 12172479, 8225416], TANK = [7031348, 8018496, 6243635];
       for (const b of this.blds) {
-        if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9) continue;
+        if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9 || Math.abs(b.x - 60) < 2 && Math.abs(b.z - 180) < 2) continue;
         const r = mulberry32(Math.floor(b.seed * 1e3) + 77), top = b.y + b.h, hw = b.w / 2 - 2.2, hd = b.d / 2 - 2.2;
         if (hw < 1 || hd < 1) continue;
         const big = b.w * b.d > 900, tall = b.h > 60;
@@ -13238,6 +13238,8 @@
   };
   const Game = {
     composer: null,
+    _shN: 0,
+    _shChk: 0,
     slowT: 0,
     slowS: 1,
     autosaveT: 0,
@@ -13601,6 +13603,21 @@
         this.renderPass.camera = this.camera;
       }
       this.composer.render(raw);
+      if (!this._shChk && !cr && City.bmesh && ++this._shN > 12) {
+        this._shChk = 1;
+        try {
+          const pr = this.renderer.properties.get(City.bmat);
+          const cp = pr && pr.currentProgram;
+          if (cp && cp.diagnostics && cp.diagnostics.runnable === false) {
+            console.warn("building shader failed, using fallback", cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log);
+            City.bmat.onBeforeCompile = () => {
+            };
+            City.bmat.customProgramCacheKey = () => "plain";
+            City.bmat.needsUpdate = true;
+          }
+        } catch (e) {
+        }
+      }
     }
   };
   window.addEventListener("load", () => {
