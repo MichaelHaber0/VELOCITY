@@ -653,6 +653,7 @@ const World = {
     };
     this.ground = new T.Mesh(geo, mat); this.ground.receiveShadow = true; this.group.add(this.ground);
   },
+  interiorLit(on) { this.interiorGroup = on ? (G.interior || true) : null; },
   buildWater() {
     const c = makeCanvas(256, 256, (g, w, h) => { const im = g.createImageData(w, h); const hf = new Float32Array(w * h); for (let o = 0; o < 4; o++) { const f = 2 << o, ph = Math.random() * 6; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) hf[y * w + x] += Math.sin((x / w) * TAU * f + ph + Math.sin((y / h) * TAU * f * 0.5) * 2) * Math.cos((y / h) * TAU * (f + 1) + ph) / (1 + o); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = hf[y * w + (x - 1 + w) % w], r = hf[y * w + (x + 1) % w], u = hf[((y - 1 + h) % h) * w + x], d = hf[((y + 1) % h) * w + x]; const k = (y * w + x) * 4; im.data[k] = 128 + (l - r) * 40; im.data[k + 1] = 128 + (u - d) * 40; im.data[k + 2] = 255; im.data[k + 3] = 255; } g.putImageData(im, 0, 0); });
     const nm = new T.CanvasTexture(c); nm.wrapS = nm.wrapT = T.RepeatWrapping; nm.repeat.set(60, 60); this.waterNormal = nm;
@@ -733,6 +734,7 @@ const World = {
     u.uSunCol.value.setRGB(1, lerp(0.55, 0.95, sat(el * 2)), lerp(0.3, 0.85, sat(el * 2.2)));
     const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
     this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
+    this.scene.environmentIntensity = this.interiorGroup ? 0.08 : (this.envInt || 0.8); if (this.interiorGroup) this.sun.intensity = 0;
     this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
     const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1);
     this.scene.background = null; this.skyMesh.position.copy(cam.position);
@@ -2441,7 +2443,7 @@ const Interiors = {
   build(name) {
     if (this.built[name]) return this.built[name]; const s = this.specs[name]; const O = this.origin(name); const [W, D, H] = s.size; const g = new T.Group(); g.position.copy(O); G.scene.add(g); g.visible = false;
     const I = { name, g, O, spec: s, cols: [], pts: {}, W, D, H };
-    const fm = IM(s.floor, 0.5, 0.1), wm = IM(s.wall, 0.9), am = new T.MeshBasicMaterial({ color: new C3(s.accent).multiplyScalar(2.4), toneMapped: false });
+    const fm = IM(s.floor, 0.5, 0.1), wm = IM(s.wall, 0.9), am = new T.MeshBasicMaterial({ color: new C3(s.accent).multiplyScalar(1.7), toneMapped: false });
     const box = (w, h, d, x, y, z, mat, solid = true, kind = 'bld') => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); if (solid) { const c = Col.box(O.x + x, O.z + z, w, d, y, y + h, { kind }); I.cols.push(c); } return m; };
     I.box = box;
     // floor and ceiling and walls
@@ -2449,7 +2451,7 @@ const Interiors = {
     const wh = H + 1; box(W + 2, wh, 1, 0, 0, -D / 2 - 0.5, wm); box(W + 2, wh, 1, 0, 0, D / 2 + 0.5, wm); box(1, wh, D, -W / 2 - 0.5, 0, 0, wm); box(1, wh, D, W / 2 + 0.5, 0, 0, wm);
     // accent strips and ceiling lights
     box(W, 0.12, 0.12, 0, H - 0.3, -D / 2 + 0.2, am, false); box(W, 0.12, 0.12, 0, H - 0.3, D / 2 - 0.2, am, false);
-    const nl = Math.max(2, Math.round(W / 14)); for (let i = 0; i < nl; i++) { const x = (i + 0.5) / nl * W - W / 2; const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 90 : 55, s.high ? 34 : 22, 1.6); pl.position.set(x, H - 1.2, 0); g.add(pl); box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(2.4), toneMapped: false }), false); }
+    const nl = Math.max(2, Math.round(W / 14)); for (let i = 0; i < nl; i++) { const x = (i + 0.5) / nl * W - W / 2; const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 70 : 42, s.high ? 34 : 22, 1.6); pl.position.set(x, H - 1.2, 0); g.add(pl); box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(1.7), toneMapped: false }), false); }
     // entry door marker (exit)
     const ex = s.entry[0], ez = s.entry[1]; I.pts.entry = new V3(O.x + ex, 0.5, O.z + ez * 0.55); I.pts.exit = new V3(O.x + ex, 0.5, O.z + (ez >= 0 ? D / 2 - 1.6 : -D / 2 + 1.6)); if (name === 'underground') I.pts.exit = new V3(O.x - W / 2 + 2, 0.5, O.z);
     box(3.2, 3, 0.1, ex, 0, name === 'underground' ? 0 : (ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1), am, false);

@@ -1547,6 +1547,9 @@
       this.ground.receiveShadow = true;
       this.group.add(this.ground);
     },
+    interiorLit(on) {
+      this.interiorGroup = on ? G.interior || true : null;
+    },
     buildWater() {
       const c = makeCanvas(256, 256, (g, w, h) => {
         const im = g.createImageData(w, h);
@@ -1741,6 +1744,8 @@
       const isNight = night > 0.5;
       this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el2 * 2)), lerp(0.4, 0.88, sat(el2 * 2))));
       this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === "field" ? 0.5 : 1);
+      this.scene.environmentIntensity = this.interiorGroup ? 0.08 : this.envInt || 0.8;
+      if (this.interiorGroup) this.sun.intensity = 0;
       this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1;
       {
         const dk = sat(el2 * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3;
@@ -7625,7 +7630,7 @@
       G.scene.add(g);
       g.visible = false;
       const I = { name, g, O, spec: s, cols: [], pts: {}, W, D, H };
-      const fm = IM(s.floor, 0.5, 0.1), wm = IM(s.wall, 0.9), am = new T.MeshBasicMaterial({ color: new C3(s.accent).multiplyScalar(2.4), toneMapped: false });
+      const fm = IM(s.floor, 0.5, 0.1), wm = IM(s.wall, 0.9), am = new T.MeshBasicMaterial({ color: new C3(s.accent).multiplyScalar(1.7), toneMapped: false });
       const box = (w, h, d, x, y, z, mat, solid = true, kind = "bld") => {
         const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
         m.position.set(x, y + h / 2, z);
@@ -7650,10 +7655,10 @@
       const nl = Math.max(2, Math.round(W / 14));
       for (let i = 0; i < nl; i++) {
         const x = (i + 0.5) / nl * W - W / 2;
-        const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 90 : 55, s.high ? 34 : 22, 1.6);
+        const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 70 : 42, s.high ? 34 : 22, 1.6);
         pl.position.set(x, H - 1.2, 0);
         g.add(pl);
-        box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(2.4), toneMapped: false }), false);
+        box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(1.7), toneMapped: false }), false);
       }
       const ex = s.entry[0], ez = s.entry[1];
       I.pts.entry = new V3(O.x + ex, 0.5, O.z + ez * 0.55);

@@ -223,6 +223,7 @@ const World = {
     };
     this.ground = new T.Mesh(geo, mat); this.ground.receiveShadow = true; this.group.add(this.ground);
   },
+  interiorLit(on) { this.interiorGroup = on ? (G.interior || true) : null; },
   buildWater() {
     const c = makeCanvas(256, 256, (g, w, h) => { const im = g.createImageData(w, h); const hf = new Float32Array(w * h); for (let o = 0; o < 4; o++) { const f = 2 << o, ph = Math.random() * 6; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) hf[y * w + x] += Math.sin((x / w) * TAU * f + ph + Math.sin((y / h) * TAU * f * 0.5) * 2) * Math.cos((y / h) * TAU * (f + 1) + ph) / (1 + o); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = hf[y * w + (x - 1 + w) % w], r = hf[y * w + (x + 1) % w], u = hf[((y - 1 + h) % h) * w + x], d = hf[((y + 1) % h) * w + x]; const k = (y * w + x) * 4; im.data[k] = 128 + (l - r) * 40; im.data[k + 1] = 128 + (u - d) * 40; im.data[k + 2] = 255; im.data[k + 3] = 255; } g.putImageData(im, 0, 0); });
     const nm = new T.CanvasTexture(c); nm.wrapS = nm.wrapT = T.RepeatWrapping; nm.repeat.set(60, 60); this.waterNormal = nm;
@@ -303,6 +304,7 @@ const World = {
     u.uSunCol.value.setRGB(1, lerp(0.55, 0.95, sat(el * 2)), lerp(0.3, 0.85, sat(el * 2.2)));
     const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
     this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
+    this.scene.environmentIntensity = this.interiorGroup ? 0.08 : (this.envInt || 0.8); if (this.interiorGroup) this.sun.intensity = 0;
     this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
     const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1);
     this.scene.background = null; this.skyMesh.position.copy(cam.position);
