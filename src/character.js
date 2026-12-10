@@ -474,6 +474,7 @@ const Char = {
     else if (mode === 'photo') { T0.aLsx = -1.35; T0.aRsx = -1.35; T0.aLe = -1.9; T0.aRe = -1.9; T0.aLsz = 0.15; T0.aRsz = -0.15; T0.headX = 0.1; }
     else if (mode === 'phone') { T0.aRsx = -1.7; T0.aRe = -1.9; T0.aRsz = -0.2; T0.headY = 0.2; }
     else if (mode === 'tied') { T0.aLsx = 0.6; T0.aRsx = 0.6; T0.aLsz = 0.1; T0.aRsz = -0.1; T0.aLe = -0.2; T0.aRe = -0.2; T0.spineX = 0.2; T0.headX = 0.3; rootY = -0.2; T0.lLh = -1.3; T0.lRh = -1.3; T0.lLk = 1.4; T0.lRk = 1.4; }
+    else if (mode === 'sit') { const ty = Math.sin(G.time * 11), tz = Math.sin(G.time * 8.3 + 1); T0.aLsx = -0.85 + ty * 0.06; T0.aRsx = -0.85 + tz * 0.06; T0.aLsz = 0.12; T0.aRsz = -0.12; T0.aLe = -1.55 + tz * 0.1; T0.aRe = -1.55 + ty * 0.1; T0.spineX = 0.12; T0.headX = 0.08; T0.headY = Math.sin(G.time * 0.6) * 0.25; rootY = -0.42; T0.lLh = -1.45; T0.lRh = -1.45; T0.lLk = 1.5; T0.lRk = 1.5; }
     else if (mode === 'help') { const w = Math.sin(a.phase * 7); T0.aLsx = -2.6 + w * 0.3; T0.aRsx = -2.6 - w * 0.3; T0.aLsz = 0.4; T0.aRsz = -0.4; T0.aLe = -0.2; T0.aRe = -0.2; }
     else if (mode === 'flee') { T0.lLh = sw * 0.8; T0.lRh = -sw * 0.8; T0.lLk = Math.max(0, -co) * 1.3; T0.lRk = Math.max(0, co) * 1.3; T0.aLsx = -1.2 + sw * 0.5; T0.aRsx = -1.2 - sw * 0.5; T0.aLe = -1.4; T0.aRe = -1.4; T0.spineX = 0.2; bob = Math.abs(co) * 0.05; }
     else if (mode === 'cast') { T0.aRsx = -1.55; T0.aRe = -0.05; T0.aLsx = 0.6; T0.aLsz = 0.5; T0.spineY = -0.4; T0.spineX = 0.15; }

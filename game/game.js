@@ -2032,9 +2032,14 @@
       } catch (e) {
         console.warn("roads", e);
       }
+      try {
+        this.buildWarehouse();
+      } catch (e) {
+        console.warn("warehouse", e);
+      }
     },
     finalize() {
-      const slab = (b) => b.style === 3 && b.collide === false && b.h <= 1.6;
+      const slab = (b) => b.hidden || b.style === 3 && b.collide === false && b.h <= 1.6;
       const vis = this.blds.filter((b) => !slab(b));
       const n = vis.length, geo2 = new T.BoxGeometry(1, 1, 1);
       geo2.translate(0, 0.5, 0);
@@ -2112,7 +2117,7 @@
       this.roofCyl = new Inst(cyl, new T.MeshStandardMaterial({ color: 16777215, roughness: 0.75, metalness: 0.2 }), 3e3, false);
       const AC = [10988464, 9343897, 12172479, 8225416], TANK = [7031348, 8018496, 6243635];
       for (const b of this.blds) {
-        if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9 || Math.abs(b.x - 60) < 2 && Math.abs(b.z - 180) < 2) continue;
+        if (b.hidden || b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9 || Math.abs(b.x - 60) < 2 && Math.abs(b.z - 180) < 2) continue;
         const r = mulberry32(Math.floor(b.seed * 1e3) + 77), top = b.y + b.h, hw = b.w / 2 - 2.2, hd = b.d / 2 - 2.2;
         if (hw < 1 || hd < 1) continue;
         const big = b.w * b.d > 900, tall = b.h > 60;
@@ -2381,7 +2386,9 @@
       if (i === 3 && j === 10) {
         this.add({ x: cx - 18, z: cz + 12, w: 26, d: 40, h: 9, color: 5917290, style: 0 });
         this.add({ x: cx + 22, z: cz + 12, w: 28, d: 40, h: 16, color: 9071178, style: 0 });
-        this.add({ x: cx, z: cz - 28, w: 80, d: 24, h: 20, color: 10119754, style: 0 });
+        const wb = this.add({ x: cx + 20, z: cz - 25, w: 40, d: 34, h: 11, color: 6975610, style: 2, kind: 3 });
+        wb.hidden = true;
+        this.whPos = { x: wb.x, z: wb.z };
         return true;
       }
       if (i === 6 && j === 10) {
@@ -2747,7 +2754,7 @@
         P[k] = Object.assign({ key: k, pos, label, icon, district: DISTRICTS[districtOf(bidx(pos.x), bidx(pos.z))]?.name }, extra);
       };
       add("apartment", this.doorPt(5, 12, "S"), "Your Apartment", "\u{1F3E0}", { door: "apartment" });
-      add("nexus", this.doorPt(3, 10, "N", 20), "The Nexus (HQ)", "\u26A1", { door: "nexus" });
+      add("nexus", this.doorPt(3, 10, "N", 26), "The Warehouse (HQ)", "\u26A1", { door: "nexus" });
       add("hospital", this.doorPt(10, 10, "S"), "Meridian General Hospital", "\u271A", { door: "hospital" });
       add("bank", this.doorPt(12, 11, "S"), "Meridian Trust Bank", "$", {});
       add("horizon", this.doorPt(17, 7, "W"), "Horizon Dynamics HQ", "H", { door: "lab" });
@@ -3176,6 +3183,15 @@
       }
       fsz.needsUpdate = gsz.needsUpdate = rnd2.needsUpdate = true;
       this.winCount = n;
+    },
+    // ---- the player's base: Blender-modelled warehouse exterior (replaces the old theater block building) ----
+    buildWarehouse() {
+      if (!this.whPos || !Assets.has("warehouse_ext")) return;
+      const g = Assets.make("warehouse_ext", { shadow: true });
+      const x = this.whPos.x, z = this.whPos.z;
+      g.position.set(x, groundHeight(x, z), z);
+      this.group.add(g);
+      this.whMesh = g;
     }
   });
   const BODY_META = { "n": 32707, "t": 65394, "xc": 55, "lm": { "pelvis": [55, 52, 48], "spine": [55, 90, 50], "neck": [55, 218, 38], "head": [55, 248, 46], "top": [55, 304, 60], "shL": [-11, 202, 33], "elL": [-33, 107, 28], "wrL": [-55, 29, 58], "tipL": [-58, -14, 60], "hpL": [25, 50, 47], "knL": [24, -78, 42], "anL": [17, -190, 23], "toeL": [15, -229, 85], "shR": [121, 202, 33], "elR": [143, 107, 28], "wrR": [165, 29, 58], "tipR": [168, -14, 60], "hpR": [85, 50, 47], "knR": [86, -78, 42], "anR": [93, -190, 23], "toeR": [95, -229, 85] }, "eyeL": [45.22349365858137, 269.0858964366522, 80.50209610896796], "eyeR": [64.81611442569752, 269.05735746731676, 80.56391827445759], "ymin": -231.37924221254534, "ymax": 304.28115342265704 };
@@ -4576,6 +4592,22 @@
         T0.lRh = -1.3;
         T0.lLk = 1.4;
         T0.lRk = 1.4;
+      } else if (mode === "sit") {
+        const ty = Math.sin(G.time * 11), tz = Math.sin(G.time * 8.3 + 1);
+        T0.aLsx = -0.85 + ty * 0.06;
+        T0.aRsx = -0.85 + tz * 0.06;
+        T0.aLsz = 0.12;
+        T0.aRsz = -0.12;
+        T0.aLe = -1.55 + tz * 0.1;
+        T0.aRe = -1.55 + ty * 0.1;
+        T0.spineX = 0.12;
+        T0.headX = 0.08;
+        T0.headY = Math.sin(G.time * 0.6) * 0.25;
+        rootY = -0.42;
+        T0.lLh = -1.45;
+        T0.lRh = -1.45;
+        T0.lLk = 1.5;
+        T0.lRk = 1.5;
       } else if (mode === "help") {
         const w = Math.sin(a.phase * 7);
         T0.aLsx = -2.6 + w * 0.3;
@@ -7866,10 +7898,10 @@
           }
         } else if (mode === "idle" || mode === "talk") {
           h.mode = mode === "talk" ? "talk" : "idle";
-        } else if (mode === "cheer" || mode === "photo" || mode === "help" || mode === "tied" || mode === "phone" || mode === "hold") {
+        } else if (mode === "cheer" || mode === "photo" || mode === "help" || mode === "tied" || mode === "sit" || mode === "phone" || mode === "hold") {
           h.mode = mode;
           const to = new V3().subVectors(P.pos, n.pos);
-          if (mode !== "tied") n.yaw = dampAng(n.yaw, Math.atan2(-to.x, -to.z), 6, dt);
+          if (mode !== "tied" && mode !== "sit") n.yaw = dampAng(n.yaw, Math.atan2(-to.x, -to.z), 6, dt);
         } else if (mode === "face") {
           h.mode = "idle";
           const to = new V3().subVectors(P.pos, n.pos);
@@ -8371,7 +8403,7 @@
     idx: 0,
     specs: {
       apartment: { size: [18, 12, 4], floor: "#5a4a3a", wall: "#8a8478", accent: "#ff9a3a", label: "Your Apartment", entry: [0, 4.5], music: "calm" },
-      nexus: { size: [44, 34, 8], floor: "#1a2028", wall: "#2a3340", accent: "#3ad0ff", label: "The Nexus", entry: [0, 14], music: "calm", high: true },
+      nexus: { size: [44, 34, 8], floor: "#34383c", wall: "#4a5056", accent: "#3ad0ff", label: "The Warehouse", entry: [0, 14], music: "calm", high: true },
       hospital: { size: [34, 22, 4], floor: "#c8d0d4", wall: "#e4ecee", accent: "#46d0a8", label: "Meridian General", entry: [0, 8], music: "calm" },
       lab: { size: [40, 30, 9], floor: "#cfd4d8", wall: "#dfe4e8", accent: "#3a8aff", label: "Horizon Dynamics", entry: [0, 12], music: "calm", high: true },
       ruinlab: { size: [54, 34, 10], floor: "#2a2a2e", wall: "#3a3a40", accent: "#ff6a2a", label: "Sub-Lab (Ruined)", entry: [0, 14], music: "ruin", high: true, ruin: true },
@@ -8457,7 +8489,7 @@
         apartment: [["sofa_03", -2.6, 2, 0, S2], ["coffee_table_round_01", -2.6, 3.7, 0, S2], ["ArmChair_01", -6.3, 3.3, 0.75, S2], ["side_table_01", -4.7, 4.9, 0, S2], ["wooden_bookshelf_worn", -8.45, 5, PI / 2, S2], ["dining_table", 6.3, 3.3, 0, S2], ["dining_chair_02", 5.6, 4.6, PI, S2], ["dining_chair_02", 7, 4.6, PI, S2], ["dining_chair_02", 5.6, 2, 0, S2], ["electric_stove", 8.55, 0.2, -PI / 2, S2], ["desk_lamp_arm_01", 5.3, 0.4, 0.5, { y: 0.8 }], ["drawer_cabinet", -8.5, -0.2, PI / 2, S2]],
         hospital: [["plastic_monobloc_chair_01", -14, 8.6, PI, S2], ["plastic_monobloc_chair_01", -12.6, 8.6, PI, S2], ["plastic_monobloc_chair_01", -11.2, 8.6, PI, S2], ["plastic_monobloc_chair_01", -9.8, 8.6, PI, S2], ["wheelchair_01", -5.6, 7.2, 0.4, S2], ["drawer_cabinet", 16.3, -4, -PI / 2, S2], ["drawer_cabinet", 16.3, 2, -PI / 2, S2], ["metal_office_desk", 11.5, 7.8, PI, S2], ["plastic_monobloc_chair_01", 11.5, 6.3, 0, S2], ["hand_truck", 15.5, 9.6, 2.4, S2], ["side_table_01", -15.5, -9.8, 0, S2]],
         lab: [["tool_cart", -13, -9, 0.3, S2], ["industrial_storage_cart", 13, -9, -0.2, S2], ["portable_welding_cart", -16, 3, 1.2, S2], ["portable_generator", 16, 5, -PI / 2, S2], ["metal_office_desk", -9, 12.2, PI, S2], ["plastic_monobloc_chair_01", -9, 10.7, 0.2, S2], ["metal_office_desk", 9, 12.2, PI, S2], ["desk_lamp_arm_01", 9.6, 12.2, 3.6, { y: 0.8 }], ["modern_wooden_cabinet", 0, 14.35, PI, S2], ["hand_truck", 18.6, -3, 0.5, S2], ["portable_searchlight", -17.5, -11.5, 0.7, { y: 0 }]],
-        nexus: [["sofa_03", -18, 10, PI, S2], ["sofa_02", -12.5, 12.2, PI, S2], ["coffee_table_round_01", -15.4, 8, 0, S2], ["sofa_03", 18, 10, PI, S2], ["coffee_table_round_01", 15, 8, 0, S2], ["ArmChair_01", 10.5, 11.2, PI - 0.6, S2], ["ArmChair_01", -8.5, 11.2, PI + 0.6, S2], ["modern_wooden_cabinet", -21.2, 0, PI / 2, S2], ["modern_wooden_cabinet", 21.2, 0, -PI / 2, S2], ["wooden_bookshelf_worn", -21.3, -8.5, PI / 2, S2], ["wooden_bookshelf_worn", 21.3, -8.5, -PI / 2, S2], ["metal_office_desk", 0, 15.6, PI, S2]],
+        nexus: [["wh_shell", 0, 0, 0, {}], ["sofa_03", 17, 9, PI, S2], ["coffee_table_round_01", 15, 8, 0, S2], ["ArmChair_01", 10.5, 11.2, PI - 0.6, S2], ["wh_console", -21.45, 0, PI / 2, S2], ["wh_chair", -18.9, 0, -PI / 2, {}], ["wh_bench", 21.2, -3, -PI / 2, S2], ["wh_lockers", 17, 15.9, PI, S2], ["wh_suitstand", -17, -12.4, 0.3, {}], ["modern_wooden_cabinet", 21.2, 7, -PI / 2, S2], ["wh_lamp", -12, -8, 0, { y: 7.9 }], ["wh_lamp", 0, -8, 0, { y: 7.9 }], ["wh_lamp", 12, -8, 0, { y: 7.9 }], ["wh_lamp", -12, 8, 0, { y: 7.9 }], ["wh_lamp", 0, 8, 0, { y: 7.9 }], ["wh_lamp", 12, 8, 0, { y: 7.9 }], ["metal_office_desk", 0, 15.6, PI, S2]],
         underground: [["barrel_stove", -26, -8.2, 0, S2], ["barrel_03", -24.6, -8.6, 0, S2], ["barrel_03", -25.5, -7.4, 0, S2], ["wooden_military_crate", -14, 8.4, 0.1, S2], ["wooden_military_crate", -14, 8.4, 0.1, { y: 0.46 }], ["wooden_crate_01", 0, 8.6, 0.3, S2], ["portable_generator", 12, -8.2, 3.14, S2], ["hand_truck", 28, 8.4, 0.6, S2], ["wooden_military_crate", 30, -8.4, -0.2, S2], ["Barrel_01", 31, -7.6, 0, S2], ["tool_cart", 4, -8.4, 0, S2]],
         base: [["wooden_military_crate", -16, 11, 0.2, S2], ["wooden_military_crate", -16, 11, 0.2, { y: 0.46 }], ["wooden_military_crate", -13.7, 12, -0.1, S2], ["Barrel_01", 16, 11.5, 0, S2], ["Barrel_01", 17.2, 12, 0, S2], ["barrel_03", 15.4, 12.4, 0, S2], ["tool_cart", 18.5, 8, -PI / 2, S2], ["portable_generator", -18.5, 4, PI / 2, S2], ["portable_searchlight", -16, 11, 0.4, { y: 0.92 }], ["industrial_storage_cart", 18.5, -4, -PI / 2, S2], ["hand_truck", -19.5, -9, 0.6, S2]]
       }[name] || [];
@@ -9979,7 +10011,7 @@
         }, exit() {
           G.waypoints = [];
         } }),
-        S.cut(() => [["cam", Player.pos.clone().add(v3(3, 2, 4)), Player.pos.clone().add(v3(0, 1.4, 0))], say("Bystander", '"Did he just\u2026 teleport? Thank you! Thank you!"', "#ffd"), say(ME(), "(It wasn't teleporting. The world was just slow.)", COL.player), say("Dr. Elena Cross", '(over phone) "Come to The Nexus \u2014 my private lab, by the old theater downtown. We need to learn what you can do."', COL.cross), ["fn", () => {
+        S.cut(() => [["cam", Player.pos.clone().add(v3(3, 2, 4)), Player.pos.clone().add(v3(0, 1.4, 0))], say("Bystander", '"Did he just\u2026 teleport? Thank you! Thank you!"', "#ffd"), say(ME(), "(It wasn't teleporting. The world was just slow.)", COL.player), say("Dr. Elena Cross", '(over phone) "Come to The Warehouse \u2014 my private lab, by the old theater downtown. We need to learn what you can do."', COL.cross), ["fn", () => {
           World.freezeTime = false;
         }]])
       ];
@@ -10005,10 +10037,10 @@
     },
     steps() {
       return [
-        S.goto(() => World.pois.nexus.pos, "Find The Nexus", { desc: "Old theater, Old Meridian", r: 10, enter() {
+        S.goto(() => World.pois.nexus.pos, "Find The Warehouse", { desc: "A converted warehouse in Old Meridian", r: 10, enter() {
           UI.feed("Tip: M opens the map. Doors show a beacon when you are near.");
         } }),
-        S.custom({ text: "Enter The Nexus", desc: "Press E at the door", enter() {
+        S.custom({ text: "Enter The Warehouse", desc: "Press E at the door", enter() {
           G.waypoints = [{ pos: World.pois.nexus.pos, color: "#ffd23a" }];
         }, update() {
           return G.interior === "nexus";
@@ -10016,9 +10048,9 @@
         S.cut(() => {
           const n = Interiors.built.nexus;
           NPCs.spawnNamed("cross", n.O.clone().add(v3(-4, 0.5, 6)), NPC_APPS.cross, { mode: "face", interior: true });
-          return [["cam", n.O.clone().add(v3(10, 5, 14)), n.O.clone().add(v3(0, 2, 0))], say("Dr. Elena Cross", `"Welcome to The Nexus. Horizon thinks I'm on medical leave. Officially, this place doesn't exist."`, COL.cross), say("Dr. Elena Cross", `"The Velocity Field is real, and it's inside you now. Every time you run, you draw on it. Learn control \u2014 or it will tear you apart."`, COL.cross), say(ME(), '"Where do we start?"', COL.player), say("Dr. Elena Cross", `"Outside. Top speed, brakes, walls. Then a citywide course I've mapped. Don't kill yourself."`, COL.cross)];
+          return [["cam", n.O.clone().add(v3(10, 5, 14)), n.O.clone().add(v3(0, 2, 0))], say("Dr. Elena Cross", `"Welcome to The Warehouse. Horizon thinks I'm on medical leave. Officially, this place doesn't exist."`, COL.cross), say("Dr. Elena Cross", `"The Velocity Field is real, and it's inside you now. Every time you run, you draw on it. Learn control \u2014 or it will tear you apart."`, COL.cross), say(ME(), '"Where do we start?"', COL.player), say("Dr. Elena Cross", `"Outside. Top speed, brakes, walls. Then a citywide course I've mapped. Don't kill yourself."`, COL.cross), say("Dex Okafor", `"Hey, over here \u2014 the chair by the monitors. Dex. Cross says I'm the one who keeps you alive, so: I run comms, cameras, traffic lights, whatever you need. Talk to me at the console anytime."`, COL.dex), say(ME(), '"A friendly voice. I could get used to that."', COL.player), say("Dex Okafor", '"Friendly voice, best seat in the house. Now go break the speed of sound, boss."', COL.dex)];
         }),
-        S.custom({ text: "Leave The Nexus", enter() {
+        S.custom({ text: "Leave The Warehouse", enter() {
           G.waypoints = [{ pos: Interiors.built.nexus.pts.exit, color: "#ffd23a" }];
         }, update() {
           return !G.interior;
@@ -10060,7 +10092,7 @@
         }, exit() {
           G.waypoints = [];
         } }),
-        S.cut(() => [say("Dr. Elena Cross", `(radio) "You did it. Whatever you're becoming \u2014 people need it. But you can't do this in jeans and sneakers."`, COL.cross), say("Dr. Elena Cross", `"Come back to the Nexus. Let's build you a suit."`, COL.cross)])
+        S.cut(() => [say("Dr. Elena Cross", `(radio) "You did it. Whatever you're becoming \u2014 people need it. But you can't do this in jeans and sneakers."`, COL.cross), say("Dr. Elena Cross", `"Come back to the Warehouse. Let's build you a suit."`, COL.cross)])
       ];
     }
   });
@@ -10081,7 +10113,7 @@
     },
     steps() {
       return [
-        S.custom({ text: "Return to The Nexus", enter() {
+        S.custom({ text: "Return to The Warehouse", enter() {
           G.waypoints = [{ pos: World.pois.nexus.pos, color: "#ffd23a" }];
         }, update() {
           return G.interior === "nexus";
@@ -10505,7 +10537,7 @@
           }
         }], say("Rupture", `"Heroes can't be everywhere. That's the beauty of a good earthquake."`, "#ffb23a"), say(ALIAS(), '"You caused all of this?"', COL.player)]),
         S.boss("rupture", () => PO("bridge", -60, 0), { desc: "Watch the ground telegraphs \u2014 shockwaves and fault lines.", hpMul: 0.8 }),
-        S.cut(() => [say("Dr. Elena Cross", '"' + (G.prog.flags.m8_saved === 3 ? "Three for three. You were everywhere at once." : "You can't carry all of it. Not yet.") + ' Come to the Nexus. I think I understand the time component now."', COL.cross)])
+        S.cut(() => [say("Dr. Elena Cross", '"' + (G.prog.flags.m8_saved === 3 ? "Three for three. You were everywhere at once." : "You can't carry all of it. Not yet.") + ' Come to the Warehouse. I think I understand the time component now."', COL.cross)])
       ];
     }
   });
@@ -10522,8 +10554,8 @@
     },
     steps() {
       return [
-        S.goto(() => World.pois.nexus.pos, "Meet Dr. Cross at the Nexus", { r: 10 }),
-        S.custom({ text: "Enter The Nexus", enter() {
+        S.goto(() => World.pois.nexus.pos, "Meet Dr. Cross at the Warehouse", { r: 10 }),
+        S.custom({ text: "Enter The Warehouse", enter() {
           G.waypoints = [{ pos: World.pois.nexus.pos, color: "#ffd23a" }];
         }, update() {
           return G.interior === "nexus";
@@ -10579,7 +10611,7 @@
   });
   Missions.define({
     title: "The Betrayal",
-    desc: "The Nexus is attacked. Dr. Cross is taken. Someone inside sold you out.",
+    desc: "The Warehouse is attacked. Dr. Cross is taken. Someone inside sold you out.",
     xp: 900,
     rep: 3,
     reward() {
@@ -10601,11 +10633,11 @@
             Snd.sfx("boom", 0.8);
           }], say("Dr. Elena Cross", `"They're here!"`, COL.cross)];
         }),
-        waves("Defend The Nexus", [[["merc", -8, -10, 3]], [["merc", 8, -10, 2], ["shield", 0, -12, 1], ["drone", 0, -10, 2]]], { at: () => Interiors.built.nexus.O.clone().add(v3(0, 0.5, 0)) }),
+        waves("Defend The Warehouse", [[["merc", -8, -10, 3]], [["merc", 8, -10, 2], ["shield", 0, -12, 1], ["drone", 0, -10, 2]]], { at: () => Interiors.built.nexus.O.clone().add(v3(0, 0.5, 0)) }),
         S.cut(() => [["fn", () => {
           NPCs.removeNamed("cross");
         }], say("Adrian Vale", '"Hello, ' + ME() + `. You've been a remarkable investment. I'll take Dr. Cross \u2014 she knows where the second engine is."`, COL.vale), say(ALIAS(), '"Vale! Let her go!"', COL.player), say("Marcus Reed", `"\u2026I couldn't let him hurt my family. I'm sorry. I'm so sorry."`, COL.marcus), say("Marcus Reed", `"They're holding her in the old transit tunnels. Old Meridian Station. I'll show you the way \u2014 it's the least I can do."`, COL.marcus)]),
-        S.custom({ text: "Head to Old Meridian Station", desc: "Leave the Nexus and enter the Underground Network", enter() {
+        S.custom({ text: "Head to Old Meridian Station", desc: "Leave the Warehouse and enter the Underground Network", enter() {
           G.waypoints = [{ pos: World.pois.sub_old.pos, color: "#ffd23a" }];
         }, update() {
           return G.interior === "underground" || G.interior === "base";
@@ -10949,7 +10981,7 @@
         } }),
         S.cut(() => {
           const e = G.prog.ending === 0 || G.prog.ending === 2 ? G.prog.ending : 1;
-          const who = [["The machine collapses in a cascade of white light. The storm breaks over Meridian. You are no longer the fastest man alive \u2014 but the Fastest Man Alive is not a number. It's a choice.", "ENDING: THE FIELD CLOSED"], ["The Engine hums, tamed. Dr. Cross and Marcus Reed watch the readings from the Nexus. The city has its hero \u2014 and its guardian against what might come next.", "ENDING: THE GUARDIAN"], ["You press your hand to the Engine and run backwards through time. The lightning never strikes. The reactor never explodes. A technician named " + ME() + " goes to work \u2014 and nobody remembers " + ALIAS() + ". Except one runner in violet, waving from a rooftop.", "ENDING: THE UNWRITTEN"]][e];
+          const who = [["The machine collapses in a cascade of white light. The storm breaks over Meridian. You are no longer the fastest man alive \u2014 but the Fastest Man Alive is not a number. It's a choice.", "ENDING: THE FIELD CLOSED"], ["The Engine hums, tamed. Dr. Cross and Marcus Reed watch the readings from the Warehouse. The city has its hero \u2014 and its guardian against what might come next.", "ENDING: THE GUARDIAN"], ["You press your hand to the Engine and run backwards through time. The lightning never strikes. The reactor never explodes. A technician named " + ME() + " goes to work \u2014 and nobody remembers " + ALIAS() + ". Except one runner in violet, waving from a rooftop.", "ENDING: THE UNWRITTEN"]][e];
           return [["fn", () => {
             Snd.music("triumph");
           }], say("", who[0], "#ffe"), ["title", who[1], "", 4e3], ["fn", () => {
@@ -11354,7 +11386,7 @@
     });
     def("The Betrayal", {
       title: "Safehouses",
-      desc: "Strike teams are hunting the rest of the Nexus crew. Reach them first.",
+      desc: "Strike teams are hunting the rest of the Warehouse crew. Reach them first.",
       xp: 1100,
       rep: 4,
       news: ["NEXUS CREW SAFE", "Three secret safehouses were attacked simultaneously. All residents were evacuated."],
@@ -11446,7 +11478,7 @@
           rescue("Evacuate Old Meridian", () => DPt("old", 10), 5, { time: 90, fire: true }),
           rescue("Evacuate the Harbor", () => DPt("harbor", 9), 5, { time: 90 }),
           waves("Clear the Halcyons from the evacuation route", [[["merc", 0, 0, 3], ["gangster", 8, 4, 3]], [["shield", 0, 0, 2], ["enhanced", 8, 4, 2]], [["speedster", 0, 0, 2], ["enhanced", 8, 4, 1], ["merc", -8, 4, 2]]], { at: () => PO("plaza", 0, 40) }),
-          hold("Defend the Nexus while the last convoy leaves", () => PO("nexus", 0, 30), 70, [[["merc", 3], ["gangster", 3]], [["enhanced", 2], ["shield", 2]], [["speedster", 2], ["drone", 3]]], { r: 34, every: 8, max: 11 }),
+          hold("Defend the Warehouse while the last convoy leaves", () => PO("nexus", 0, 30), 70, [[["merc", 3], ["gangster", 3]], [["enhanced", 2], ["shield", 2]], [["speedster", 2], ["drone", 3]]], { r: 34, every: 8, max: 11 }),
           cs(() => [say("Dray", `(radio) "I told you. Everyone gets buried eventually. Tonight it's you."`, COL.dray), say(ALIAS(), '"Show yourself."', COL.player)]),
           lt("volt", () => PO("nexus", 0, 30), { hpMul: 1.3, desc: "Volt returns with a stolen reactor core in his chest." }),
           lt("icicle", () => PO("nexus", 0, 30), { hpMul: 1.3, desc: "Icicle is back \u2014 freeze the field, then strike." }),
@@ -11553,6 +11585,31 @@
       _reset();
     };
   })();
+  NPC_APPS.dex = { name: "Dex Okafor", skin: 5, body: 1, height: 0.45, hair: 5, hairColor: "#0c0a08", outfit: 1, outfitCol: "#2f3a52", bottomCol: "#1c2028", facial: 1, face: 2, eye: "#2a1a10", fa: [1.1, 0.4, 1, 1], fb: [0, 0.15, 0.4, 0] };
+  COL.dex = "#7dffb0";
+  const DEX_LINES = [
+    // [min mission index, lines]
+    [0, [`"Boss! Console's all yours. Cameras, comms, traffic grid \u2014 I've got eyes on the whole city from this chair."`, `"Don't touch the red switch. Seriously. I don't know what it does either."`]],
+    [3, [`"I patched into the police scanner. Maya's name keeps coming up \u2014 she's the one cop asking the right questions."`, `"Also, you're trending. 'Blur over Meridian.' Try to be less photogenic."`]],
+    [7, [`"I've been tracing Horizon's money. Everything leads to Vale. Give me one more day in their servers."`, '"Eat something. You burn through like twenty thousand calories out there."']],
+    [10, [`"They hit the Warehouse and I'm still in this chair. Cross is missing, Marcus is hiding. I can still see the city \u2014 use me."`, `"Every camera, every light. You run, I'll clear the lanes."`]],
+    [14, [`"Whatever you pick at the end, I'm in the chair. Always. Go get 'em."`]]
+  ];
+  Bus.on("interior", (name, I, add) => {
+    if (name !== "nexus") return;
+    const O = I.O;
+    if (NPCs.named.dex) NPCs.removeNamed("dex");
+    const d = NPCs.spawnNamed("dex", O.clone().add(new V3(-18.9, 0.5, 0)), NPC_APPS.dex, { mode: "sit", interior: true, yaw: Math.PI / 2 });
+    d.mesh.rotation.y = d.yaw;
+    add({ pos: O.clone().add(new V3(-17.2, 1, 0)), label: "Talk to Dex", radius: 3.2, my: 1.6, onUse: () => {
+      const m = G.prog.mission || 0;
+      let set = DEX_LINES[0][1];
+      for (const [k, l] of DEX_LINES) if (m >= k) set = l;
+      G.dexN = (G.dexN || 0) + 1;
+      UI.dialogue([{ who: "Dex Okafor", text: set[G.dexN % set.length], c: COL.dex }], () => {
+      });
+    } });
+  });
   const Cinema = {
     defs: [],
     reelQ: [],
@@ -13700,7 +13757,7 @@
     },
     openCostumes() {
       const p = G.prog;
-      const rows = (p.costumes || []).map((c, i) => `<div class="slot" data-i="${i}"><b>${c.name}</b><span>${c.app.c1} / ${c.app.c2}</span></div>`).join("") || "<p>No saved costumes. Design one in the Nexus Suit Lab.</p>";
+      const rows = (p.costumes || []).map((c, i) => `<div class="slot" data-i="${i}"><b>${c.name}</b><span>${c.app.c1} / ${c.app.c2}</span></div>`).join("") || "<p>No saved costumes. Design one in the Warehouse Suit Lab.</p>";
       const o = this.panelOpen(G.state === "menu" ? "menu" : "paused", `<div class="pbox"><h2>COSTUMES</h2>${rows}<button data-a="back">Back</button></div>`, "dark");
       o.onclick = (e) => {
         const s = e.target.closest(".slot");

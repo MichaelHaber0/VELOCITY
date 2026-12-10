@@ -111,7 +111,7 @@
     ]; } });
 
   // ===== A7 — Safehouses (after The Betrayal) =====
-  def('The Betrayal', { title: 'Safehouses', desc: 'Strike teams are hunting the rest of the Nexus crew. Reach them first.', xp: 1100, rep: 4, news: ['NEXUS CREW SAFE', 'Three secret safehouses were attacked simultaneously. All residents were evacuated.'], setup: city(2, 1),
+  def('The Betrayal', { title: 'Safehouses', desc: 'Strike teams are hunting the rest of the Warehouse crew. Reach them first.', xp: 1100, rep: 4, news: ['NEXUS CREW SAFE', 'Three secret safehouses were attacked simultaneously. All residents were evacuated.'], setup: city(2, 1),
     steps() { return [
       cs(() => [say('Marcus Reed', '(radio, panting) "They\'re at the safehouses — Cross\'s old team. Three locations. I can reach one. You have to get the other two."', COL.marcus), say('Det. Maya Torres', '(radio) "I\'ll take Marcus. Run, ' + ALIAS() + '."', COL.maya)]),
       site('Safehouse Alpha', () => DPt('old', 5), [['merc', 0, 0, 3], ['gangster', 8, 4, 2]], 'Open the safehouse door'),
@@ -170,7 +170,7 @@
       rescue('Evacuate Old Meridian', () => DPt('old', 10), 5, { time: 90, fire: true }),
       rescue('Evacuate the Harbor', () => DPt('harbor', 9), 5, { time: 90 }),
       waves('Clear the Halcyons from the evacuation route', [[['merc', 0, 0, 3], ['gangster', 8, 4, 3]], [['shield', 0, 0, 2], ['enhanced', 8, 4, 2]], [['speedster', 0, 0, 2], ['enhanced', 8, 4, 1], ['merc', -8, 4, 2]]], { at: () => PO('plaza', 0, 40) }),
-      hold('Defend the Nexus while the last convoy leaves', () => PO('nexus', 0, 30), 70, [[['merc', 3], ['gangster', 3]], [['enhanced', 2], ['shield', 2]], [['speedster', 2], ['drone', 3]]], { r: 34, every: 8, max: 11 }),
+      hold('Defend the Warehouse while the last convoy leaves', () => PO('nexus', 0, 30), 70, [[['merc', 3], ['gangster', 3]], [['enhanced', 2], ['shield', 2]], [['speedster', 2], ['drone', 3]]], { r: 34, every: 8, max: 11 }),
       cs(() => [say('Dray', '(radio) "I told you. Everyone gets buried eventually. Tonight it\'s you."', COL.dray), say(ALIAS(), '"Show yourself."', COL.player)]),
       lt('volt', () => PO('nexus', 0, 30), { hpMul: 1.3, desc: 'Volt returns with a stolen reactor core in his chest.' }),
       lt('icicle', () => PO('nexus', 0, 30), { hpMul: 1.3, desc: 'Icicle is back — freeze the field, then strike.' }),
@@ -192,7 +192,7 @@
     finish() { this.active = false; Missions.noChange = false; Missions.trialsOn = false; G.prog.trialsDone = (G.prog.trialsDone || 0) + 1; G.prog.sp += 3; Prog.addXP(2500); UI.toast('TRIALS COMPLETE', 'The Velocity Trials are yours. +3 skill points', 'good'); News.push('VELOCITY TRIALS CONQUERED', 'The city\'s fastest hero has defeated every enhanced criminal in a row.'); UI.showBanner('VELOCITY MASTER', 'ALL TRIALS CLEARED', 4500); Missions.enterOpen(); },
   };
   const _upd = Missions.update.bind(Missions); Missions.update = function (dt, raw) { _upd(dt, raw); Trials.update(dt); };
-  // the entrance: a console on the Nexus roof overlook, available after the campaign
+  // the entrance: a console on the Warehouse roof overlook, available after the campaign
   let trialItem = null;
   const _enterOpen = Missions.enterOpen.bind(Missions); Missions.enterOpen = function () { _enterOpen(); if (!trialItem && World.pois && World.pois.overlook) { const p = World.pois.overlook.pos.clone().add(v3(6, 1, 0)); trialItem = Interact.add({ pos: p, label: 'Begin the Velocity Trials', radius: 5, tag: 'trial', my: 2, enabled: () => Missions.postgame && !Trials.active && !G.interior && G.dimension === 'city' && !Cut.active, onUse: () => Trials.start() }); trialItem.marker = Interact.beacon(p, 0xff7a3a); G.scene.add(trialItem.marker); } };
   const _reset = Missions.reset.bind(Missions); Missions.reset = function () { if (Trials.active) { Trials.active = false; Missions.noChange = false; Missions.trialsOn = false; } _reset(); };

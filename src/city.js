@@ -132,10 +132,10 @@ const City = {
     this.emBox = new Inst(box, new T.MeshBasicMaterial({ color: 0xffffff }), 1500, false);
     this.initAssets();
     for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) this.block(i, j);
-    this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs(); try { this.buildRoads(); } catch (e) { console.warn('roads', e); }
+    this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs(); try { this.buildRoads(); } catch (e) { console.warn('roads', e); } try { this.buildWarehouse(); } catch (e) { console.warn('warehouse', e); }
   },
   finalize() {
-    const slab = (b) => b.style === 3 && b.collide === false && b.h <= 1.6; // flat roof caps on houses are replaced by pitched roofs
+    const slab = (b) => b.hidden || (b.style === 3 && b.collide === false && b.h <= 1.6); // flat roof caps on houses are replaced by pitched roofs
     const vis = this.blds.filter((b) => !slab(b)); const n = vis.length, geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
     const info = new Float32Array(n * 4); const mesh = new T.InstancedMesh(geo, this.bmat, n); const m = new T.Matrix4(), q = new Q4(), p = new V3(), s = new V3();
     this.pitched(); vis.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); info.set([b.style, b.seed, b.ruinF, b.kind || 0], i * 4); });
@@ -163,7 +163,7 @@ const City = {
     this.roofCyl = new Inst(cyl, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.2 }), 3000, false);
     const AC = [0xa7abb0, 0x8e9399, 0xb9bcbf, 0x7d8288], TANK = [0x6b4a34, 0x7a5a40, 0x5f4533];
     for (const b of this.blds) {
-      if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9 || (Math.abs(b.x - 60) < 2 && Math.abs(b.z - 180) < 2)) continue;
+      if (b.hidden || b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9 || (Math.abs(b.x - 60) < 2 && Math.abs(b.z - 180) < 2)) continue;
       const r = mulberry32(Math.floor(b.seed * 1000) + 77), top = b.y + b.h, hw = b.w / 2 - 2.2, hd = b.d / 2 - 2.2; if (hw < 1 || hd < 1) continue;
       const big = b.w * b.d > 900, tall = b.h > 60;
       const px = () => b.x + (r() * 2 - 1) * hw, pz = () => b.z + (r() * 2 - 1) * hd;
@@ -256,7 +256,7 @@ const City = {
   special(i, j, d, cx, cz) {
     const R = this.rr.bind(this);
     if (i === 5 && j === 12) { this.add({ x: cx, z: cz, w: 44, d: 44, h: 38, color: 0x8c4a3a, style: 0, solid: false }); this.add({ x: cx, z: cz, w: 14, d: 14, h: 4, y: 38, color: 0x4a4a48, style: 2, collide: false }); this.add({ x: cx - 40, z: cz + 6, w: 12, d: 28, h: 15, color: 0xa07058, style: 0 }); this.add({ x: cx + 40, z: cz - 6, w: 12, d: 30, h: 22, color: 0x6d6a62, style: 0 }); return true; }
-    if (i === 3 && j === 10) { this.add({ x: cx - 18, z: cz + 12, w: 26, d: 40, h: 9, color: 0x5a4a6a, style: 0 }); this.add({ x: cx + 22, z: cz + 12, w: 28, d: 40, h: 16, color: 0x8a6a4a, style: 0 }); this.add({ x: cx, z: cz - 28, w: 80, d: 24, h: 20, color: 0x9a6a4a, style: 0 }); return true; }
+    if (i === 3 && j === 10) { this.add({ x: cx - 18, z: cz + 12, w: 26, d: 40, h: 9, color: 0x5a4a6a, style: 0 }); this.add({ x: cx + 22, z: cz + 12, w: 28, d: 40, h: 16, color: 0x8a6a4a, style: 0 }); const wb = this.add({ x: cx + 20, z: cz - 25, w: 40, d: 34, h: 11, color: 0x6a707a, style: 2, kind: 3 }); wb.hidden = true; this.whPos = { x: wb.x, z: wb.z }; return true; }
     if (i === 6 && j === 10) { this.add({ x: cx, z: cz, w: 22, d: 22, h: 62, color: 0xb09a7a, style: 0 }); this.add({ x: cx, z: cz, w: 28, d: 28, h: 6, y: 52, color: 0x806a50, style: 0, collide: false }); this.pCyl.add(cx, 50, cz - 11.5, 6, 0.8, 6, 0, 0xf0ecd8); this.emBox.add(cx, 56, cz - 11.6, 8, 8, 0.3, 0, 0xfff0c0); this.pBox.add(cx, 62, cz, 18, 14, 18, 0, 0x6a4a3a); for (const [x, z] of [[-30, -30], [30, 30], [-30, 30], [30, -30]]) this.add({ x: cx + x, z: cz + z, w: 24, d: 24, h: R(14, 24), color: this.rp(PAL.old), style: 0 }); return true; }
     if (i === 10 && j === 10) { this.add({ x: cx, z: cz, w: 76, d: 56, h: 38, color: 0xdfe6ea, style: 0, solid: false }); this.add({ x: cx + 22, z: cz - 10, w: 30, d: 30, h: 18, y: 38, color: 0xdfe6ea, style: 0 }); this.emBox.add(cx, 30, cz + 28.3, 10, 2.4, 0.3, 0, 0xff3030); this.emBox.add(cx, 30, cz + 28.3, 2.4, 10, 0.3, 0, 0xff3030); this.add({ x: cx - 16, z: cz, w: 26, d: 26, h: 0.5, y: 76, color: 0x333333, collide: false }); return true; }
     if (i === 12 && j === 11) { this.add({ x: cx, z: cz - 6, w: 64, d: 48, h: 24, color: 0xcfc6b0, style: 0, solid: false }); for (let c = -3; c <= 3; c++) { this.pBox.add(cx + c * 8.5, 0, cz + 20, 2, 14, 2, 0, 0xe8e0cc); } this.add({ x: cx, z: cz + 20, w: 64, d: 4, h: 3, y: 14, color: 0xcfc6b0, style: 0, collide: false }); this.emBox.add(cx, 18, cz + 22.2, 20, 2.2, 0.3, 0, 0xffd070); return true; }
@@ -370,7 +370,7 @@ const City = {
   makePOIs() {
     const P = World.pois, add = (k, pos, label, icon, extra) => { P[k] = Object.assign({ key: k, pos, label, icon, district: DISTRICTS[districtOf(bidx(pos.x), bidx(pos.z))]?.name }, extra); };
     add('apartment', this.doorPt(5, 12, 'S'), 'Your Apartment', '🏠', { door: 'apartment' });
-    add('nexus', this.doorPt(3, 10, 'N', 20), 'The Nexus (HQ)', '⚡', { door: 'nexus' });
+    add('nexus', this.doorPt(3, 10, 'N', 26), 'The Warehouse (HQ)', '⚡', { door: 'nexus' });
     add('hospital', this.doorPt(10, 10, 'S'), 'Meridian General Hospital', '✚', { door: 'hospital' });
     add('bank', this.doorPt(12, 11, 'S'), 'Meridian Trust Bank', '$', {});
     add('horizon', this.doorPt(17, 7, 'W'), 'Horizon Dynamics HQ', 'H', { door: 'lab' });

@@ -157,4 +157,8 @@ Object.assign(City, {
     for (const b of this.blds) { if (!b._km) continue; const want = on.has(b) ? 1 : 0, a = b._km.geometry.getAttribute('iWin'); if (a.array[b._ki] !== want) { a.array[b._ki] = want; a.needsUpdate = true; } }
     W.f.count = W.g.count = n; for (const o of [W.f, W.g]) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } fsz.needsUpdate = gsz.needsUpdate = rnd.needsUpdate = true; this.winCount = n;
   },
+  // ---- the player's base: Blender-modelled warehouse exterior (replaces the old theater block building) ----
+  buildWarehouse() {
+    if (!this.whPos || !Assets.has('warehouse_ext')) return; const g = Assets.make('warehouse_ext', { shadow: true }); const x = this.whPos.x, z = this.whPos.z; g.position.set(x, groundHeight(x, z), z); this.group.add(g); this.whMesh = g;
+  },
 });

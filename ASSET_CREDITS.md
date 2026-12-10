@@ -63,3 +63,5 @@ Modelled from scratch in Blender (`tools/blender_street.py`, `tools/blender_make
 City kit (roads, sidewalks, curbs, markings, 7 building shell/trim kits and the gable roof) modelled in Blender via `tools/blender_city.py`, with numpy-generated base-colour textures.
 
 City kit (roads, sidewalks, curbs, markings, 7 building shell/trim kits, window module and the gable roof) modelled in Blender via `tools/blender_city.py`, with numpy-generated base-colour textures.
+
+City kit (roads, sidewalks, curbs, markings, 7 building shell/trim kits, window module and the gable roof) modelled in Blender via `tools/blender_city.py`; the warehouse base (exterior, interior shell, console, chair, bench, lockers, lamps, suit stand) via `tools/blender_base.py`, all with numpy-generated base-colour textures.

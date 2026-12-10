@@ -272,5 +272,6 @@ def build_all():
     gm = material('wglass', lambda: save_tex('wglass_bc', np.dstack([np.full((64, 64), 0.05), np.full((64, 64), 0.09), np.full((64, 64), 0.13)])), 0.06, 0.6)
     fm = material('wframe', tex_concrete, 0.6, 0.3); kw = window_module(); export([kw.finish([fm, gm])], os.path.join(OUT, 'win_module.glb')); clear()
     json.dump({'sref': SREF}, open(os.path.join(OUT, 'kit.json'), 'w'))
-build_all()
-print('done', sorted(os.listdir(OUT)))
+if __name__ == '__main__':
+    build_all()
+    print('done', sorted(os.listdir(OUT)))
