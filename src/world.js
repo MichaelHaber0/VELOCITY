@@ -294,6 +294,7 @@ const World = {
   },
   update(dt, cam, player) {
     Assets.cull(cam.position, G.rawDt || 0.016);
+    try { City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z); } catch (e) { City.kitMat && console.warn('win', e); City._wi = null; }
     UNI.uTime.value += dt; this.waterNormal.offset.x += dt * 0.004; this.waterNormal.offset.y += dt * 0.0025;
     if (!this.freezeTime && G.state !== 'menu') this.hour = (this.hour + this.timeRate * dt) % 24; else if (G.state === 'menu') this.hour = (this.hour + this.timeRate * 0.5 * dt) % 24;
     this.envT += dt;

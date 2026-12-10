@@ -44,10 +44,10 @@ const City = {
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
       const KV = kit ? 'vec3 aa=vec3(aA.x-0.5,aA.y,aA.z-0.5); transformed=position+aa*(iSz-uSref); vOP=transformed/iSz; vSz=iSz; vTrim=aA.w;' : 'vOP=position; vSz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vTrim=0.;';
-      sh.vertexShader = `attribute vec4 iInfo; attribute vec3 iSz; attribute vec4 aA; uniform vec3 uSref; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        ${KV} vON=normal; vInfo=iInfo;
+      sh.vertexShader = `attribute vec4 iInfo; attribute vec3 iSz; attribute vec4 aA; attribute float iWin; flat varying float vReal; uniform vec3 uSref; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${KV} vON=normal; vInfo=iInfo; vReal=iWin;
         transformed.x += uGlitch*0.02*sin(uTime*6.+transformed.y*2.5+iInfo.y)*step(0.8,fract(iInfo.y*0.37+uTime*0.05));`);
-      sh.fragmentShader = `flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet; uniform vec3 uTint;
+      sh.fragmentShader = `flat varying float vReal; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet; uniform vec3 uTint;
       float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float winMask=0.; float shopMask=0.;
         {
@@ -74,7 +74,7 @@ const City = {
             float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.5,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
             winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
             if(uRuin>0.5){ if(winMask>0.5&&bh(cell*1.7+seed)<0.45) discard; lit*=0.1; }
-            winMask*=1.-vTrim; shopMask*=1.-vTrim;
+            winMask*=(1.-vTrim)*(1.-vReal*(1.-step(0.5,uRuin))); shopMask*=1.-vTrim;
             // --- wall material
             vec3 wall=diffuseColor.rgb*(0.86+0.28*fract(seed*7.13));
             float nz=bh(floor(vec2(u*1.3,height*1.3))+seed);

@@ -158,7 +158,7 @@ def road_cross(mats):
 # ---------------------------------------------------------------- BUILDING KITS (9-slice)
 class Kit:
     def __init__(self, name): self.mb = MB(name); self.name = name
-    def box(self, x, y, z, trim=1.0, skip=None):
+    def box(self, x, y, z, trim=1.0, skip=None, mi=0):
         """x=(a0,o0,a1,o1): edge = a*size+o. x/z anchors in [-.5,.5], y in [0,1]."""
         if skip is None: skip = ('-y',) if (y[0] == 0 and y[1] == 0) else ()
         corners = {}
@@ -174,7 +174,7 @@ class Kit:
         outs = {'+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1), '+x': (1, 0, 0), '-x': (-1, 0, 0)}
         for k, idx in faces.items():
             if k in skip: continue
-            self.mb.quad([P(*i) for i in idx], outs[k], [(0, 0)] * 4, [C(*i) for i in idx], 0)
+            self.mb.quad([P(*i) for i in idx], outs[k], [(0, 0)] * 4, [C(*i) for i in idx], mi)
     def tri_prism(self, pts, z, trim=1.0):
         """cross-section polygon in x/y (list of ((ax,ox),(ay,oy))) extruded along z=(a0,o0,a1,o1)."""
         def corner(pt, zi):
@@ -249,6 +249,15 @@ def roof(mats):
     k.box((-H, -0.04, -H, 0.0), (0, -0.28, 0, 0.12), (-H, 0, H, 0), 0.0)                                # eave fascia
     k.box((H, 0.0, H, 0.04), (0, -0.28, 0, 0.12), (-H, 0, H, 0), 0.0)
     return k
+def window_module():
+    """one window: frame bars, mullions, sill, lintel (mi 0) + glass pane (mi 1). Faces +z, sits on the wall plane; 9-slice so bars keep real thickness."""
+    k = Kit('win_module'); t = 0.08; Z = (0, 0, 0, 0.14)
+    k.box((-H, 0, -H, t), (0, 0, 1, 0), Z, skip=('-z',)); k.box((H, -t, H, 0), (0, 0, 1, 0), Z, skip=('-z',))
+    k.box((-H, t, H, -t), (0, 0, 0, t), Z, skip=('-z',)); k.box((-H, t, H, -t), (1, -t, 1, 0), Z, skip=('-z',))
+    k.box((0, -0.03, 0, 0.03), (0, t, 1, -t), (0, 0, 0, 0.1), skip=('-z',)); k.box((-H, t, H, -t), (0.5, -0.03, 0.5, 0.03), (0, 0, 0, 0.1), skip=('-z',))
+    k.box((-H, -0.08, H, 0.08), (0, -0.1, 0, 0.04), (0, 0, 0, 0.26), skip=('-z',)); k.box((-H, -0.06, H, 0.06), (1, 0, 1, 0.1), (0, 0, 0, 0.18), skip=('-z',))
+    k.box((-H, t, H, -t), (0, t, 1, -t), (0, 0.02, 0, 0.04), skip=('+y', '-y', '+x', '-x', '-z'), mi=1)
+    return k
 def build_all():
     clear()
     mats = [material('asphalt', tex_asphalt, 0.62), material('paver', tex_paver, 0.82), material('concrete', tex_concrete, 0.85, vcol=True)]
@@ -260,6 +269,8 @@ def build_all():
     for n, k in K.items(): export([k.finish([kmat])], os.path.join(OUT, 'bk_%s.glb' % n));
     clear()
     rmat = material('roof', tex_shingle, 0.9); kr = roof([rmat]); export([kr.finish([rmat])], os.path.join(OUT, 'roof_gable.glb'))
+    gm = material('wglass', lambda: save_tex('wglass_bc', np.dstack([np.full((64, 64), 0.05), np.full((64, 64), 0.09), np.full((64, 64), 0.13)])), 0.06, 0.6)
+    fm = material('wframe', tex_concrete, 0.6, 0.3); kw = window_module(); export([kw.finish([fm, gm])], os.path.join(OUT, 'win_module.glb')); clear()
     json.dump({'sref': SREF}, open(os.path.join(OUT, 'kit.json'), 'w'))
 build_all()
 print('done', sorted(os.listdir(OUT)))

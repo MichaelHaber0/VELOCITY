@@ -61,3 +61,5 @@ They were decimated, texture-reduced and re-exported with Blender (GPL, free) by
 Modelled from scratch in Blender (`tools/blender_street.py`, `tools/blender_make.py`, `tools/blender_trees.py`, `tools/blender_cars.py`) with procedurally generated base-colour textures: mailbox, phone_booth, dumpster, bus_stop, planter, sign_pole, bike_rack, vending, traffic_cone, bollard, parking_meter, news_box, trees and cars.
 
 City kit (roads, sidewalks, curbs, markings, 7 building shell/trim kits and the gable roof) modelled in Blender via `tools/blender_city.py`, with numpy-generated base-colour textures.
+
+City kit (roads, sidewalks, curbs, markings, 7 building shell/trim kits, window module and the gable roof) modelled in Blender via `tools/blender_city.py`, with numpy-generated base-colour textures.
