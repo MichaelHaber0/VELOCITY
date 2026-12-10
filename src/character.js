@@ -187,14 +187,14 @@ const RB = (() => {
     return { lp, len, geom, inv, eyeL, eyeR, hfit };
   } catch (e) { console.warn('realistic body unavailable', e); return null; }
 })();
-function realBodyMat(app, skinHex, hood) {
+function realBodyMat(app, skinHex, hood, civ) {
   const U = { uSkin: { value: new C3(skinHex) }, uC1: { value: new C3(app.c1) }, uC2: { value: new C3(app.c2) }, uGlove: { value: new C3(app.glovesCol) }, uBoot: { value: new C3(app.bootsCol) }, uLight: { value: new C3(app.lightning) }, uEye: { value: new C3(app.eye) },
-    uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight };
+    uEyeL: { value: RB.eyeL }, uEyeR: { value: RB.eyeR }, uCivil: { value: civ ? 1 : 0 }, uShirt: { value: new C3(app.outfitCol) }, uPants: { value: new C3(app.bottomCol) }, uShoe: { value: new C3(civ ? civ.shoe : '#2a2a2a') }, uDesign: { value: app.suit }, uHood: { value: hood ? 1 : 0 }, uNight: UNI.uNight };
   const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.1 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone=aZone; vZt=aZt; vObj=position; vNObj=normal;');
-    sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR; uniform float uDesign,uHood,uNight;
+    sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe; uniform float uDesign,uHood,uNight,uCivil;
     ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     float gR=0.5, gM=0.1, gGlow=0.; vec3 bcol;
     {
@@ -215,6 +215,16 @@ function realBodyMat(app, skinHex, hood) {
       else if(z==7 && vZt>0.4){ bcol=mix(uBoot,uC2,step(abs(vZt-0.4),0.025)); gR=0.45; gM=0.35; }
       if(z==1){ float nk=smoothstep(1.485,1.51,y)*(1.-smoothstep(0.07,0.1,abs(x))); bcol=mix(bcol,mix(uSkin,suit,uHood),nk); if(nk>0.5&&uHood<0.5){ gR=0.55; gM=0.; } }
       float lat=(1.-smoothstep(0.006,0.011,abs(vObj.z+0.004)))*smoothstep(0.6,0.85,abs(vNObj.x)); if(uDesign<3.5&&(z==1||z==2||z==3||z==5||z==6||(z==7&&vZt<0.4))) gGlow=lat;
+      if(uCivil>0.5&&z!=9){ // pre-powers civilian: painted shirt / trousers / shoes on the same sculpt
+        vec3 c=uSkin; float r=0.55;
+        float hem=0.985+0.012*sin(x*28.); float top=smoothstep(hem-0.004,hem+0.004,y);
+        if(z==1||z==5){ c=mix(uPants,uShirt,top); r=mix(0.84,0.86,top); float nk=(z==1?1.:0.)*smoothstep(1.47,1.5,y)*(1.-smoothstep(0.06,0.1,abs(x))); c=mix(c,uSkin,nk); r=mix(r,0.55,nk); }
+        else if(z==2||z==3){ float sl=smoothstep(1.262+0.01*sin(x*40.),1.272+0.01*sin(x*40.),y)*step(abs(x),0.4); c=mix(uSkin,uShirt,sl); r=mix(0.55,0.86,sl); }
+        else if(z==6||z==7){ c=uPants; r=0.84; }
+        else if(z==8){ c=uShoe; r=0.5; }
+        float fold=0.96+0.04*sin(y*70.+x*30.); if(c!=uSkin&&z!=8) c*=fold;
+        bcol=c; gR=r; gM=0.; gGlow=0.;
+      }
       diffuseColor.rgb=bcol;
     }`).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor=gR; metalnessFactor=gM;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -240,7 +250,7 @@ const Char = {
   boxm(w, h, d, mat) { const m = new T.Mesh(geo('box', () => new T.BoxGeometry(1, 1, 1)), mat); m.scale.set(w, h, d); m.castShadow = true; return m; },
   build(app, o = {}) {
     app = Object.assign({}, DEFAULT_APP, app || {}); const hero = !!o.hero, detail = o.detail !== false; const B = BODY[app.body] || BODY[1]; ug();
-    const real = !!(o.real && hero && RB); const root = new T.Group(); const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1); const h = { group: root, app, hero, a: { mode: 'idle', phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
+    const civil = !!(o.real && o.civil && !hero && RB); const real = !!(o.real && RB && (hero || civil)); const root = new T.Group(); const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1); const h = { group: root, app, hero, a: { mode: 'idle', phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
     const SEG = detail ? 18 : 10, skinHex = SKINS[app.skin % SKINS.length] || app.skinHex || '#d9a37c';
     const skin = this.mat(skinHex, 0.58, 0.0, { emissive: new C3(skinHex).multiplyScalar(0.06) }), hairM = this.mat(app.hairColor, 0.45, 0.12, { map: hairTex(), bumpMap: hairTex(), bumpScale: 0.6 });
     const suitMap = hero ? suitTex(app.suit, app.c1, app.c2) : null; const fab = { roughness: 0.62, metalness: 0.12 };
@@ -350,7 +360,7 @@ const Char = {
     P.flush();
     if (real) {
       const bones = [pelvis, spine, neck, headJ, h.aL.sh, h.aL.el, h.aL.hand, h.aR.sh, h.aR.el, h.aR.hand, h.lL.hp, h.lL.kn, h.lR.hp, h.lR.kn];
-      const sk = new T.SkinnedMesh(RB.geom, realBodyMat(app, skinHex, hood)); sk.frustumCulled = false; sk.castShadow = true; root.add(sk); sk.bind(new T.Skeleton(bones, RB.inv), new T.Matrix4()); h.body = sk; h.bones = bones;
+      const sk = new T.SkinnedMesh(RB.geom, realBodyMat(app, skinHex, hood, civil ? { shoe: o.shoe || '#2a2a2a' } : null)); sk.frustumCulled = false; sk.castShadow = true; root.add(sk); sk.bind(new T.Skeleton(bones, RB.inv), new T.Matrix4()); h.body = sk; h.bones = bones;
     }
     root.scale.setScalar(scale); h.scale = scale; h.shoW = shW; h.B = B;
     root.traverse((m) => { if (m.isMesh) m.castShadow = true; });

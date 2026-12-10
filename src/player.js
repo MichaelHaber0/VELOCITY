@@ -60,7 +60,7 @@ const Player = {
   },
   rebuild() {
     if (this.hum) { G.scene.remove(this.hum.group); this.hum.group.traverse((m) => { if (m.isMesh && m.material && !m.material.__shared) { /* leave materials: small */ } }); }
-    const app = G.prog.app; this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true }); G.scene.add(this.hum.group); this.hum.group.position.copy(this.pos); this.hum.group.visible = !Cam.fp;
+    const app = G.prog.app; this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true, civil: true }); G.scene.add(this.hum.group); this.hum.group.position.copy(this.pos); this.hum.group.visible = !Cam.fp;
     this.h = 1.8 * this.hum.scale; this.r = 0.42;
   },
   setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); } },
