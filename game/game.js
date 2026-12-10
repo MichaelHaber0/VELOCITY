@@ -5405,6 +5405,10 @@
     tokens: 0,
     lastKills: 0,
     spawn(type, pos, o = {}) {
+      if (pos && !G.interior && pos.y - groundHeight(pos.x, pos.z) < 3) {
+        pos = pos.clone();
+        freeSpot(pos, 1.2);
+      }
       const d = Object.assign({}, ETYPES[type] || ETYPES.thug, o.override || {});
       const e = { type, def: d, name: o.name || d.name, pos: pos.clone(), vel: new V3(), yaw: rnd(0, TAU), hp: d.hp * (o.hpMul || 1) * (Settings.difficulty === "hard" ? 1.25 : Settings.difficulty === "easy" ? 0.8 : 1), state: "idle", t: rnd(0, 1), radius: d.radius || 0.5, armed: !!d.armed, stun: 0, ko: false, removed: false, dazed: 0, adapt: { last: "", n: 0, res: {} }, cd: rnd(0.5, 2), flash: 0, team: "foe", group: o.group, hover: 0, shieldUp: !!d.shield, aware: !!o.aware, charge: null, boss: o.boss || null, xp: o.xp ?? d.xp, noXp: o.noXp, anchor: pos.clone(), patrol: o.patrol };
       e.maxHp = e.hp;
