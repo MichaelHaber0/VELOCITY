@@ -205,11 +205,11 @@ const World = {
             float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
             float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
-          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.75),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.7); }
-          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.75),dsh); if(az>11.0&&az<11.35) col=vec3(0.7); }
+          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.6),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.56); }
+          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.6),dsh); if(az>11.0&&az<11.35) col=vec3(0.56); }
           else { // intersection: zebra crossings
             float zx=step(fract(p.x/1.4),0.55), zz=step(fract(p.y/1.4),0.55);
-            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.78),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.78),zz); gRough=0.7; }
+            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.6),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.6),zz); gRough=0.7; }
           if(vWP.y>3.0) col*=0.9;
         } else {
           bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.07,0.26,0.07)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
@@ -297,7 +297,7 @@ const World = {
     u.uSunCol.value.setRGB(1, lerp(0.55, 0.95, sat(el * 2)), lerp(0.3, 0.85, sat(el * 2.2)));
     const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
     this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
-    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; this.hemi.color.setRGB(top[0] * 2 + 0.1, top[1] * 2 + 0.1, top[2] * 2 + 0.15); this.hemi.groundColor.setRGB(0.12, 0.12, 0.14);
+    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
     const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1);
     this.scene.background = null; this.skyMesh.position.copy(cam.position);
     // lightning

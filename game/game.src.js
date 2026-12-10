@@ -635,11 +635,11 @@ const World = {
             float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
             float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
-          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.75),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.7); }
-          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.75),dsh); if(az>11.0&&az<11.35) col=vec3(0.7); }
+          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.6),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.56); }
+          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.6),dsh); if(az>11.0&&az<11.35) col=vec3(0.56); }
           else { // intersection: zebra crossings
             float zx=step(fract(p.x/1.4),0.55), zz=step(fract(p.y/1.4),0.55);
-            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.78),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.78),zz); gRough=0.7; }
+            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.6),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.6),zz); gRough=0.7; }
           if(vWP.y>3.0) col*=0.9;
         } else {
           bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.07,0.26,0.07)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
@@ -727,7 +727,7 @@ const World = {
     u.uSunCol.value.setRGB(1, lerp(0.55, 0.95, sat(el * 2)), lerp(0.3, 0.85, sat(el * 2.2)));
     const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
     this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
-    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; this.hemi.color.setRGB(top[0] * 2 + 0.1, top[1] * 2 + 0.1, top[2] * 2 + 0.15); this.hemi.groundColor.setRGB(0.12, 0.12, 0.14);
+    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
     const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1);
     this.scene.background = null; this.skyMesh.position.copy(cam.position);
     // lightning
@@ -768,6 +768,15 @@ const PAL = {
   heights: [0xe6e0d4, 0xd8cfc0, 0xcdd5d8, 0xf0ece4, 0xd9c8b0],
   horizon: [0xdfe9ee, 0xb5d4dc, 0xc9d6dd, 0xe8f0f2],
 };
+const KIND_PAL = {
+  0: [0x7f9bb0, 0x5f8a8a, 0x44566b, 0x93a8b5, 0x3a4658, 0x6b8f7e, 0x8aa0b4, 0x56707f],
+  1: [0xdacdb2, 0xcbb99a, 0xb9ad98, 0xe6decc, 0xa99a80, 0xd2c2a4, 0xc2b8a4],
+  2: [0x95503c, 0x7e4333, 0xa65f45, 0x6e3a2e, 0x8a4c3a, 0xb06a4c],
+  3: [0x9c9b97, 0x86868a, 0xb4b1a8, 0x7a7d82, 0xa6a39a, 0x8e8b84],
+  4: [0xd8c7a8, 0xb9c6cc, 0xc9a98c, 0xe2d7c4, 0x9fb0a0, 0xb8a090, 0xcfc3b0, 0x8fa0b2],
+  remap: new Set(),
+};
+for (const k of Object.keys(PAL)) for (const c of PAL[k]) KIND_PAL.remap.add(c);
 class Inst {
   constructor(geo, mat, max, shadow = true) { this.mesh = new T.InstancedMesh(geo, mat, max); this.mesh.count = 0; this.max = max; this.mesh.castShadow = shadow; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.m = new T.Matrix4(); this.q = new Q4(); this.e = new T.Euler(); this.s = new V3(); this.p = new V3(); }
   add(x, y, z, sx, sy, sz, ry = 0, color = 0xffffff) { if (this.mesh.count >= this.max) return -1; const i = this.mesh.count++; this.e.set(0, ry, 0); this.q.setFromEuler(this.e); this.m.compose(this.p.set(x, y, z), this.q, this.s.set(sx, sy, sz)); this.mesh.setMatrixAt(i, this.m); this.mesh.setColorAt(i, new C3(color)); return i; }
@@ -779,6 +788,12 @@ const City = {
   blocked(x, z, r) { const l = Col.near(x, z, r + 1, []); for (const b of l) { if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y0 < 6) return true; } return false; },
   add(o) {
     o.y = o.y ?? 0; o.style = o.style ?? 0; o.seed = o.seed ?? this.r() * 100; o.ruinF = o.h < 14 ? 0.7 + this.r() * 0.3 : 0.35 + this.r() * 0.5;
+    if (o.kind === undefined) { // material kind from the seed (no extra rng draws -> layout unchanged): 0 glass 1 stone 2 brick 3 concrete 4 siding
+      const q = (o.seed * 0.7391) % 1, st = o.style;
+      o.kind = st === 3 ? 4 : st === 2 ? 3 : st === 1 ? (q < 0.46 ? 0 : q < 0.78 ? 1 : q < 0.9 ? 3 : 2) : (q < 0.5 ? 2 : q < 0.82 ? 1 : 3);
+      if (o.collide === false) o.kind = st === 3 ? 3 : o.kind;
+      if (o.collide !== false && KIND_PAL.remap.has(o.color)) { const pl = KIND_PAL[o.kind], z = (o.seed * 3.917) % 1; o.color = pl[Math.floor(z * pl.length)]; }
+    }
     if (o.collide !== false) { o.col = Col.box(o.x, o.z, o.w, o.d, o.y, o.y + o.h, { kind: 'bld', solid: !!o.solid, phase: !!o.phase, hy1: o.y + o.h }); }
     this.blds.push(o); return o;
   },
@@ -798,28 +813,62 @@ const City = {
           if(uRuin>0.5){ float ju=(abs(n.x)>0.5?vOP.z*sz.z:vOP.x*sz.x); topCut-=7.*bh(vec2(floor(ju/2.4),seed))*step(0.5,sz.y-12.); if(height>topCut) discard; }
           if(abs(n.y)<0.5){
             float u=(abs(n.x)>0.5?vOP.z*sz.z:vOP.x*sz.x)+seed*13.7+sz.x*0.5;
-            bool curtain=style>0.5&&style<1.5; bool ind=style>1.5&&style<2.5;
-            float cw=curtain?2.4:(ind?6.5:3.4), ch=curtain?3.7:(ind?5.5:3.9);
+            float kind=vInfo.w; bool glassK=kind<0.5; bool stoneK=kind>0.5&&kind<1.5; bool brickK=kind>1.5&&kind<2.5; bool concK=kind>2.5&&kind<3.5; bool sideK=kind>3.5;
+            bool ind=style>1.5&&style<2.5;
+            float cw=glassK?2.4:(ind?6.5:(brickK?3.0:(stoneK?3.2:3.4))), ch=glassK?3.7:(ind?5.5:(brickK?3.5:(stoneK?4.1:3.9)));
             vec2 cell=vec2(floor(u/cw),floor(height/ch)); vec2 f=vec2(fract(u/cw),fract(height/ch));
-            float wx=curtain?smoothstep(0.03,0.07,f.x)*(1.-smoothstep(0.93,0.97,f.x)):smoothstep(0.16,0.2,f.x)*(1.-smoothstep(0.8,0.84,f.x));
-            float wy=curtain?smoothstep(0.08,0.12,f.y)*(1.-smoothstep(0.88,0.92,f.y)):smoothstep(0.2,0.25,f.y)*(1.-smoothstep(0.78,0.83,f.y));
-            if(ind){ wy*=smoothstep(0.55,0.6,f.y); wx*=step(0.35,f.x)*step(f.x,0.65)*3.; }
+            float fwA=max(fwidth(u/cw),fwidth(height/ch)); float aaF=1.-smoothstep(0.18,0.5,fwA);
+            // --- window opening (fractions of the bay)
+            float x0=glassK?0.04:0.2, x1=glassK?0.96:0.8, y0=glassK?0.2:0.25, y1=glassK?0.93:0.8;
+            if(ind){ x0=0.35; x1=0.65; y0=0.58; y1=0.82; }
+            float wx=smoothstep(x0-0.015,x0+0.015,f.x)*(1.-smoothstep(x1-0.015,x1+0.015,f.x));
+            float wy=smoothstep(y0-0.02,y0+0.02,f.y)*(1.-smoothstep(y1-0.02,y1+0.02,f.y));
             float inside=step(3.6,height)*step(height,sz.y-1.6);
             winMask=wx*wy*inside*(style>2.5?0.85:1.);
             float sf=step(0.7,height)*step(height,3.4); float swx=smoothstep(0.05,0.09,fract(u/5.))*(1.-smoothstep(0.88,0.93,fract(u/5.)));
             shopMask=sf*swx*step(style,2.5)*step(0.3,bh(vec2(floor(u/5.),seed)))*step(sz.y,200.)*(1.-step(1.5,style)*step(style,2.5));
-            float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.6,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
-            float fwA=max(fwidth(u/cw),fwidth(height/ch)); float aaF=1.-smoothstep(0.18,0.5,fwA); winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
+            float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.5,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
+            winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
             if(uRuin>0.5){ if(winMask>0.5&&bh(cell*1.7+seed)<0.45) discard; lit*=0.1; }
-            vec3 glass=mix(vec3(0.03,0.055,0.085),vec3(0.14,0.22,0.3),f.y*0.7+0.15);
-            diffuseColor.rgb=mix(diffuseColor.rgb*(0.8+0.2*smoothstep(0.,30.,height)),glass,clamp(winMask+shopMask*0.8,0.,1.));
+            // --- wall material
+            vec3 wall=diffuseColor.rgb*(0.86+0.28*fract(seed*7.13));
+            float nz=bh(floor(vec2(u*1.3,height*1.3))+seed);
+            if(stoneK){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
+              wall*=mix(0.95,(1.-0.16*clamp(seam,0.,1.))*sh,aaF); }
+            else if(brickK){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
+              float aaB=1.-smoothstep(0.1,0.3,max(fwidth(bq.x),fwidth(bq.y))); wall=mix(wall*0.92,mix(wall*sh,vec3(0.62,0.6,0.56)*dot(wall,vec3(0.33))*1.6,clamp(mort,0.,1.)*0.7),aaB); }
+            else if(concK){ float pj=step(fract(u/4.),0.012)+step(fract(height/(ind?5.5:3.9)),0.014); wall*=(0.9+0.14*nz)*(1.-0.22*clamp(pj,0.,1.)*aaF); if(ind){ wall*=1.-0.12*step(fract(u/0.55),0.18)*aaF; } }
+            else if(sideK){ float ln=step(fract(height/0.2),0.12); wall*=1.-0.1*ln*aaF; wall*=0.97+0.06*nz; }
+            // frames, sills, lintels (only readable up close; fade at distance via aaF)
+            float frame=0.; if(!glassK&&!ind){ float ex=min(f.x-x0,x1-f.x), ey=min(f.y-y0,y1-f.y); frame=(1.-smoothstep(0.,0.05,min(ex,ey)))*step(0.,min(ex,ey)); float sill=step(y0-0.075,f.y)*step(f.y,y0)*step(x0-0.05,f.x)*step(f.x,x1+0.05); float lint=step(y1,f.y)*step(f.y,y1+0.06)*step(x0-0.03,f.x)*step(f.x,x1+0.03); wall=mix(wall,wall*1.22,sill*aaF*(1.-winMask)); wall=mix(wall,wall*0.72,lint*aaF*(1.-winMask)); }
+            if(glassK){ float spandrel=1.-smoothstep(0.,0.03,f.y-0.0)*0.; float band=step(f.y,y0)*step(0.5,inside+0.5); wall=mix(wall,vec3(dot(wall,vec3(0.33))),0.45)*0.6; float mull=step(f.x,0.045)+step(0.955,f.x); wall=mix(wall,wall*1.5,0.); }
+            // piers on masonry
+            if(stoneK||brickK){ float pier=step(mod(cell.x,3.),0.5)*(1.-smoothstep(0.0,0.2,f.x)); wall*=1.+0.08*pier*aaF; }
+            // base plinth, cornice, ambient occlusion near the ground, weathering streaks
+            float plinth=step(height,1.1); wall=mix(wall,wall*0.55,plinth); 
+            float top=sz.y-height; float corn=step(top,1.3)*step(0.0,top); wall=mix(wall,wall*(glassK?0.55:1.18),corn); winMask*=1.-corn*0.95;
+            wall*=mix(0.62,1.,smoothstep(0.,7.,height)); wall*=1.-0.16*smoothstep(0.4,1.,bh(vec2(floor(u/1.1),seed))*fract(1.-height/max(sz.y,1.)))*(1.-winMask);
+            float dirt=0.5+0.5*bh(vec2(floor(u*0.9),floor(height*0.12))+seed); wall*=1.-0.12*dirt*(1.-smoothstep(0.,40.,height));
+            { float ah=bh(vec2(floor(u/5.),seed)); float aw=step(3.4,height)*step(height,4.15)*swx*step(0.3,ah)*step(style,2.5)*step(sz.y,200.)*(1.-step(1.5,style)); vec3 awc=ah<0.5?vec3(0.55,0.12,0.1):(ah<0.7?vec3(0.1,0.3,0.45):(ah<0.85?vec3(0.15,0.38,0.22):vec3(0.75,0.6,0.25))); wall=mix(wall,awc*(0.8+0.3*step(0.5,fract(u*1.2))),aw); winMask*=1.-aw; }
+            // glass: tint per building, blinds & reflections vary per window
+            float gk=fract(seed*5.7); vec3 gT=gk<0.25?vec3(0.05,0.09,0.13):(gk<0.5?vec3(0.04,0.11,0.1):(gk<0.75?vec3(0.1,0.085,0.07):vec3(0.03,0.04,0.06)));
+            vec3 glass=mix(gT,gT*2.4+vec3(0.035,0.05,0.065),clamp(f.y*0.7+0.15+0.2*fract(h1*3.3),0.,1.));
+            float blind=step(0.84,bh(cell*3.1+seed*1.7))*(1.-uNight*0.8); glass=mix(glass,vec3(0.5,0.46,0.4)*0.5,blind*(glassK?0.5:0.8)*step(0.6,aaF));
+            if(frame>0.&&!glassK) glass=mix(glass,wall*0.5,frame*0.0);
+            diffuseColor.rgb=mix(wall,glass,clamp(winMask+shopMask*0.8,0.,1.));
             vec3 warm=mix(vec3(1.0,0.74,0.4),vec3(0.62,0.82,1.0),step(0.72,fract(h1*9.1))); warm=mix(warm,vec3(0.9,0.5,1.0),step(0.94,fract(h1*5.3)));
-            totalEmissiveRadiance+=warm*(lit*winMask*1.05+shopMask*(0.4+uNight*1.1)*step(0.25,bh(vec2(floor(u/5.),seed+3.))))*(0.25+0.75*uNight+0.35*step(h1,0.04));
-            float panel=step(0.97,f.x)+step(0.985,f.y)*0.5; diffuseColor.rgb*=1.-0.12*panel*(1.-winMask);
-          } else if(n.y>0.5){ diffuseColor.rgb*=0.62; }
+            totalEmissiveRadiance+=warm*(lit*winMask*1.05+shopMask*(0.22+uNight*0.5)*step(0.25,bh(vec2(floor(u/5.),seed+3.))))*(0.25+0.75*uNight+0.35*step(h1,0.04));
+          } else if(n.y>0.5){
+            vec2 rp=vec2(vOP.x*sz.x,vOP.z*sz.z); float ed=min((0.5-abs(vOP.x))*sz.x,(0.5-abs(vOP.z))*sz.z);
+            float g=0.5*bh(floor(rp*5.)+seed)+0.5*bh(floor(rp*0.9)+seed*2.); vec3 roof=vec3(0.2,0.2,0.21)*(0.9+0.2*g)*(0.85+0.3*fract(seed*3.3));
+            roof=mix(roof,roof*vec3(1.25,1.05,0.9),step(0.65,bh(floor(rp/6.)+seed*1.3)));
+            float cope=step(ed,0.5); float inner=step(ed,1.0)*(1.-cope);
+            roof=mix(roof,vec3(0.58,0.57,0.55),cope); roof=mix(roof,roof*0.55,inner);
+            diffuseColor.rgb=roof*mix(0.9,1.,vInfo.w>0.5?1.:0.);
+          }
           diffuseColor.rgb*=uTint; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.33)))*vec3(0.85,0.7,0.65),uRuin*0.8);
         }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,0.07,clamp(winMask+shopMask,0.,1.)); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.6,uWet*0.5);')
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,0.7,winMask);');
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,0.5,winMask);');
     };
     return mat;
   },
@@ -843,10 +892,29 @@ const City = {
   finalize() {
     const n = this.blds.length, geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
     const info = new Float32Array(n * 4); const mesh = new T.InstancedMesh(geo, this.bmat, n); const m = new T.Matrix4(), q = new Q4(), p = new V3(), s = new V3();
-    this.blds.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); info.set([b.style, b.seed, b.ruinF, 0], i * 4); });
+    this.blds.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); info.set([b.style, b.seed, b.ruinF, b.kind || 0], i * 4); });
     geo.setAttribute('iInfo', new T.InstancedBufferAttribute(info, 4)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.bmesh = mesh; this.group.add(mesh);
+    this.roofs(); for (const o of [this.roofBox, this.roofCyl]) { o.done(); this.group.add(o.mesh); }
     for (const o of [this.pBox, this.pCyl, this.pLamp, this.trunk, this.canopy, this.emBox]) { o.done(); this.group.add(o.mesh); }
     this.buildAssets();
+  },
+  // ---- rooftop clutter (visual only; own rng so the city layout is unchanged) ----
+  roofs() {
+    const box = new T.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0); const cyl = new T.CylinderGeometry(1, 1, 1, 12); cyl.translate(0, 0.5, 0);
+    this.roofBox = new Inst(box, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0.35 }), 16000, false);
+    this.roofCyl = new Inst(cyl, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.2 }), 3000, false);
+    const AC = [0xa7abb0, 0x8e9399, 0xb9bcbf, 0x7d8288], TANK = [0x6b4a34, 0x7a5a40, 0x5f4533];
+    for (const b of this.blds) {
+      if (b.collide === false || b.h < 6 || b.w < 9 || b.d < 9 || b.style === 3 && b.h < 9) continue;
+      const r = mulberry32(Math.floor(b.seed * 1000) + 77), top = b.y + b.h, hw = b.w / 2 - 2.2, hd = b.d / 2 - 2.2; if (hw < 1 || hd < 1) continue;
+      const big = b.w * b.d > 900, tall = b.h > 60;
+      const px = () => b.x + (r() * 2 - 1) * hw, pz = () => b.z + (r() * 2 - 1) * hd;
+      if (big || b.h > 18) { const bw = Math.min(5, hw), bd = Math.min(4.5, hd); this.roofBox.add(b.x + (r() < 0.5 ? -1 : 1) * hw * 0.55, top, b.z + (r() < 0.5 ? -1 : 1) * hd * 0.55, bw, 3.2, bd, 0, 0x9c9a94); }
+      const nAC = Math.min(7, 1 + Math.floor(b.w * b.d / 380));
+      for (let k = 0; k < nAC; k++) { const w = 1.6 + r() * 2.2, d = 1.4 + r() * 1.6, h = 0.9 + r() * 1.1; this.roofBox.add(px(), top, pz(), w, h, d, r() < 0.5 ? 0 : Math.PI / 2, AC[Math.floor(r() * AC.length)]); }
+      if ((b.kind === 2 || b.kind === 1 || b.style === 2) && b.h > 10 && b.h < 80 && r() < 0.55) { const x = px(), z = pz(), tr = 1.5 + r() * 0.9; for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.roofBox.add(x + a * tr * 0.7, top, z + c * tr * 0.7, 0.18, 2.2, 0.18, 0, 0x3a3a3c); this.roofCyl.add(x, top + 2.2, z, tr, 2.8, tr, 0, TANK[Math.floor(r() * 3)]); this.roofCyl.add(x, top + 5.0, z, tr * 1.04, 0.35, tr * 1.04, 0, 0x2f2a27); }
+      if (tall && r() < 0.8) { const x = b.x + (r() * 2 - 1) * hw * 0.4, z = b.z + (r() * 2 - 1) * hd * 0.4; this.roofCyl.add(x, top, z, 0.16, 12 + r() * 16, 0.16, 0, 0xb4b6b8); }
+    }
   },
   // ---- real models (Assets) with procedural fallback ----
   initAssets() {
@@ -866,6 +934,12 @@ const City = {
     const h1 = this.rr(8, 16); this.add({ x: cx, z: cz, w, d, h: h1, y, color: this.rp(pal), style: 0 }); y += h1; cw = w * this.rr(0.62, 0.8); cd = d * this.rr(0.62, 0.8);
     const h2 = tiers === 3 ? (H - h1) * this.rr(0.55, 0.7) : H - h1; this.add({ x: cx, z: cz, w: cw, d: cd, h: h2, y, color: c, style }); y += h2;
     if (tiers === 3) { cw *= 0.6; cd *= 0.6; const h3 = H - h1 - h2; this.add({ x: cx, z: cz, w: cw, d: cd, h: h3, y, color: this.rp(pal), style: 1 }); y += h3; }
+    const qh = Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1, isHero = Math.abs(cx - 60) < 2 && Math.abs(cz - 180) < 2;
+    if (H > 110 && !isHero) { // crown variety (hash-driven so the layout rng is untouched)
+      if (qh < 0.55) { const c1 = 0.62 + qh * 0.2; this.add({ x: cx, z: cz, w: cw * c1, d: cd * c1, h: 6 + qh * 14, y, color: 0xd9cdb4, style: 0, kind: 1 }); y += 6 + qh * 14; this.add({ x: cx, z: cz, w: cw * c1 * 0.55, d: cd * c1 * 0.55, h: 5 + qh * 6, y, color: 0xcbb99a, style: 0, kind: 1 }); y += 5 + qh * 6; }
+      else if (qh < 0.8) { this.add({ x: cx, z: cz, w: cw * 0.35, d: cd * 0.35, h: 14 + qh * 10, y, color: 0x6f7f95, style: 1, kind: 0 }); y += 14 + qh * 10; }
+      if (qh < 0.5) this.emBox.add(cx, y - 8, cz, cw * 0.62 + 0.4, 0.45, cd * 0.62 + 0.4, 0, 0xffe2a8);
+    }
     if (H > 100) { this.pCyl.add(cx, y, cz, 0.5, this.rr(14, 34), 0.5, 0, 0x999999); this.blink(cx, y + 22, cz); }
   },
   blink(x, y, z) { this.emBox.add(x, y, z, 0.7, 0.7, 0.7, 0, 0xff2020); },
@@ -3801,7 +3875,7 @@ const POST_SHADER = {
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
       col=acc/tw;
       // grade
-      float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.08+uVision*0.0); col=pow(max(col,0.),vec3(0.98));
+      float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.1+uVision*0.0); col=pow(max(col,0.),vec3(0.98)); col=max((col-0.16)*1.07+0.16,0.); col*=mix(vec3(0.95,0.985,1.05),vec3(1.05,1.0,0.94),smoothstep(0.05,1.1,l));
       col=mix(col,vec3(l)*vec3(0.55,0.75,1.1),uVision*0.55); col*=1.-uVision*0.12;
       col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
       col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));

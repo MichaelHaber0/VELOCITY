@@ -18,7 +18,7 @@ const POST_SHADER = {
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
       col=acc/tw;
       // grade
-      float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.08+uVision*0.0); col=pow(max(col,0.),vec3(0.98));
+      float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.1+uVision*0.0); col=pow(max(col,0.),vec3(0.98)); col=max((col-0.16)*1.07+0.16,0.); col*=mix(vec3(0.95,0.985,1.05),vec3(1.05,1.0,0.94),smoothstep(0.05,1.1,l));
       col=mix(col,vec3(l)*vec3(0.55,0.75,1.1),uVision*0.55); col*=1.-uVision*0.12;
       col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
       col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));
