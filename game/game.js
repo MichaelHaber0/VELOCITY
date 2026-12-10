@@ -3098,7 +3098,7 @@
   }
   const _faceCache = {};
   function faceTex(app, W) {
-    const skin = SKINS[app.skin % SKINS.length] || app.skinHex || "#d9a37c";
+    const skin = app.skinHex || SKINS[app.skin % SKINS.length] || "#d9a37c";
     const key = [skin, app.eye, app.hairColor, app.facial, app.face, W].join("|");
     if (_faceCache[key]) return _faceCache[key];
     const H = W / 2, U = W / TAU, s = W / 512;
@@ -3354,9 +3354,32 @@
     }
   })();
   const REAL_MATS = [];
+  function faceParams(app, skinHex) {
+    let h = 2166136261;
+    const key = [app.name || "", app.hairColor, app.eye, app.skin, app.face, app.body].join("|");
+    for (let i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const r = () => {
+      h ^= h << 13;
+      h ^= h >>> 17;
+      h ^= h << 5;
+      return (h >>> 0) % 1e4 / 1e4;
+    };
+    const fs = app.face % 5, sk = new C3(skinHex), lum = sk.r * 0.3 + sk.g * 0.55 + sk.b * 0.15, dark = Math.max(0, 1 - lum * 1.6);
+    const fa = app.fa || [(fs === 1 || fs === 3 ? 1.3 : 1) * (0.8 + r() * 0.6), (fs === 1 ? 0.9 : 0.4) + r() * 0.5, (fs === 4 ? 1.25 : fs === 3 ? 0.9 : 1) * (0.85 + r() * 0.5), app.facial || 0];
+    const fb = app.fb || [lum > 0.5 && r() < 0.3 ? 0.5 + r() * 0.5 : 0, app.age != null ? app.age : r() * 0.5, 0.45 + r() * 0.55, 0];
+    const fm = [[0, 0, 0], [0.05, 4e-3, 0.02], [-0.06, -3e-3, 0.05], [0.08, 6e-3, 0], [-0.03, -2e-3, 0.03]][fs];
+    const lip = app.lipHex ? new C3(app.lipHex) : sk.clone().lerp(new C3("#b03f4a").lerp(new C3("#5a2a2e"), dark), 0.68 + 0.1 * r());
+    const brow = new C3(app.browHex || app.hairColor).multiplyScalar(0.78);
+    if (brow.r + brow.g + brow.b > 1.9) brow.multiplyScalar(0.8);
+    return { fa: new T.Vector4(...fa), fb: new T.Vector4(...fb), fm: new T.Vector3(...fm), lip, brow };
+  }
   function realBodyMat(app, skinHex, hood, civ, hairVol) {
+    const FP = faceParams(app, skinHex);
     const U = {
-      uSkin: { value: new C3(skinHex) },
+      uSkin: { value: new C3(skinHex).multiplyScalar(0.96 - 0.4 * Math.pow(new C3(skinHex).g, 1.5)) },
       uC1: { value: new C3(app.c1) },
       uC2: { value: new C3(app.c2) },
       uGlove: { value: new C3(app.glovesCol) },
@@ -3375,17 +3398,26 @@
       uShoe: { value: new C3(civ ? civ.shoe : "#2a2a2a") },
       uDesign: { value: app.suit },
       uHood: { value: hood ? 1 : 0 },
-      uNight: UNI.uNight
+      uNight: UNI.uNight,
+      uFA: { value: FP.fa },
+      uFB: { value: FP.fb },
+      uFM: { value: FP.fm },
+      uLip: { value: FP.lip },
+      uBrowC: { value: FP.brow },
+      uGlowE: { value: app.glowEye ? 1 : 0 }
     };
     const m = new T.MeshStandardMaterial({ color: 16777215, roughness: 0.5, metalness: 0.1 });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = "attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform float uHairVol,uHeadY,uHeadZ;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      sh.vertexShader = "attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform float uHairVol,uHeadY,uHeadZ; uniform vec3 uFM;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
  vZone=aZone; vZt=aZt; vObj=position; vNObj=normal; vHairM=0.;
+ if((aZone<0.5||aZone>9.5)&&position.y>1.53){ float jw=smoothstep(1.64,1.56,position.y)*smoothstep(1.53,1.57,position.y); float fr=smoothstep(-0.02,0.05,position.z); transformed.x*=1.+uFM.x*jw; transformed.z+=uFM.y*jw*fr*smoothstep(0.0,0.05,abs(position.x)+0.05); transformed.x*=1.+uFM.z*exp(-pow((position.y-1.6)/0.03,2.))*0.5; }
  if(uHairVol>0.&&aZone<0.5){ float fz=smoothstep(uHeadZ-0.015,uHeadZ+0.06,position.z); float hl=mix(uHeadY-0.025,uHeadY+0.085,fz); hl=mix(hl,uHeadY+0.04,smoothstep(0.05,0.075,abs(position.x))*(1.-fz*0.6)); vHairM=smoothstep(hl-0.004,hl+0.012,position.y); transformed+=normal*uHairVol*vHairM*(0.55+0.45*smoothstep(hl,hl+0.05,position.y)); }`);
-      sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform vec3 uHair; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe; uniform float uDesign,uHood,uNight,uCivil;
+      sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform vec3 uHair; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe,uLip,uBrowC; uniform float uDesign,uHood,uNight,uCivil,uGlowE; uniform vec4 uFA,uFB;
+    float fcH(vec3 p){ p=fract(p*0.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+    float fcN(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(fcH(i),fcH(i+vec3(1,0,0)),f.x),mix(fcH(i+vec3(0,1,0)),fcH(i+vec3(1,1,0)),f.x),f.y),mix(mix(fcH(i+vec3(0,0,1)),fcH(i+vec3(1,0,1)),f.x),mix(fcH(i+vec3(0,1,1)),fcH(i+vec3(1,1,1)),f.x),f.y),f.z); }
     ` + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
-    float gR=0.5, gM=0.1, gGlow=0.; vec3 bcol;
+    float gR=0.5, gM=0.1, gGlow=0., gHair=0.; vec3 bcol;
     {
       int z=int(vZone+0.5); float y=vObj.y, x=vObj.x; vec3 suit=uC1;
       if(uDesign>0.5&&uDesign<1.5) suit=mix(uC1,uC2,step(0.,x));
@@ -3396,29 +3428,62 @@
       float belt=step(abs(y-1.03),0.024)*step(abs(x),0.165);
       if(uDesign<0.5) suit=mix(suit,uC2,belt);
       gR=0.58; gM=0.06; bcol=suit;
-      if(z==9){ vec3 ec=(x<0.)?uEyeL:uEyeR; float f=normalize(vObj-ec).z; bcol=vec3(0.93,0.92,0.9); bcol=mix(bcol,uEye*(0.5+0.9*smoothstep(0.9,0.82,f)),smoothstep(0.8,0.83,f)); bcol=mix(bcol,vec3(0.015),smoothstep(0.953,0.962,f)); gR=0.12; gM=0.; }
+      if(z==9){ vec3 ec=(x<0.)?uEyeL:uEyeR; vec3 d=vObj-ec; vec3 dn=normalize(d); float rho=acos(clamp(dn.z,-1.,1.))/0.5; float ang=atan(dn.y,dn.x);
+        vec3 sc=vec3(0.94,0.93,0.91); sc=mix(sc,vec3(0.85,0.52,0.5),smoothstep(0.5,0.95,abs(dn.x))*0.4); sc*=1.-0.4*smoothstep(0.15,0.85,dn.y); sc*=1.-0.15*smoothstep(-0.2,-0.8,dn.y); sc=mix(sc,vec3(0.78,0.3,0.3),0.12*smoothstep(0.75,1.2,fcN(vec3(ang*5.,rho*7.,1.))*rho));
+        float fib=0.5+0.5*sin(ang*54.+fcN(vec3(ang*4.,rho*5.,2.))*5.); float fib2=fcN(vec3(ang*18.,rho*9.,3.));
+        vec3 ir=uEye*(0.45+0.65*fib*0.6+0.5*fib2); if(uGlowE>0.5) ir=uEye*(1.7+1.3*fib+0.8*fib2)*(0.55+0.9*smoothstep(0.25,0.6,rho)); ir=mix(ir,uEye*1.7+vec3(0.08,0.06,0.02),0.55*smoothstep(0.38,0.5,rho)*(1.-smoothstep(0.55,0.75,rho))); ir*=0.55+0.6*smoothstep(0.3,0.7,rho); ir*=1.-0.7*smoothstep(0.82,1.,rho);
+        bcol=mix(sc,ir,smoothstep(1.04,0.97,rho)); bcol=mix(bcol,uGlowE>0.5?uEye*3.2:vec3(0.008),smoothstep(0.38,0.33,rho));
+        vec2 cl=dn.xy-vec2(-0.2,0.24); bcol=mix(bcol,vec3(2.2),smoothstep(0.085,0.055,length(cl))); bcol=mix(bcol,vec3(1.1),0.5*smoothstep(0.05,0.03,length(dn.xy-vec2(0.17,-0.2))));
+        gR=0.06; gM=0.; }
       else if(z==0||z==10){ bcol=uSkin; gR=0.55; gM=0.; }
       else if(z==4){ bcol=uGlove; gR=0.5; gM=0.3; }
       else if(z==3 && vZt>0.62){ bcol=uGlove; gR=0.5; gM=0.3; }
       else if(z==8){ bcol=uBoot; gR=0.45; gM=0.35; }
       else if(z==7 && vZt>0.4){ bcol=mix(uBoot,uC2,step(abs(vZt-0.4),0.025)); gR=0.45; gM=0.35; }
-      if(z==1){ float nk=smoothstep(1.485,1.51,y)*(1.-smoothstep(0.07,0.1,abs(x))); bcol=mix(bcol,mix(uSkin,suit,uHood),nk); if(nk>0.5&&uHood<0.5){ gR=0.55; gM=0.; } }
+      if(z==1){ float nk=smoothstep(1.49,1.5,y)*(1.-smoothstep(0.07,0.1,abs(x))); bcol=mix(bcol,mix(uSkin,suit,uHood),nk); if(nk>0.5&&uHood<0.5){ gR=0.55; gM=0.; } }
       float lat=(1.-smoothstep(0.006,0.011,abs(vObj.z+0.004)))*smoothstep(0.6,0.85,abs(vNObj.x)); if(uDesign<3.5&&(z==1||z==2||z==3||z==5||z==6||(z==7&&vZt<0.4))) gGlow=lat;
       if(uCivil>0.5&&z!=9){ // pre-powers civilian: painted shirt / trousers / shoes on the same sculpt
         vec3 c=uSkin; float r=0.55;
         float hem=0.985+0.012*sin(x*28.); float top=smoothstep(hem-0.004,hem+0.004,y);
-        if(z==1||z==5){ c=mix(uPants,uShirt,top); r=mix(0.84,0.86,top); float nk=(z==1?1.:0.)*smoothstep(1.47,1.5,y)*(1.-smoothstep(0.06,0.1,abs(x))); c=mix(c,uSkin,nk); r=mix(r,0.55,nk); }
+        if(z==1||z==5){ c=mix(uPants,uShirt,top); r=mix(0.84,0.86,top); float nk=(z==1?1.:0.)*smoothstep(1.488,1.497,y)*(1.-smoothstep(0.06,0.1,abs(x))); c=mix(c,uSkin,nk); r=mix(r,0.55,nk); }
         else if(z==2||z==3){ float sl=smoothstep(1.262+0.01*sin(x*40.),1.272+0.01*sin(x*40.),y)*step(abs(x),0.4); c=mix(uSkin,uShirt,sl); r=mix(0.55,0.86,sl); }
         else if(z==6||z==7){ c=uPants; r=0.84; }
         else if(z==8){ c=uShoe; r=0.5; }
         float fold=0.96+0.04*sin(y*70.+x*30.); if(c!=uSkin&&z!=8) c*=fold;
         bcol=c; gR=r; gM=0.; gGlow=0.;
       }
-      if(z==0&&vHairM>0.02){ float st=0.82+0.18*sin(vObj.x*340.+vObj.z*210.+vObj.y*90.); float hm=smoothstep(0.35,0.7,vHairM+0.12*sin(vObj.x*500.)*sin(vObj.z*430.)); bcol=mix(bcol,uHair*st,hm); gR=mix(gR,0.42,hm); gM=mix(gM,0.1,hm); }
+      if((z==0||z==10||z==1)&&y>1.512&&abs(x)<0.11&&z!=9){ // ---- procedural face: brows, lids, lips, nostrils, pores, blush, freckles, stubble/beard
+        float ey=uEyeL.y, ex=abs(uEyeL.x), ax=abs(x), fy=y-ey; float fr=smoothstep(0.03,0.11,vObj.z), fw=smoothstep(-0.03,0.05,vObj.z);
+        vec3 c=uSkin; float pn=fcN(vObj*700.), pn2=fcN(vObj*190.), pn3=fcN(vObj*55.);
+        c*=0.955+0.06*pn+0.03*pn2+0.025*pn3; gR=0.5+0.12*pn2;
+        float blush=exp(-pow((ax-0.058)/0.032,2.)-pow((fy+0.038)/0.03,2.)); c=mix(c,c*vec3(1.05,0.88,0.88),blush*uFB.z*fr*0.5);
+        float nose=exp(-pow(ax/0.02,2.)-pow((fy+0.03)/0.02,2.)); c=mix(c,c*vec3(1.05,0.9,0.88),nose*0.35*fr);
+        vec2 ep=vec2(ax-ex,fy);
+        float soc=exp(-dot(ep*vec2(1./0.03,1./0.021),ep*vec2(1./0.03,1./0.021))); c*=1.-0.2*soc*fr; c=mix(c,c*vec3(0.92,0.84,0.92),0.4*exp(-pow(ep.x/0.022,2.)-pow((ep.y+0.016)/0.009,2.))*fr);
+        float lidy=0.0105-9.*ep.x*ep.x; float lash=smoothstep(0.0022,0.0007,abs(ep.y-lidy))*step(abs(ep.x),0.021); c=mix(c,vec3(0.025,0.015,0.012),lash*0.85*fr);
+        float cr=smoothstep(0.0025,0.0008,abs(ep.y-(lidy+0.0075)))*step(abs(ep.x),0.022); c*=1.-0.22*cr*fr;
+        float by=ey+0.029+uFA.y*0.011*(1.-pow((ax-0.04)/0.032,2.))-0.2*(ax-0.036); float bt=0.0046*uFA.x*(1.-0.55*smoothstep(0.034,0.06,ax))*(0.6+0.4*smoothstep(0.008,0.03,ax));
+        float bm=smoothstep(bt,bt*0.35,abs(y-by))*smoothstep(0.009,0.017,ax)*(1.-smoothstep(0.056,0.064,ax))*fr; float bs=0.7+0.5*fcN(vec3(x*1400.,y*220.,vObj.z*1400.)); c=mix(c,uBrowC*bs,bm*0.93); gR=mix(gR,0.6,bm);
+        float lm=ey-0.088; float lx=ax/0.027; float line=lm+0.0032*lx*lx; float lw=sqrt(max(0.,1.-lx*lx)); float uh=0.0078*uFA.z*lw*(1.-0.3*exp(-pow(ax/0.0045,2.))); float lh=0.0112*uFA.z*lw;
+        float upper=smoothstep(0.0004,-0.0004,line-y)*smoothstep(0.0004,-0.0004,y-line-uh); float lower=smoothstep(0.0004,-0.0004,y-line)*smoothstep(0.0004,-0.0004,line-lh-y); float lip=max(upper,lower)*fr;
+        c=mix(c,uLip*(0.92+0.16*pn),lip*0.92); c=mix(c,vec3(0.09,0.03,0.035),smoothstep(0.0011,0.0002,abs(y-line))*smoothstep(1.08,0.9,lx)*fr*(0.7+0.3*smoothstep(0.3,1.,lx)));
+        c=mix(c,c*0.88,smoothstep(0.0035,0.0012,abs(y-(line-lh-0.003)))*smoothstep(1.,0.4,lx)*fr); gR=mix(gR,0.32,lower*fr); gR=mix(gR,0.45,upper*fr);
+        float nd=exp(-pow((ax-0.0105)/0.0038,2.)-pow((fy+0.0575)/0.002,2.)); c*=1.-0.6*nd*fr;
+        float t=clamp((-fy-0.055)/0.045,0.,1.); float nl=exp(-pow((ax-mix(0.018,0.033,t))/0.0032,2.))*step(0.055,-fy)*step(-fy,0.098); c*=1.-(0.05+0.09*uFB.y)*nl*fr;
+        float fr2=exp(-pow(ax/0.05,2.)-pow((fy+0.028)/0.032,2.)); float fk=step(0.8,fcN(vObj*340.)); c=mix(c,c*vec3(0.78,0.58,0.46),fk*fr2*uFB.x*fr);
+        float fh=smoothstep(ey+0.038,ey+0.05,y)*(1.-smoothstep(ey+0.085,ey+0.1,y))*fr*(1.-smoothstep(0.06,0.09,ax)); c*=1.-0.07*uFB.y*smoothstep(0.88,1.,sin(y*420.+pn3*3.))*fh;
+        float cf=exp(-pow((ax-ex-0.026)/0.008,2.)-pow(fy/0.014,2.)); c*=1.-0.045*uFB.y*smoothstep(0.8,1.,sin(fy*330.+ax*260.))*cf*fw;
+        float fa=uFA.w; if(fa>0.5){ float jaw=smoothstep(ey-0.05,ey-0.082,y)*(1.-smoothstep(0.075,0.095,ax))*smoothstep(1.525,1.54,y); float up=smoothstep(lm+0.004,lm+0.009,y)*smoothstep(ey-0.062,ey-0.068,y)*(1.-smoothstep(0.02,0.034,ax)); float chin=smoothstep(lm-0.008,lm-0.014,y)*(1.-smoothstep(0.014,0.024,ax))*smoothstep(1.525,1.54,y);
+          float bm2=0.; float den=0.;
+          if(fa<1.5){ bm2=max(jaw,up); den=0.38; } else if(fa<2.5){ bm2=up; den=0.9; } else if(fa<3.5){ bm2=max(up,chin); den=0.9; } else { bm2=max(max(jaw,up),chin); den=0.97; }
+          bm2*=fw*(1.-lip); float dots=smoothstep(1.-den,1.-den+0.2,fcN(vObj*1100.)*0.7+fcN(vObj*400.)*0.3+0.22); c=mix(c,uBrowC*(0.7+0.5*pn),bm2*dots*0.9); c=mix(c,c*0.85,bm2*0.4*step(fa,1.5)); gR=mix(gR,0.8,bm2*dots); }
+        { float sx=uEyeL.x<0.?-1.:1.; vec2 p0=vec2(sx*0.03,ey+0.036), p1=vec2(sx*0.056,ey-0.04); vec2 pq=vec2(x,y)-p0, dl=p1-p0; float tt=clamp(dot(pq,dl)/dot(dl,dl),0.,1.); float dd=length(pq-dl*tt)+0.0009*sin(tt*40.); float sc=smoothstep(0.0022,0.0006,dd)*step(0.02,uFB.w)*fr*uFB.w; c=mix(c,c*vec3(1.15,0.8,0.82)+vec3(0.05),sc*0.85); c=mix(c,c*0.55,smoothstep(0.0013,0.0006,abs(dd-0.0022))*step(0.02,uFB.w)*fr*0.7); float st=smoothstep(0.88,1.,sin(tt*dot(dl,dl)*2400.))*smoothstep(0.0034,0.002,dd)*step(0.02,uFB.w)*fr; c=mix(c,c*0.6,st*0.7); }
+        bcol=c; }
+      if(z==0&&vHairM>0.02){ float st=0.82+0.18*sin(vObj.x*340.+vObj.z*210.+vObj.y*90.); float hm=smoothstep(0.35,0.7,vHairM+0.12*sin(vObj.x*500.)*sin(vObj.z*430.)); bcol=mix(bcol,uHair*st,hm); gR=mix(gR,0.72,hm); gM=mix(gM,0.0,hm); gHair=hm; }
       diffuseColor.rgb=bcol;
     }`).replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n roughnessFactor=gR; metalnessFactor=gM;").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       totalEmissiveRadiance += uLight*1.3*gGlow + (vZone<0.5||vZone>8.5?uSkin*0.05:vec3(0.));
-      { float rf=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); totalEmissiveRadiance += vec3(0.30,0.42,0.7)*rf*(0.22+0.55*uNight); }`);
+      { float rf=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6); totalEmissiveRadiance += vec3(0.30,0.42,0.7)*rf*(0.22+0.55*uNight)*(1.-0.85*gHair); }`);
     };
     m.customProgramCacheKey = () => "realbody";
     m.userData.fb = new C3(civ ? skinHex : app.c1).getHex();
@@ -3474,7 +3539,7 @@
       const root = new T.Group();
       const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1);
       const h = { group: root, app, hero, a: { mode: "idle", phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
-      const SEG = detail ? 18 : 10, skinHex = SKINS[app.skin % SKINS.length] || app.skinHex || "#d9a37c";
+      const SEG = detail ? 18 : 10, skinHex = app.skinHex || SKINS[app.skin % SKINS.length] || "#d9a37c";
       const skin = this.mat(skinHex, 0.58, 0, { emissive: new C3(skinHex).multiplyScalar(0.06) }), hairM = this.mat(app.hairColor, 0.45, 0.12, { map: hairTex(), bumpMap: hairTex(), bumpScale: 0.6 });
       const suitMap = hero ? suitTex(app.suit, app.c1, app.c2) : null;
       const fab = { roughness: 0.62, metalness: 0.12 };
@@ -6291,14 +6356,14 @@
     }
   };
   const BOSS_DEFS = {
-    overload: { name: "OVERLOAD", title: "The Living Capacitor", hp: 900, scale: 1.35, col: "#ff7a1a", speed: 5.4, range: 3.2, phases: [1, 0.62, 0.3], moves: [["slam", "arc", "charge"], ["slam", "arc", "charge", "nova"], ["arc", "nova", "charge", "overcharge"]], app: { outfit: 0, suit: 2, c1: "#2a1a1a", c2: "#ff7a1a", mask: 4, lightning: "#ff9a3a", eyeGlow: "#ff9a3a", emblem: 3 }, immune: ["lightning", "storm"] },
-    frostbite: { name: "FROSTBITE", title: "Cryo-Speedster", hp: 800, scale: 1.1, col: "#8fdcff", speed: 11, range: 3, phases: [1, 0.6, 0.3], moves: [["dash", "shards", "freeze"], ["dash", "shards", "freeze", "blizzard"], ["blizzard", "shards", "dash", "freezeall"]], app: { outfit: 0, suit: 1, c1: "#0e2a44", c2: "#aee8ff", mask: 3, lightning: "#aeeaff", eyeGlow: "#aeeaff", emblem: 5 }, weak: ["lightning", "storm"], blinks: true },
-    gravitas: { name: "GRAVITAS", title: "Mass Manipulator", hp: 1e3, scale: 1.4, col: "#b06aff", speed: 4.2, range: 3.5, phases: [1, 0.65, 0.33], moves: [["well", "crush", "toss"], ["well", "crush", "toss", "orbit"], ["well", "crush", "orbit", "collapse"]], app: { outfit: 0, suit: 0, c1: "#241238", c2: "#b06aff", mask: 5, lightning: "#c28aff", eyeGlow: "#c28aff", emblem: 6 } },
-    mirage: { name: "MIRAGE", title: "Illusionist", hp: 700, scale: 1, col: "#ff4ad8", speed: 9, range: 2.8, phases: [1, 0.55, 0.3], moves: [["decoys", "dash", "shards"], ["decoys", "dash", "shards", "vanish"], ["decoys", "vanish", "shards", "dash"]], app: { outfit: 0, suit: 3, c1: "#2a0a2a", c2: "#ff4ad8", mask: 4, lightning: "#ff7ae8", eyeGlow: "#ff7ae8", emblem: 2 }, blinks: true, adaptive: true },
-    rupture: { name: "RUPTURE", title: "Seismic Brute", hp: 1100, scale: 1.55, col: "#ffb23a", speed: 4.6, range: 3.6, phases: [1, 0.6, 0.3], moves: [["slam", "quake", "pillars"], ["slam", "quake", "pillars", "charge"], ["quake", "pillars", "charge", "nova"]], app: { outfit: 0, suit: 2, c1: "#3a2a10", c2: "#ffb23a", mask: 1, lightning: "#ffc66a", eyeGlow: "#ffc66a", emblem: 4 } },
-    deadlock: { name: "DEADLOCK", title: "Chrono-Mercenary", hp: 1e3, scale: 1.15, col: "#3affc8", speed: 8, range: 3, phases: [1, 0.6, 0.3], moves: [["stasis", "dash", "shards"], ["stasis", "dash", "slowfield", "shards"], ["stasis", "slowfield", "freezeall", "dash"]], app: { outfit: 0, suit: 1, c1: "#0a2a24", c2: "#3affc8", mask: 3, lightning: "#6affd8", eyeGlow: "#6affd8", emblem: 1 }, blinks: true },
-    null: { name: "THE NULL", title: "Speed Eater", hp: 1500, scale: 1.25, col: "#aab4c4", speed: 13, range: 3, phases: [1, 0.66, 0.33], moves: [["drain", "dash", "shards"], ["drain", "nullfield", "dash", "vanish"], ["drain", "nullfield", "blizzard", "vanish", "collapse"]], app: { outfit: 0, suit: 0, c1: "#101218", c2: "#8a94a8", mask: 5, lightning: "#cfd6e6", eyeGlow: "#ffffff", emblem: 7 }, blinks: true, adaptive: true },
-    architect: { name: "THE ARCHITECT", title: "Author of the Field", hp: 2200, scale: 1.2, col: "#ffe14a", speed: 12, range: 3, phases: [1, 0.75, 0.5, 0.25], moves: [["dash", "shards", "stasis", "orbit"], ["decoys", "nullfield", "shards", "well"], ["quake", "blizzard", "stasis", "vanish", "nova"], ["collapse", "freezeall", "nova", "drain", "vanish"]], app: { outfit: 0, suit: 3, c1: "#1a1608", c2: "#ffe14a", mask: 3, lightning: "#fff0a0", eyeGlow: "#ffffff", emblem: 0 }, blinks: true, adaptive: true }
+    overload: { name: "OVERLOAD", title: "The Living Capacitor", hp: 900, scale: 1.35, col: "#ff7a1a", speed: 5.4, range: 3.2, phases: [1, 0.62, 0.3], moves: [["slam", "arc", "charge"], ["slam", "arc", "charge", "nova"], ["arc", "nova", "charge", "overcharge"]], app: { outfit: 0, suit: 2, c1: "#2a1a1a", c2: "#ff7a1a", mask: 0, skin: 3, face: 3, hair: 0, hairColor: "#1a1008", eye: "#ff9a3a", glowEye: 1, facial: 4, fa: [1.7, 0.35, 0.85, 4], fb: [0, 0.7, 0.5, 1], lightning: "#ff9a3a", eyeGlow: "#ff9a3a", emblem: 3 }, immune: ["lightning", "storm"] },
+    frostbite: { name: "FROSTBITE", title: "Cryo-Speedster", hp: 800, scale: 1.1, col: "#8fdcff", speed: 11, range: 3, phases: [1, 0.6, 0.3], moves: [["dash", "shards", "freeze"], ["dash", "shards", "freeze", "blizzard"], ["blizzard", "shards", "dash", "freezeall"]], app: { outfit: 0, suit: 1, c1: "#0e2a44", c2: "#aee8ff", mask: 0, skin: 0, face: 1, hair: 3, hairColor: "#e8f4ff", browHex: "#cfe6ff", lipHex: "#8aa6c8", eye: "#aeeaff", glowEye: 1, facial: 0, fa: [0.8, 1.1, 0.9, 0], fb: [0, 0.15, 0.1, 0], lightning: "#aeeaff", eyeGlow: "#aeeaff", emblem: 5 }, weak: ["lightning", "storm"], blinks: true },
+    gravitas: { name: "GRAVITAS", title: "Mass Manipulator", hp: 1e3, scale: 1.4, col: "#b06aff", speed: 4.2, range: 3.5, phases: [1, 0.65, 0.33], moves: [["well", "crush", "toss"], ["well", "crush", "toss", "orbit"], ["well", "crush", "orbit", "collapse"]], app: { outfit: 0, suit: 0, c1: "#241238", c2: "#b06aff", mask: 0, skin: 5, face: 3, hair: 1, hairColor: "#c8c8c8", eye: "#c28aff", glowEye: 1, facial: 3, fa: [1.3, 0.5, 0.85, 3], fb: [0, 0.9, 0.3, 0], lightning: "#c28aff", eyeGlow: "#c28aff", emblem: 6 } },
+    mirage: { name: "MIRAGE", title: "Illusionist", hp: 700, scale: 1, col: "#ff4ad8", speed: 9, range: 2.8, phases: [1, 0.55, 0.3], moves: [["decoys", "dash", "shards"], ["decoys", "dash", "shards", "vanish"], ["decoys", "vanish", "shards", "dash"]], app: { outfit: 0, suit: 3, c1: "#2a0a2a", c2: "#ff4ad8", mask: 0, skin: 1, face: 4, hair: 4, hairColor: "#3a0a3a", browHex: "#3a0a3a", lipHex: "#c0207a", eye: "#ff7ae8", glowEye: 1, facial: 0, fa: [0.75, 1.2, 1.4, 0], fb: [0.4, 0.05, 0.9, 0], lightning: "#ff7ae8", eyeGlow: "#ff7ae8", emblem: 2 }, blinks: true, adaptive: true },
+    rupture: { name: "RUPTURE", title: "Seismic Brute", hp: 1100, scale: 1.55, col: "#ffb23a", speed: 4.6, range: 3.6, phases: [1, 0.6, 0.3], moves: [["slam", "quake", "pillars"], ["slam", "quake", "pillars", "charge"], ["quake", "pillars", "charge", "nova"]], app: { outfit: 0, suit: 2, c1: "#3a2a10", c2: "#ffb23a", mask: 0, skin: 4, face: 3, hair: 0, hairColor: "#1a1008", eye: "#ffc66a", glowEye: 1, facial: 1, fa: [1.9, 0.2, 0.9, 1], fb: [0, 0.6, 0.35, 0], lightning: "#ffc66a", eyeGlow: "#ffc66a", emblem: 4 } },
+    deadlock: { name: "DEADLOCK", title: "Chrono-Mercenary", hp: 1e3, scale: 1.15, col: "#3affc8", speed: 8, range: 3, phases: [1, 0.6, 0.3], moves: [["stasis", "dash", "shards"], ["stasis", "dash", "slowfield", "shards"], ["stasis", "slowfield", "freezeall", "dash"]], app: { outfit: 0, suit: 1, c1: "#0a2a24", c2: "#3affc8", mask: 0, skin: 2, face: 1, hair: 2, hairColor: "#3a2414", eye: "#6affd8", glowEye: 1, facial: 3, fa: [1.3, 0.8, 0.9, 3], fb: [0, 0.4, 0.4, 1], lightning: "#6affd8", eyeGlow: "#6affd8", emblem: 1 }, blinks: true },
+    null: { name: "THE NULL", title: "Speed Eater", hp: 1500, scale: 1.25, col: "#aab4c4", speed: 13, range: 3, phases: [1, 0.66, 0.33], moves: [["drain", "dash", "shards"], ["drain", "nullfield", "dash", "vanish"], ["drain", "nullfield", "blizzard", "vanish", "collapse"]], app: { outfit: 0, suit: 0, c1: "#101218", c2: "#8a94a8", mask: 0, skinHex: "#98a0ac", skin: 0, face: 1, hair: 0, hairColor: "#202428", browHex: "#98a0ac", lipHex: "#7c8492", eye: "#ffffff", glowEye: 1, facial: 0, fa: [0.01, 0.1, 0.8, 0], fb: [0, 1, 0, 0], lightning: "#cfd6e6", eyeGlow: "#ffffff", emblem: 7 }, blinks: true, adaptive: true },
+    architect: { name: "THE ARCHITECT", title: "Author of the Field", hp: 2200, scale: 1.2, col: "#ffe14a", speed: 12, range: 3, phases: [1, 0.75, 0.5, 0.25], moves: [["dash", "shards", "stasis", "orbit"], ["decoys", "nullfield", "shards", "well"], ["quake", "blizzard", "stasis", "vanish", "nova"], ["collapse", "freezeall", "nova", "drain", "vanish"]], app: { outfit: 0, suit: 3, c1: "#1a1608", c2: "#ffe14a", mask: 0, skin: 2, face: 0, hair: 3, hairColor: "#c9c9cf", eye: "#ffe14a", glowEye: 1, facial: 3, fa: [1.1, 0.7, 0.9, 3], fb: [0, 0.35, 0.3, 0], lightning: "#fff0a0", eyeGlow: "#ffffff", emblem: 0 }, blinks: true, adaptive: true }
   };
   const Bosses = {
     cur: null,
