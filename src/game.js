@@ -42,7 +42,7 @@ const Game = {
     this.renderPass = new PP.RenderPass(scene, cam); comp.addPass(this.renderPass); this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.95); comp.addPass(this.bloom);
     this.post = new PP.ShaderPass(POST_SHADER); comp.addPass(this.post); comp.addPass(new PP.OutputPass());
     // preview scene (character creator)
-    const ps = new T.Scene(); ps.background = new T.Color(0x07090f); const pc = new T.PerspectiveCamera(32, 1, 0.1, 50); pc.position.set(-1.1, 1.35, 5.0); pc.lookAt(-1.1, 1.0, 0);
+    const ps = new T.Scene(); ps.background = new T.Color(0x07090f); const pc = new T.PerspectiveCamera(32, 1, 0.1, 50); pc.position.set(-1.0, 1.3, 4.1); pc.lookAt(-1.0, 1.0, 0);
     ps.add(new T.HemisphereLight(0x99bbff, 0x221a14, 0.9)); const k = new T.DirectionalLight(0xffffff, 2.6); k.position.set(2, 3, 3); ps.add(k); const rim = new T.DirectionalLight(0x66ccff, 2.4); rim.position.set(-3, 2, -2); ps.add(rim); const rim2 = new T.DirectionalLight(0xff6a3a, 1.2); rim2.position.set(3, 1, -3); ps.add(rim2);
     const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring);
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
@@ -91,7 +91,7 @@ const Game = {
     } else if (st === 'menu') {
       Timers.update(dt, raw); this.menuAng += raw * 0.045; const a = this.menuAng; const R = 360; const cam = this.camera; cam.position.set(Math.cos(a) * R, 175 + Math.sin(a * 0.7) * 18, Math.sin(a) * R - 40); cam.lookAt(0, 55, -40); cam.fov = 58; cam.updateProjectionMatrix();
       Player.pos.set(0, 0.5, -40); NPCs.update(dt); Cars.update(dt); Train.update(dt); World.update(dt, cam, Player); FX.update(raw); UI.update(raw);
-    } else if (st === 'creator') { Timers.update(dt, raw); const pv = this.preview; if (pv.h) { if (!pv.drag) pv.yaw += raw * 0.5; pv.h.group.rotation.y = pv.yaw; pv.h.a.mode = pv.anim || 'idle'; Char.animate(pv.h, raw); } UI.update(raw); }
+    } else if (st === 'creator') { Timers.update(dt, raw); const pv = this.preview; { const tb = UI.cTabs && UI.cTabs[UI.cTab]; const hf = tb && (tb.name === 'FACE' || tb.name === 'HAIR' || tb.name === 'HEAD'); const ty = hf ? 1.62 : 1.0, tz = hf ? 1.7 : 4.1, tyy = hf ? 1.62 : 1.3; pv.camY = damp(pv.camY === undefined ? 1.3 : pv.camY, tyy, 4, raw); pv.camZ = damp(pv.camZ === undefined ? 4.1 : pv.camZ, tz, 4, raw); pv.lookY = damp(pv.lookY === undefined ? 1.0 : pv.lookY, ty, 4, raw); pv.cam.position.set(-0.55 - (pv.camZ < 3 ? 0.02 : 0.45), pv.camY, pv.camZ); pv.cam.lookAt(pv.cam.position.x, pv.lookY, 0); } if (pv.h) { if (!pv.drag) pv.yaw += raw * 0.5; pv.h.group.rotation.y = pv.yaw; pv.h.a.mode = pv.anim || 'idle'; Char.animate(pv.h, raw); } UI.update(raw); }
     else { World.update(0, this.camera, Player); UI.update(raw); }
     Input.endFrame && Input.endFrame();
   },

@@ -57,96 +57,201 @@ function suitTex(design, c1, c2) {
     if (design === 0) { g.fillStyle = c2; g.fillRect(0, h * 0.88, w, h * 0.12); }
   }, true); _suitCache[key] = t; return t;
 }
+// ---------- sculpting helpers ----------
+const _gs = (t) => Math.exp(-t * t);
+const _sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+function _smoothArr(a, passes) { for (let p = 0; p < passes; p++) { const o = a.slice(); for (let i = 1; i < a.length - 1; i++) a[i] = (o[i - 1] + o[i] * 2 + o[i + 1]) / 4; } }
+function ringsFrom(keys, N) {
+  const out = [], F = ['rx', 'rz', 'cx', 'cz'];
+  for (let i = 0; i < N; i++) { const f = i / (N - 1) * (keys.length - 1), k = Math.min(keys.length - 2, Math.floor(f)), u = f - k, a = keys[k], b = keys[k + 1]; const r = { y: lerp(a.y, b.y, u) }; for (const fl of F) r[fl] = lerp(a[fl] || 0, b[fl] || 0, u); out.push(r); }
+  for (const fl of F) { const arr = out.map((r) => r[fl]); _smoothArr(arr, 2); out.forEach((r, i) => (r[fl] = arr[i])); }
+  return out;
+}
+function loft(rings, seg, pw = 2.4) {
+  const n = rings.length, pos = [], uv = [], idx = [], ex = 2 / pw; let ymin = 1e9, ymax = -1e9; for (const r of rings) { ymin = Math.min(ymin, r.y); ymax = Math.max(ymax, r.y); }
+  for (let i = 0; i < n; i++) { const r = rings[i]; for (let j = 0; j <= seg; j++) { const th = j / seg * TAU, s = Math.sin(th), c = Math.cos(th); pos.push((r.cx || 0) + r.rx * Math.sign(s) * Math.pow(Math.abs(s), ex), r.y, (r.cz || 0) + r.rz * Math.sign(c) * Math.pow(Math.abs(c), ex)); uv.push(j / seg, (r.y - ymin) / ((ymax - ymin) || 1)); } }
+  const flip = rings[0].y < rings[n - 1].y;
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + 1, c = a + seg + 1, d = c + 1; if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const nr = g.attributes.normal; for (let i = 0; i < n; i++) { const a = i * (seg + 1), b = a + seg; const x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = Math.hypot(x, y, z) || 1; nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l); }
+  return g;
+}
+// limb: profile pts [[t, r]] along -y, t 0..1
+function limbGeo(len, prof, seg, rzK = 0.93, pw = 2.2) {
+  const N = prof.length * 3, keys = prof.map(([t, r]) => ({ y: -t * len, rx: r, rz: r * rzK })); return loft(ringsFrom(keys, N), seg, pw);
+}
+const _HP = [{ jaw: 0.22, cheek: 0.03, chin: 0.06, brow: 0.04, nose: 0.15 }, { jaw: 0.3, cheek: 0.07, chin: 0.08, brow: 0.06, nose: 0.17 }, { jaw: 0.12, cheek: 0.0, chin: 0.03, brow: 0.02, nose: 0.12 }, { jaw: 0.1, cheek: 0.03, chin: 0.1, brow: 0.06, nose: 0.16 }, { jaw: 0.2, cheek: 0.01, chin: 0.04, brow: 0.02, nose: 0.11 }];
+function headGeo(face, lod) {
+  return geo('head' + face + lod, () => {
+    const ws = lod ? 40 : 20, hs = lod ? 30 : 14; const g = new T.SphereGeometry(1, ws, hs), p = g.attributes.position, P = _HP[face % 5];
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const front = _sm(-0.15, 0.55, z), ax = Math.abs(x);
+      const low = _sm(0.12, -0.95, y); x *= 1 - P.jaw * low; if (z > 0) z *= 1 - 0.1 * low; else z *= 1 - 0.04 * low;
+      if (y < -0.35 && z > 0) z += P.chin * _sm(-0.35, -0.85, y) * 0.5;
+      x *= 1 + P.cheek * _gs(y / 0.28) * front;
+      z += P.brow * _gs((y - 0.26) / 0.09) * _sm(0.35, 0.85, z) * (1 - 0.45 * ax);
+      z -= 0.05 * _gs((ax - 0.36) / 0.13) * _gs((y - 0.12) / 0.11) * front;
+      z += P.nose * _gs(x / 0.095) * _gs((y + 0.16) / 0.17) * _sm(0.55, 0.95, z);
+      z += 0.045 * _gs((ax - 0.11) / 0.05) * _gs((y + 0.28) / 0.06) * front;
+      z += 0.03 * _gs((y + 0.56) / 0.06) * _gs(x / 0.26) * front;
+      z -= 0.04 * _gs((y + 0.7) / 0.05) * _gs(x / 0.2) * front;
+      z -= 0.05 * _sm(0.4, 0.95, y) * front;
+      p.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals(); const nr = g.attributes.normal; for (let iy = 0; iy <= hs; iy++) { const a = iy * (ws + 1), b = a + ws; const x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = Math.hypot(x, y, z) || 1; nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l); }
+    return g;
+  });
+}
+const _faceCache = {};
+function faceTex(app, W) {
+  const skin = SKINS[app.skin % SKINS.length] || app.skinHex || '#d9a37c'; const key = [skin, app.eye, app.hairColor, app.facial, app.face, W].join('|'); if (_faceCache[key]) return _faceCache[key];
+  const H = W / 2, U = W / TAU, s = W / 512; const hc = new C3(app.hairColor);
+  const t = canvasTex(W, H, (g) => {
+    const px = (x, y) => { const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)); return [Math.atan2(z, -x) / TAU * W, Math.acos(clamp(y, -1, 1)) / Math.PI * H]; };
+    g.fillStyle = skin; g.fillRect(0, 0, W, H);
+    const blob = (x, y, rx, ry, col, blur, rot = 0) => { const [cx, cy] = px(x, y); g.save(); g.filter = `blur(${blur * s}px)`; g.fillStyle = col; g.beginPath(); g.ellipse(cx, cy, rx * U, ry * U, rot, 0, TAU); g.fill(); g.restore(); };
+    for (const sd of [-1, 1]) {
+      blob(sd * 0.52, -0.22, 0.16, 0.1, 'rgba(210,100,90,0.20)', 5); blob(sd * 0.36, 0.12, 0.2, 0.1, 'rgba(70,35,30,0.30)', 4); blob(sd * 0.36, 0.2, 0.2, 0.05, 'rgba(60,30,30,0.25)', 3);
+      blob(sd * 0.17, -0.2, 0.035, 0.18, 'rgba(60,30,25,0.22)', 3); blob(sd * 0.09, -0.3, 0.03, 0.02, 'rgba(30,10,10,0.85)', 1);
+      // eye
+      const [ex, ey] = px(sd * 0.36, 0.12); g.save(); g.fillStyle = '#f1efe9'; g.beginPath(); g.ellipse(ex, ey, 0.085 * U, 0.042 * U, 0, 0, TAU); g.fill(); g.fillStyle = app.eye; g.beginPath(); g.arc(ex, ey, 0.037 * U, 0, TAU); g.fill(); g.fillStyle = '#080606'; g.beginPath(); g.arc(ex, ey, 0.018 * U, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(ex - 0.012 * U, ey - 0.014 * U, 0.008 * U, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(25,12,10,0.85)'; g.lineWidth = 2.2 * s; g.beginPath(); g.ellipse(ex, ey, 0.09 * U, 0.046 * U, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); g.restore();
+      // brow
+      const [b0x, b0y] = px(sd * 0.14, 0.33), [b1x, b1y] = px(sd * 0.36, 0.4), [b2x, b2y] = px(sd * 0.58, 0.33); g.save(); g.strokeStyle = '#' + hc.clone().multiplyScalar(0.8).getHexString(); g.globalAlpha = 0.92; g.lineCap = 'round'; g.lineWidth = (0.045 + (app.face === 1 || app.face === 3 ? 0.012 : 0)) * U; g.beginPath(); g.moveTo(b0x, b0y + 3 * s); g.quadraticCurveTo(b1x, b1y - 4 * s, b2x, b2y + 2 * s); g.stroke(); g.restore();
+    }
+    // lips
+    const [mx, my] = px(0, -0.56); g.save(); g.fillStyle = '#' + new C3(skin).lerp(new C3('#a8484e'), 0.5).getHexString(); g.beginPath(); g.ellipse(mx, my - 0.004 * U, 0.12 * U, 0.02 * U, 0, 0, TAU); g.fill(); g.fillStyle = '#' + new C3(skin).lerp(new C3('#b85a5c'), 0.55).getHexString(); g.beginPath(); g.ellipse(mx, my + 0.022 * U, 0.1 * U, 0.024 * U, 0, 0, TAU); g.fill(); g.strokeStyle = 'rgba(50,15,15,0.8)'; g.lineWidth = 1.6 * s; g.beginPath(); g.moveTo(mx - 0.12 * U, my); g.quadraticCurveTo(mx, my + 0.012 * U, mx + 0.12 * U, my); g.stroke(); g.restore();
+    // facial hair
+    const hairCol = '#' + hc.getHexString(); const dots = (x0, x1, y0, y1, n, a) => { g.save(); g.fillStyle = hairCol; for (let i = 0; i < n; i++) { const x = rnd(x0, x1), y = rnd(y0, y1); if (x * x + y * y > 0.96) continue; const [qx, qy] = px(x, y); g.globalAlpha = a * rnd(0.5, 1); g.fillRect(qx, qy, 1.6 * s, 1.6 * s); } g.restore(); };
+    const poly = (pts, a, blur) => { g.save(); g.filter = `blur(${blur * s}px)`; g.globalAlpha = a; g.fillStyle = hairCol; g.beginPath(); pts.forEach(([x, y], i) => { const [qx, qy] = px(x, y); i ? g.lineTo(qx, qy) : g.moveTo(qx, qy); }); g.closePath(); g.fill(); g.restore(); };
+    const f = app.facial;
+    if (f === 1) dots(-0.7, 0.7, -0.95, -0.3, 2600 * s * s, 0.45);
+    if (f === 2 || f === 3) poly([[-0.2, -0.45], [0, -0.48], [0.2, -0.45], [0.26, -0.5], [0.14, -0.5], [0, -0.51], [-0.14, -0.5], [-0.26, -0.5]], 0.95, 1);
+    if (f === 3) { poly([[-0.1, -0.68], [0.1, -0.68], [0.13, -0.88], [0, -0.98], [-0.13, -0.88]], 0.92, 1.5); }
+    if (f === 4) { poly([[-0.75, 0.0], [-0.68, -0.4], [-0.5, -0.78], [-0.2, -1.0], [0.2, -1.0], [0.5, -0.78], [0.68, -0.4], [0.75, 0.0], [0.6, -0.32], [0.3, -0.45], [0.16, -0.52], [0.13, -0.6], [0.2, -0.62], [-0.2, -0.62], [-0.13, -0.6], [-0.16, -0.52], [-0.3, -0.45], [-0.6, -0.32]], 0.94, 1.2); dots(-0.8, 0.8, -1, -0.1, 1500 * s * s, 0.6); const [lx, ly] = px(0, -0.57); g.save(); g.fillStyle = '#' + new C3(skin).lerp(new C3('#a8484e'), 0.45).getHexString(); g.beginPath(); g.ellipse(lx, ly, 0.1 * U, 0.025 * U, 0, 0, TAU); g.fill(); g.restore(); }
+  });
+  _faceCache[key] = t; return t;
+}
+let _hairTex = null;
+function hairTex() { return _hairTex || (_hairTex = (() => { const t = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { const v = rndi(110, 255); g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = rnd(0.6, 1.8); const x = rnd(0, w); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + rnd(-3, 3), h); g.stroke(); } }, true); t.repeat.set(3, 1); return t; })()); }
+const UG = {};
+function ug() { if (UG.sph) return UG; UG.sph = new T.SphereGeometry(1, 16, 11); UG.sphL = new T.SphereGeometry(1, 9, 6); UG.box = new T.BoxGeometry(1, 1, 1); UG.cyl = new T.CylinderGeometry(1, 1, 1, 10, 1); UG.cone = new T.ConeGeometry(1, 1, 8, 1); return UG; }
+const _mx = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new V3(), _sc = new V3();
+function MX(x, y, z, rx, ry, rz, sx, sy, sz) { _e.set(rx, ry, rz); _q.setFromEuler(_e); _p.set(x, y, z); _sc.set(sx, sy, sz); return _mx.compose(_p, _q, _sc).clone(); }
+function Parts() { const m = new Map(); return { add(j, g, mat, mx) { let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
 const BODY = [{ w: 0.36, t: 0.2, lr: 0.075, ar: 0.045 }, { w: 0.42, t: 0.22, lr: 0.085, ar: 0.05 }, { w: 0.48, t: 0.24, lr: 0.092, ar: 0.058 }, { w: 0.56, t: 0.3, lr: 0.105, ar: 0.062 }];
 const Char = {
   mat(color, rough = 0.7, metal = 0.05, extra) { return new T.MeshStandardMaterial(Object.assign({ color: new C3(color), roughness: rough, metalness: metal }, extra)); },
   limb(len, r0, r1, mat) { const g = geo('limb' + len.toFixed(2) + r0.toFixed(3) + r1.toFixed(3), () => { const x = new T.CylinderGeometry(r0, r1, len, 10, 1); x.translate(0, -len / 2, 0); return x; }); const m = new T.Mesh(g, mat); m.castShadow = true; return m; },
   ball(r, mat, sx = 1, sy = 1, sz = 1) { const m = new T.Mesh(geo('ball', () => new T.SphereGeometry(1, 14, 10)), mat); m.scale.set(r * sx, r * sy, r * sz); m.castShadow = true; return m; },
   boxm(w, h, d, mat) { const m = new T.Mesh(geo('box', () => new T.BoxGeometry(1, 1, 1)), mat); m.scale.set(w, h, d); m.castShadow = true; return m; },
-  // build(app, opts) → character handle
   build(app, o = {}) {
-    app = Object.assign({}, DEFAULT_APP, app || {}); const hero = !!o.hero, detail = o.detail !== false; const B = BODY[app.body] || BODY[1];
+    app = Object.assign({}, DEFAULT_APP, app || {}); const hero = !!o.hero, detail = o.detail !== false; const B = BODY[app.body] || BODY[1]; ug();
     const root = new T.Group(); const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1); const h = { group: root, app, hero, a: { mode: 'idle', phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
-    const skin = this.mat(SKINS[app.skin % SKINS.length] || app.skinHex || '#d9a37c', 0.55), hairM = this.mat(app.hairColor, 0.5);
-    const suitMap = hero ? suitTex(app.suit, app.c1, app.c2) : null;
-    const topM = hero ? this.mat(0xffffff, 0.4, 0.25, { map: suitMap }) : this.mat(app.outfitCol, 0.85), botM = hero ? this.mat(0xffffff, 0.4, 0.25, { map: suitMap }) : this.mat(app.bottomCol, 0.8);
-    if (hero) { topM.map.colorSpace = T.SRGBColorSpace; } const bootM = this.mat(hero ? app.bootsCol : (o.shoe || '#2a2a2a'), 0.5, hero ? 0.4 : 0.1), gloveM = this.mat(hero ? app.glovesCol : app.skin, 0.5, 0.3);
+    const SEG = detail ? 18 : 10, skinHex = SKINS[app.skin % SKINS.length] || app.skinHex || '#d9a37c';
+    const skin = this.mat(skinHex, 0.58, 0.0, { emissive: new C3(skinHex).multiplyScalar(0.06) }), hairM = this.mat(app.hairColor, 0.45, 0.12, { map: hairTex(), bumpMap: hairTex(), bumpScale: 0.6 });
+    const suitMap = hero ? suitTex(app.suit, app.c1, app.c2) : null; const fab = { roughness: 0.62, metalness: 0.12 };
+    const topM = hero ? this.mat(0xffffff, 0.42, 0.28, { map: suitMap }) : this.mat(app.outfitCol, 0.88), botM = hero ? this.mat(0xffffff, 0.42, 0.28, { map: suitMap }) : this.mat(app.bottomCol, 0.85);
+    const bootM = this.mat(hero ? app.bootsCol : (o.shoe || '#2a2a2a'), 0.45, hero ? 0.45 : 0.1), gloveM = this.mat(hero ? app.glovesCol : skinHex, 0.5, hero ? 0.35 : 0);
+    const accM = hero ? this.mat(app.c2, 0.35, 0.55) : null, glowM = hero ? new T.MeshBasicMaterial({ color: new C3(app.lightning).multiplyScalar(2.2), toneMapped: false }) : null;
     h.mats = { skin, hair: hairM, top: topM, bot: botM };
     const J = (p, x, y, z) => { const g = new T.Group(); g.position.set(x, y, z); p.add(g); return g; };
     const pelvis = J(root, 0, 0.93, 0); h.pelvis = pelvis; const spine = J(pelvis, 0, 0.04, 0); h.spine = spine;
-    // pelvis & torso
-    const hips = this.boxm(B.w * 0.9, 0.2, B.t * 0.95, botM); hips.position.y = -0.02; pelvis.add(hips);
-    const torso = this.boxm(B.w, 0.5, B.t, topM); torso.position.y = 0.27; spine.add(torso); h.torso = torso;
-    const chestTop = this.boxm(B.w * 1.06, 0.18, B.t * 1.02, topM); chestTop.position.y = 0.44; spine.add(chestTop);
-    const shW = B.w / 2 + B.ar + 0.015, shY = 0.47;
-    const neck = J(spine, 0, 0.55, 0); const nk = this.limb(0.08, 0.045, 0.05, skin); nk.position.y = 0.06; neck.add(nk); const headJ = J(neck, 0, 0.06, 0); h.head = headJ;
-    // arms
+    const P = Parts(), add = (j, g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => P.add(j, g, m, MX(x, y, z, rx, ry, rz, sx, sy, sz));
+    const sph = (j, m, r, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => add(j, detail ? UG.sph : UG.sphL, m, x, y, z, rx, ry, rz, r * sx, r * sy, r * sz), bx = (j, m, w, hh, d, x, y, z, rx, ry, rz) => add(j, UG.box, m, x, y, z, rx || 0, ry || 0, rz || 0, w, hh, d);
+    // --- torso / hips ---
+    const tk = [{ y: -0.12, rx: B.w * 0.4, rz: B.t * 0.47 }, { y: 0.04, rx: B.w * 0.385, rz: B.t * 0.44 }, { y: 0.18, rx: B.w * 0.44, rz: B.t * 0.49 }, { y: 0.33, rx: B.w * 0.53, rz: B.t * 0.56 }, { y: 0.44, rx: B.w * 0.56, rz: B.t * 0.5 }, { y: 0.51, rx: B.w * 0.42, rz: B.t * 0.4 }, { y: 0.555, rx: B.w * 0.2, rz: B.t * 0.28 }, { y: 0.585, rx: 0.025, rz: 0.025 }];
+    const tr = ringsFrom(tk, 20); P.add(spine, loft(tr.slice().reverse(), SEG, 2.5), topM); const rzAt = (y) => { for (let i = 0; i < tr.length - 1; i++) { if (y >= tr[i].y && y <= tr[i + 1].y) return lerp(tr[i].rz, tr[i + 1].rz, (y - tr[i].y) / (tr[i + 1].y - tr[i].y)); } return B.t * 0.5; };
+    const rxAt = (y) => { for (let i = 0; i < tr.length - 1; i++) { if (y >= tr[i].y && y <= tr[i + 1].y) return lerp(tr[i].rx, tr[i + 1].rx, (y - tr[i].y) / (tr[i + 1].y - tr[i].y)); } return B.w * 0.5; };
+    const hk = [{ y: 0.07, rx: B.w * 0.41, rz: B.t * 0.45 }, { y: 0.0, rx: B.w * 0.45, rz: B.t * 0.5, cz: -0.008 }, { y: -0.09, rx: B.w * 0.46, rz: B.t * 0.52, cz: -0.01 }, { y: -0.16, rx: B.w * 0.4, rz: B.t * 0.45 }, { y: -0.2, rx: B.w * 0.18, rz: B.t * 0.22 }, { y: -0.215, rx: 0.02, rz: 0.02 }];
+    P.add(pelvis, loft(ringsFrom(hk, 14), SEG, 2.4), botM);
+    // --- neck / head joint ---
+    const neck = J(spine, 0, 0.55, 0); const headJ = J(neck, 0, 0.06, 0); h.head = headJ; const hood = hero && app.mask >= 2;
+    P.add(neck, loft(ringsFrom([{ y: 0.12, rx: 0.045, rz: 0.045 }, { y: 0.04, rx: 0.05, rz: 0.052 }, { y: -0.04, rx: 0.056, rz: 0.06 }], 6), 10, 2.2), hood ? topM : skin);
+    // --- arms ---
+    const shW = B.w / 2 + B.ar + 0.015, shY = 0.47; const sleeveLong = hero || app.outfit !== 0; const ar = B.ar;
+    const uaP = [[0, ar * 1.05], [0.3, ar * 1.16], [0.7, ar * 0.96], [1, ar * 0.86]], faP = [[0, ar * 0.88], [0.22, ar * 0.95], [0.6, ar * 0.76], [1, ar * 0.6]];
+    const uaG = limbGeo(0.3, uaP, detail ? 12 : 8), faG = limbGeo(0.27, faP, detail ? 12 : 8), uaS = limbGeo(0.16, [[0, ar * 1.14], [0.5, ar * 1.26], [1, ar * 1.22]], detail ? 12 : 8);
     const mkArm = (s) => {
-      const sh = J(spine, s * shW, shY, 0); sh.add(this.ball(B.ar * 1.35, topM)); const ua = this.limb(0.3, B.ar, B.ar * 0.88, (!hero && app.outfit === 0) ? skin : topM); sh.add(ua);
-      const el = J(sh, 0, -0.3, 0); el.add(this.ball(B.ar * 0.95, (!hero && app.outfit === 0) ? skin : topM)); const la = this.limb(0.27, B.ar * 0.88, B.ar * 0.7, hero ? botM : (app.outfit === 0 || app.outfit === 5 ? skin : topM)); el.add(la);
-      const hand = this.ball(B.ar * 0.95, hero ? gloveM : skin, 1, 1.15, 1); hand.position.y = -0.3; el.add(hand);
-      if (hero && app.gloves === 0) { const gl = this.limb(0.12, B.ar * 1.0, B.ar * 0.85, gloveM); gl.position.y = -0.14; el.add(gl); }
-      if (hero && app.suit === 2) { const pad = this.boxm(0.17, 0.12, 0.17, this.mat(app.c2, 0.4, 0.6)); pad.position.set(s * 0.02, 0.03, 0); sh.add(pad); }
+      const sh = J(spine, s * shW, shY, 0); sph(sh, topM, ar * 1.12, 0, 0.005, 0, 1, 0.95, 1); P.add(sh, uaG, sleeveLong ? topM : skin);
+      if (!sleeveLong) P.add(sh, uaS, topM);
+      const el = J(sh, 0, -0.3, 0); sph(el, sleeveLong ? (hero ? botM : topM) : skin, ar * 0.9, 0, 0, 0); P.add(el, faG, hero ? botM : (sleeveLong ? topM : skin));
+      const hm = hero ? gloveM : skin; const hand = J(el, 0, -0.3, 0);
+      sph(hand, hm, 0.045, 0, -0.03, 0.0, 0.85, 1.15, 0.55);
+      if (detail) { for (let i = 0; i < 4; i++) { add(hand, UG.cyl, hm, (i - 1.5) * 0.0165, -0.088, 0.012, 0.35, 0, 0, 0.0085, 0.056, 0.0085); } add(hand, UG.cyl, hm, s * -0.034, -0.045, 0.02, 0.4, 0, s * -0.7, 0.0095, 0.045, 0.0095); } else sph(hand, hm, 0.04, 0, -0.07, 0.01, 0.9, 1.1, 0.6);
+      if (hero && app.gloves === 0) { P.add(el, limbGeo(0.12, [[0, ar * 0.7], [0.6, ar * 0.78], [1, ar * 0.9]], 10), gloveM, MX(0, -0.17, 0, 0, 0, 0, 1, 1, 1)); }
+      if (hero && app.suit === 2) { sph(sh, accM, 0.095, s * 0.015, 0.025, 0, 1, 0.65, 1.05); bx(el, accM, 0.1, 0.12, 0.1, 0, -0.08, 0.01); }
+      if (hero && glowM && app.suit !== 4) { const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new V3(s * (ar * (1.0 + 0.1 * Math.sin(t * 3)) + 0.004), -0.3 * t, 0)); } P.add(sh, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 8, 0.0055, 4, false), glowM); const pts2 = []; for (let i = 0; i <= 6; i++) { const t = i / 6; pts2.push(new V3(s * (ar * (0.9 - 0.25 * t) + 0.004), -0.27 * t, 0)); } P.add(el, new T.TubeGeometry(new T.CatmullRomCurve3(pts2), 6, 0.005, 4, false), glowM); }
       return { sh, el, hand };
     };
     h.aL = mkArm(-1); h.aR = mkArm(1);
-    // legs
+    // --- legs ---
+    const lr = B.lr; const thP = [[0, lr * 1.22], [0.25, lr * 1.18], [0.7, lr * 0.95], [1, lr * 0.8]], shP = [[0, lr * 0.8], [0.2, lr * 0.88], [0.55, lr * 0.68], [1, lr * 0.52]];
+    const thG = limbGeo(0.46, thP, detail ? 12 : 8, 0.95), shG = limbGeo(0.44, shP, detail ? 12 : 8, 0.95);
     const mkLeg = (s) => {
-      const hp = J(pelvis, s * B.w * 0.26, -0.06, 0); hp.add(this.ball(B.lr * 1.05, botM)); const th = this.limb(0.46, B.lr, B.lr * 0.8, botM); hp.add(th);
-      const kn = J(hp, 0, -0.46, 0); kn.add(this.ball(B.lr * 0.8, botM)); const sn = this.limb(0.44, B.lr * 0.78, B.lr * 0.6, (!hero && app.outfit === 5 && false) ? skin : botM); kn.add(sn);
-      const ft = this.boxm(0.1, 0.07, 0.24, bootM); ft.position.set(0, -0.46, 0.05); kn.add(ft);
-      if (hero && (app.boots === 0 || app.boots === 1 || app.boots === 2)) { const bt = this.limb(0.2, B.lr * 0.8, B.lr * 0.7, bootM); bt.position.y = -0.24; kn.add(bt); if (app.boots === 2) { const w = this.boxm(0.02, 0.1, 0.2, this.mat(app.c2, 0.4, 0.5)); w.position.set(s * 0.085, -0.3, -0.04); kn.add(w); } }
-      if (hero && app.suit === 2) { const kp = this.boxm(0.13, 0.12, 0.08, this.mat(app.c2, 0.4, 0.6)); kp.position.set(0, 0, 0.07); kn.add(kp); }
+      const hp = J(pelvis, s * B.w * 0.26, -0.06, 0); P.add(hp, thG, botM); sph(hp, botM, lr * 1.1, 0, 0.01, 0);
+      const kn = J(hp, 0, -0.46, 0); sph(kn, botM, lr * 0.82, 0, 0, 0.005); P.add(kn, shG, botM);
+      // foot
+      const sole = hero || app.boots !== 3 ? bootM : this.mat('#e8e8e8', 0.6); const bt = hero ? app.boots : 3;
+      const fk = [{ y: -0.08, rx: 0.036, rz: 0.04 }, { y: -0.03, rx: 0.046, rz: 0.044 }, { y: 0.07, rx: 0.052, rz: 0.04 }, { y: 0.15, rx: 0.05, rz: 0.028 }, { y: 0.215, rx: 0.036, rz: 0.017 }, { y: 0.235, rx: 0.016, rz: 0.008 }];
+      const fg = loft(ringsFrom(fk, 10), 10, 2.6); fg.rotateX(Math.PI / 2); // along +z (toe)
+      P.add(kn, fg, bootM, MX(0, -0.455, -0.02, 0, 0, 0, bt === 1 ? 1.12 : 1, bt === 1 ? 1.12 : 1, 1.02));
+      if (bt !== 3 || true) bx(kn, sole, 0.1, 0.018, 0.27, 0, -0.5, 0.06);
+      if (hero && bt <= 2) { P.add(kn, limbGeo(0.22, [[0, lr * 0.86], [0.5, lr * 0.74], [1, lr * 0.66]].map(([t, r]) => [t, r * (bt === 1 ? 1.12 : 1.04)]), 12, 0.95), bootM, MX(0, -0.22, 0, 0, 0, 0, 1, 1, 1)); bx(kn, accM, lr * 1.55, 0.02, lr * 1.55, 0, -0.225, 0); }
+      if (bt === 2 && hero) { bx(kn, accM, 0.014, 0.1, 0.2, s * 0.085, -0.3, -0.05, 0.4); }
+      if (hero && app.suit === 2) { bx(kn, accM, 0.13, 0.13, 0.08, 0, 0, lr * 0.85); }
+      if (hero && glowM && app.suit !== 4) { const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new V3(s * (lr * lerp(1.15, 0.8, t) + 0.004), -0.46 * t, 0)); } P.add(hp, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 8, 0.0055, 4, false), glowM); const p2 = []; for (let i = 0; i <= 6; i++) { const t = i / 6; p2.push(new V3(s * (lr * lerp(0.82, 0.55, t) + 0.004), -0.2 * t - 0.02, 0)); } P.add(kn, new T.TubeGeometry(new T.CatmullRomCurve3(p2), 6, 0.005, 4, false), glowM); }
       return { hp, kn };
     };
     h.lL = mkLeg(-1); h.lR = mkLeg(1);
-    // outfit extras
+    // --- civilian outfit extras ---
     if (!hero) {
-      if (app.outfit === 3) { const coat = this.boxm(B.w * 1.12, 0.62, B.t * 1.15, this.mat('#f2f4f6', 0.8)); coat.position.set(0, -0.13, 0); pelvis.add(coat); const c2 = this.boxm(B.w * 1.1, 0.34, B.t * 1.1, this.mat('#f2f4f6', 0.8)); c2.position.y = 0.37; spine.add(c2); }
-      if (app.outfit === 1) { const hood = this.ball(0.13, topM, 1.1, 0.9, 1); hood.position.set(0, 0.02, -0.08); neck.add(hood); }
-      if (app.outfit === 2 || app.outfit === 4) { const lap = this.boxm(B.w * 1.08, 0.5, B.t * 1.06, this.mat(app.outfit === 4 ? '#22262e' : app.outfitCol, 0.8)); lap.position.y = 0.27; spine.add(lap); const sl = this.boxm(0.1, 0.45, 0.02, this.mat('#e8e8e8', 0.8)); sl.position.set(0, 0.28, B.t / 2 + 0.01); spine.add(sl); if (app.outfit === 4) { const tie = this.boxm(0.05, 0.3, 0.02, this.mat('#a02030', 0.6)); tie.position.set(0, 0.3, B.t / 2 + 0.03); spine.add(tie); } }
+      const white = this.mat('#f2f4f6', 0.8);
+      if (app.outfit === 3) { const ck = [{ y: 0.02, rx: B.w * 0.5, rz: B.t * 0.58 }, { y: -0.25, rx: B.w * 0.56, rz: B.t * 0.62 }, { y: -0.55, rx: B.w * 0.6, rz: B.t * 0.64 }, { y: -0.6, rx: B.w * 0.6, rz: B.t * 0.64 }]; P.add(pelvis, loft(ringsFrom(ck, 8), SEG, 2.4), white); bx(spine, white, 0.07, 0.4, 0.02, -0.07, 0.3, rzAt(0.3) + 0.004, 0, 0, 0.35); bx(spine, white, 0.07, 0.4, 0.02, 0.07, 0.3, rzAt(0.3) + 0.004, 0, 0, -0.35); }
+      if (app.outfit === 1) { sph(neck, topM, 0.13, 0, 0.0, -0.07, 1.1, 0.8, 0.9); bx(spine, this.mat('#d8d8d8', 0.9), 0.008, 0.13, 0.006, -0.03, 0.4, rzAt(0.4) + 0.004); bx(spine, this.mat('#d8d8d8', 0.9), 0.008, 0.13, 0.006, 0.03, 0.4, rzAt(0.4) + 0.004); sph(spine, topM, 1, 0, 0.12, rzAt(0.12) + 0.004, 0.14, 0.06, 0.012); }
+      if (app.outfit === 2 || app.outfit === 4) { const lap = this.mat(app.outfit === 4 ? '#22262e' : app.outfitCol, 0.8); bx(spine, this.mat('#e8e8e8', 0.8), 0.1, 0.3, 0.012, 0, 0.38, rzAt(0.38) + 0.006); bx(spine, lap, 0.09, 0.34, 0.016, -0.075, 0.37, rzAt(0.37) + 0.012, 0, 0, 0.32); bx(spine, lap, 0.09, 0.34, 0.016, 0.075, 0.37, rzAt(0.37) + 0.012, 0, 0, -0.32); if (app.outfit === 4) bx(spine, this.mat(app.outfitCol, 0.5), 0.028, 0.26, 0.012, 0, 0.32, rzAt(0.32) + 0.016); if (app.outfit === 2) bx(spine, lap, B.w * 1.0, 0.05, B.t * 1.0, 0, -0.02, 0); }
+      if (app.outfit === 0) bx(spine, topM, 0.1, 0.012, 0.01, 0, 0.5, rzAt(0.5) + 0.002);
+      if (app.outfit === 5) bx(spine, white, 0.012, 0.5, 0.012, 0, 0.28, rzAt(0.28) + 0.004);
+      bx(pelvis, this.mat('#2a1c14', 0.6, 0.2), B.w * 0.86, 0.035, B.t * 0.9, 0, 0.0, 0.0);
     }
-    // hero extras: emblem, belt, cape-less
+    // --- hero extras ---
     if (hero) {
-      const em = new T.Mesh(geo('plane', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: emblemTex(app.emblem, app.emblemCol, app.c2), transparent: true, toneMapped: false })); em.material.color.setScalar(1.4); em.scale.set(0.2, 0.2, 1); em.position.set(0, 0.34, B.t / 2 + 0.012); spine.add(em);
-      const belt = this.boxm(B.w * 0.96, 0.06, B.t * 0.98, this.mat(app.c2, 0.4, 0.5)); belt.position.y = 0.02; spine.add(belt);
-      if (app.suit === 2) { const pl = this.boxm(B.w * 1.0, 0.3, B.t * 1.08, this.mat(app.c2, 0.4, 0.6)); pl.position.y = 0.34; spine.add(pl); const pl2 = em.clone(); pl2.position.z = B.t / 2 + 0.065; spine.add(pl2); em.visible = false; }
+      const em = new T.Mesh(geo('plane', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: emblemTex(app.emblem, app.emblemCol, app.c2), transparent: true, toneMapped: false })); em.material.color.setScalar(1.4); em.scale.set(0.2, 0.2, 1); em.position.set(0, 0.34, rzAt(0.34) + 0.016); spine.add(em);
+      P.add(pelvis, loft(ringsFrom([{ y: 0.075, rx: B.w * 0.43, rz: B.t * 0.455 }, { y: 0.05, rx: B.w * 0.44, rz: B.t * 0.465 }, { y: 0.0, rx: B.w * 0.45, rz: B.t * 0.47 }, { y: -0.01, rx: B.w * 0.44, rz: B.t * 0.46 }], 4), SEG, 2.4), accM); bx(pelvis, glowM, 0.045, 0.035, 0.012, 0, 0.03, B.t * 0.47 + 0.004);
+      if (app.suit === 2) { const pl = this.mat(app.c2, 0.4, 0.6); bx(spine, pl, B.w * 0.92, 0.2, 0.02, 0, 0.36, rzAt(0.36) + 0.006); em.position.z += 0.012; for (const sd of [-1, 1]) sph(spine, pl, 1, sd * (shW - 0.01), shY + 0.02, 0, 0.085, 0.045, 0.085); }
+      if (glowM && app.suit !== 4) for (const sd of [-1, 1]) { const pts = []; for (let i = 0; i <= 8; i++) { const y = lerp(0.46, 0.05, i / 8), th = 1.05, sn = Math.sin(th), cs = Math.cos(th); pts.push(new V3(sd * (rxAt(y) * Math.pow(sn, 0.83) + 0.004), y, rzAt(y) * Math.pow(cs, 0.83) + 0.004)); } P.add(spine, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 10, 0.006, 4, false), glowM); }
     }
-    // head
-    const fv = [[1, 1, 1], [0.94, 1.06, 0.98], [1.06, 0.97, 1.04], [1.0, 1.0, 1.06], [1.04, 0.98, 1]][app.face % 5];
-    const head = this.ball(0.112, skin, fv[0], 1.14 * fv[1], fv[2]); head.position.y = 0.11; headJ.add(head); h.headMesh = head;
-    const jaw = this.boxm(0.15 * fv[0], 0.07, 0.15 * fv[2], skin); jaw.position.set(0, 0.04, 0.012); headJ.add(jaw);
-    const eyeY = 0.125, hide = hero && app.mask >= 2;
-    if (detail) {
-      const iris = this.mat(app.eye, 0.3), white = this.mat('#eef0f0', 0.4), dark = this.mat('#1a1010', 0.5), glow = hero && app.mask >= 1 ? new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.2), toneMapped: false }) : null;
-      if (!(hero && app.mask >= 4) && !hide) for (const s of [-1, 1]) { const w = this.ball(0.021, white, 1, 0.8, 0.6); w.position.set(s * 0.04, eyeY, 0.098); headJ.add(w); const ir = this.ball(0.012, hero && glow ? glow : iris, 1, 1, 0.5); ir.position.set(s * 0.04, eyeY, 0.113); headJ.add(ir); const br = this.boxm(0.045, 0.01, 0.01, hairM); br.position.set(s * 0.042, eyeY + 0.03, 0.105); br.rotation.z = s * -0.1; headJ.add(br); }
-      if (!hide) { const nose = this.boxm(0.02, 0.04, 0.03, skin); nose.position.set(0, eyeY - 0.03, 0.115); headJ.add(nose); const mo = this.boxm(0.05, 0.008, 0.01, dark); mo.position.set(0, eyeY - 0.075, 0.1); headJ.add(mo); for (const s of [-1, 1]) { const ear = this.ball(0.02, skin, 0.6, 1.2, 1); ear.position.set(s * 0.115 * fv[0], eyeY - 0.01, 0); headJ.add(ear); } }
+    // --- head ---
+    const fv = [[1, 1, 1], [0.94, 1.06, 0.98], [1.06, 0.97, 1.04], [1.0, 1.0, 1.06], [1.04, 0.98, 1]][app.face % 5]; h.fv = fv;
+    const faceMat = hood ? skin : new T.MeshStandardMaterial({ map: faceTex(app, detail ? 1024 : 512), roughness: 0.58, metalness: 0, emissive: new C3(skinHex).multiplyScalar(0.06) });
+    const head = new T.Mesh(headGeo(app.face, detail ? 1 : 0), faceMat); head.scale.set(0.118 * fv[0], 0.134 * fv[1], 0.118 * fv[2]); head.position.y = 0.11; head.castShadow = true; headJ.add(head); h.headMesh = head;
+    const eyeY = 0.125, hide = hood;
+    if (!hide) for (const sd of [-1, 1]) { if (detail) sph(headJ, skin, 0.012, sd * 0.113 * fv[0], 0.105, -0.005, 0.5, 1.4, 1, 0, 0, sd * 0.2); }
+    if (detail && !hide) {
+      const white = this.mat('#f1efe9', 0.3), iris = this.mat(app.eye, 0.25, 0.1), glow = hero && app.mask >= 1 ? new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.2), toneMapped: false }) : null, pup = new T.MeshBasicMaterial({ color: 0x050303 }), shine = new T.MeshBasicMaterial({ color: 0xffffff });
+      if (!(hero && app.mask >= 4)) for (const sd of [-1, 1]) { const ex = sd * 0.04 * fv[0], ez = 0.089 * fv[2]; sph(headJ, white, 0.0205, ex, eyeY, ez, 1, 0.95, 0.9); sph(headJ, glow || iris, 0.0125, ex, eyeY, ez + 0.0125, 1, 1, 0.5); if (!glow) { sph(headJ, pup, 0.006, ex, eyeY, ez + 0.0195, 1, 1, 0.4); sph(headJ, shine, 0.0028, ex - 0.0045, eyeY + 0.005, ez + 0.0205, 1, 1, 0.5); } sph(headJ, skin, 0.0235, ex, eyeY + 0.0045, ez - 0.0012, 1.06, 0.7, 1.02, -0.5); }
     }
-    // facial hair
-    if (!hide && app.facial > 0 && !(hero && app.mask >= 3)) {
-      if (app.facial === 1) { const s = this.ball(0.114, this.mat(app.hairColor, 0.9, 0, { transparent: true, opacity: 0.4 }), fv[0] * 1.0, 0.7, fv[2]); s.position.y = 0.065; headJ.add(s); }
-      if (app.facial === 2 || app.facial >= 3) { const m = this.boxm(0.075, 0.016, 0.02, hairM); m.position.set(0, eyeY - 0.055, 0.108); headJ.add(m); }
-      if (app.facial === 3) { const g = this.boxm(0.04, 0.05, 0.03, hairM); g.position.set(0, eyeY - 0.12, 0.1); headJ.add(g); }
-      if (app.facial === 4) { const b = this.ball(0.12, hairM, fv[0], 0.65, fv[2] * 1.02); b.position.set(0, 0.055, 0.012); headJ.add(b); }
-    }
-    // hair
+    // --- hair ---
     if (!hide) {
-      const hs = app.hair; const cap = (r, sy = 0.62, y = 0.15) => { const g = new T.Mesh(geo('cap' + sy, () => new T.SphereGeometry(1, 14, 8, 0, TAU, 0, Math.PI * sy)), hairM); g.scale.set(r * fv[0], r * 1.14 * fv[1], r * fv[2]); g.position.y = 0.11; g.castShadow = true; headJ.add(g); return g; };
-      if (hs === 1) cap(0.114, 0.5); else if (hs === 2) { cap(0.12, 0.58); const t = this.boxm(0.14, 0.04, 0.06, hairM); t.position.set(0, 0.215, 0.07); headJ.add(t); }
-      else if (hs === 3) { cap(0.12, 0.6); const t = this.boxm(0.17, 0.05, 0.1, hairM); t.position.set(0.02, 0.225, 0.06); t.rotation.z = -0.25; headJ.add(t); }
-      else if (hs === 4) { cap(0.124, 0.66); const b = this.boxm(0.24, 0.3, 0.07, hairM); b.position.set(0, 0.02, -0.09); headJ.add(b); for (const s of [-1, 1]) { const sd = this.boxm(0.03, 0.2, 0.15, hairM); sd.position.set(s * 0.115, 0.09, -0.02); headJ.add(sd); } }
-      else if (hs === 5) { const m = this.boxm(0.04, 0.09, 0.22, hairM); m.position.set(0, 0.23, 0); headJ.add(m); cap(0.112, 0.4); }
-      else if (hs === 6) { cap(0.115, 0.55); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, b = this.ball(0.05, hairM); b.position.set(Math.cos(a) * 0.09, 0.2 + (i % 2) * 0.02, Math.sin(a) * 0.09); headJ.add(b); } const t = this.ball(0.06, hairM); t.position.y = 0.245; headJ.add(t); }
-      else if (hs === 7) { cap(0.12, 0.58); const p = this.ball(0.05, hairM); p.position.set(0, 0.17, -0.14); headJ.add(p); const q = this.limb(0.18, 0.035, 0.015, hairM); q.position.set(0, 0.16, -0.15); headJ.add(q); }
+      const hs = app.hair; const R = 0.118; const cap = (sc, thMax, tilt = 0.18, sy = 1.0, ox = 0, oy = 0.11, oz = 0) => { const g = geo('hcap' + thMax, () => new T.SphereGeometry(1, 22, 12, 0, TAU, 0, Math.PI * thMax)); add(headJ, g, hairM, ox, oy, oz, -tilt, 0, 0, R * sc * fv[0], R * sc * 1.14 * fv[1] * sy, R * sc * fv[2]); };
+      const bl = (w, hh, d, x, y, z, rx = 0, ry = 0, rz = 0) => sph(headJ, hairM, 1, x, y, z, w, hh, d, rx, ry, rz);
+      if (hs === 1) cap(1.015, 0.46, 0.3); else if (hs === 2) { cap(1.06, 0.48, 0.36); bl(0.085, 0.035, 0.07, 0, 0.215, 0.06, 0.4); }
+      else if (hs === 3) { cap(1.06, 0.49, 0.38); bl(0.11, 0.04, 0.09, 0.025, 0.225, 0.06, 0.3, 0, -0.3); bl(0.06, 0.03, 0.05, 0.07, 0.2, 0.095, 0.2, 0, -0.5); }
+      else if (hs === 4) { cap(1.08, 0.5, 0.4); P.add(headJ, loft(ringsFrom([{ y: 0.12, rx: 0.13, rz: 0.05, cz: -0.1 }, { y: 0.0, rx: 0.135, rz: 0.06, cz: -0.1 }, { y: -0.14, rx: 0.12, rz: 0.055, cz: -0.095 }, { y: -0.26, rx: 0.085, rz: 0.04, cz: -0.09 }, { y: -0.3, rx: 0.02, rz: 0.015, cz: -0.09 }], 10), 14, 2.2), hairM); for (const sd of [-1, 1]) bl(0.026, 0.12, 0.09, sd * 0.118 * fv[0], 0.07, -0.02, 0, 0, sd * 0.06); }
+      else if (hs === 5) { cap(1.0, 0.36, 0.0); for (let i = 0; i < 7; i++) { const t = i / 6, ang = lerp(-0.7, 0.8, t); add(headJ, UG.cone, hairM, 0, 0.11 + Math.cos(ang) * 0.14, Math.sin(ang) * 0.12 - 0.01, ang * 0.9, 0, 0, 0.026, 0.085, 0.026); } }
+      else if (hs === 6) { cap(1.04, 0.46, 0.3); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, rr = 0.088 + (i % 3) * 0.008, yy = 0.2 + (i % 2) * 0.02 - Math.abs(Math.sin(a)) * 0.01; bl(0.034, 0.034, 0.034, Math.cos(a) * rr * fv[0], yy, Math.sin(a) * rr * fv[2]); } for (let i = 0; i < 5; i++) bl(0.04, 0.04, 0.04, (i - 2) * 0.035, 0.23, (i % 2) * 0.04 - 0.01); }
+      else if (hs === 7) { cap(1.06, 0.48, 0.36); bl(0.04, 0.04, 0.04, 0, 0.17, -0.125); const pts = [new V3(0, 0.15, -0.13), new V3(0, 0.06, -0.19), new V3(0, -0.05, -0.2), new V3(0, -0.15, -0.17)]; P.add(headJ, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 10, 0.027, 8, false), hairM); }
     }
-    // masks
+    // --- masks ---
     if (hero && app.mask > 0) {
-      const c1 = this.mat(app.c1, 0.35, 0.3), c2 = this.mat(app.c2, 0.35, 0.4), eyeM = new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.4), toneMapped: false });
-      if (app.mask === 1) { const b = this.boxm(0.235, 0.05, 0.215, c1); b.position.set(0, eyeY, 0.012); headJ.add(b); for (const s of [-1, 1]) { const e = this.boxm(0.04, 0.02, 0.01, eyeM); e.position.set(s * 0.042, eyeY, 0.111); headJ.add(e); } }
-      else if (app.mask === 2) { const g = new T.Mesh(geo('cap0.8', () => new T.SphereGeometry(1, 16, 10, 0, TAU, 0, Math.PI * 0.8)), c1); g.scale.set(0.12 * fv[0], 0.133 * fv[1], 0.122 * fv[2]); g.position.y = 0.11; g.castShadow = true; headJ.add(g); for (const s of [-1, 1]) { const e = this.boxm(0.045, 0.016, 0.01, eyeM); e.position.set(s * 0.042, eyeY, 0.116); e.rotation.z = s * -0.18; headJ.add(e); const ear = this.boxm(0.02, 0.07, 0.03, c1); ear.position.set(s * 0.06, 0.25, -0.02); ear.rotation.z = s * -0.25; headJ.add(ear); } const fin = this.boxm(0.01, 0.07, 0.16, c2); fin.position.set(0, 0.25, -0.01); headJ.add(fin); }
-      else if (app.mask === 3 || app.mask === 5) { const g = new T.Mesh(geo('ballh', () => new T.SphereGeometry(1, 16, 12)), c1); g.scale.set(0.125 * fv[0], 0.146 * fv[1], 0.13 * fv[2]); g.position.y = 0.11; g.castShadow = true; headJ.add(g); const v = this.boxm(0.19, app.mask === 3 ? 0.07 : 0.035, 0.05, eyeM); v.position.set(0, eyeY, 0.1); headJ.add(v); const crest = this.boxm(0.02, 0.05, 0.2, c2); crest.position.set(0, 0.26, 0); headJ.add(crest); }
-      else if (app.mask === 4) { const v = this.boxm(0.21, 0.045, 0.1, eyeM); v.position.set(0, eyeY, 0.075); headJ.add(v); const band = this.boxm(0.235, 0.06, 0.22, c1); band.position.set(0, eyeY, 0.0); headJ.add(band); }
+      const c1 = this.mat(app.c1, 0.35, 0.3, { map: null }), c2 = this.mat(app.c2, 0.35, 0.4), eyeM = new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.4), toneMapped: false });
+      const hb = (sx, sy, sz, ph, y = 0.11) => { const g = geo('hm' + ph, () => new T.SphereGeometry(1, 20, 14, 0, TAU, 0, Math.PI * ph)); add(headJ, g, c1, 0, y, 0, 0, 0, 0, 0.112 * fv[0] * sx, 0.128 * fv[1] * sy, 0.112 * fv[2] * sz); };
+      if (app.mask === 1) { bx(headJ, c1, 0.236 * fv[0], 0.052, 0.215 * fv[2], 0, eyeY, 0.012); for (const sd of [-1, 1]) bx(headJ, eyeM, 0.042, 0.02, 0.01, sd * 0.042, eyeY + 0.001, 0.116); }
+      else if (app.mask === 2) { hb(1.07, 1.06, 1.1, 0.78); sph(headJ, c1, 1, 0, 0.022, 0.005, 0.105 * fv[0], 0.06, 0.1 * fv[2]); for (const sd of [-1, 1]) { bx(headJ, eyeM, 0.05, 0.018, 0.01, sd * 0.04, eyeY, 0.113, 0, 0, sd * 0.12); } bx(headJ, c2, 0.02, 0.06, 0.02, 0, 0.255, 0.04, 0.6); }
+      else if (app.mask === 3 || app.mask === 5) { hb(1.07, 1.08, 1.1, 1.0); sph(headJ, c1, 1, 0, 0.035, 0.0, 0.11 * fv[0], 0.1, 0.105 * fv[2]); bx(headJ, eyeM, 0.19, app.mask === 3 ? 0.065 : 0.034, 0.05, 0, eyeY, 0.088); if (app.mask === 3) { bx(headJ, c2, 0.02, 0.14, 0.15, 0, 0.23, -0.01); } else { for (const sd of [-1, 1]) bx(headJ, c2, 0.012, 0.07, 0.1, sd * 0.118, 0.1, 0.02); } }
+      else if (app.mask === 4) { bx(headJ, eyeM, 0.21, 0.045, 0.1, 0, eyeY, 0.078); bx(headJ, c1, 0.235 * fv[0], 0.06, 0.22 * fv[2], 0, eyeY, 0.0); }
     }
+    P.flush();
     root.scale.setScalar(scale); h.scale = scale; h.shoW = shW; h.B = B;
     root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     return h;

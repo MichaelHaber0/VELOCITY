@@ -12,5 +12,6 @@ progress.js
 missions.js
 crimes.js
 story.js
+story2.js
 ui.js
 game.js

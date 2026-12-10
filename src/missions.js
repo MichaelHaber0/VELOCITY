@@ -43,7 +43,7 @@ const S = {
 const Missions = {
   defs: [], idx: 0, si: 0, steps: [], step: null, active: false, banner: 0, completedNow: false,
   define(d) { this.defs.push(d); },
-  title(i) { return this.defs[i] ? 'M' + (i + 1) + ': ' + this.defs[i].title : (i >= 15 ? 'Open World' : 'Prologue'); },
+  title(i) { return this.defs[i] ? 'M' + (i + 1) + ': ' + this.defs[i].title : (i >= this.defs.length ? 'Open World' : 'Prologue'); },
   reset() { if (this.step && this.step.exit) { try { this.step.exit(); } catch (e) { } } this.step = null; this.steps = []; this.active = false; Interact.clear('step'); for (const id of Object.keys(NPCs.named)) NPCs.removeNamed(id); NPCs.clearTag('m'); this.timerFn = null; UI.timer(null); Races.stop && Races.stop(); G.waypoints = []; Crimes.clear(); Cut.active = false; Cut.camFn = null; UI.objective(null); UI.cinema(false); this.postgame = false; },
   start(i) { G.prog.mission = i; G.prog.step = 0; this.run(i, 0, true); },
   resume() { const p = G.prog; this.idx = p.mission; if (p.mission >= this.defs.length) { this.postgame = true; this.active = false; UI.objective('FREE ROAM', 'The city is yours. Crimes will keep happening.'); Missions.enterOpen(); return; } this.run(p.mission, p.step, false); },

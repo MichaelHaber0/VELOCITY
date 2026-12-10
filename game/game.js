@@ -2557,6 +2557,306 @@
     _suitCache[key] = t;
     return t;
   }
+  const _gs = (t) => Math.exp(-t * t);
+  const _sm = (a, b, x) => {
+    x = clamp((x - a) / (b - a), 0, 1);
+    return x * x * (3 - 2 * x);
+  };
+  function _smoothArr(a, passes) {
+    for (let p = 0; p < passes; p++) {
+      const o = a.slice();
+      for (let i = 1; i < a.length - 1; i++) a[i] = (o[i - 1] + o[i] * 2 + o[i + 1]) / 4;
+    }
+  }
+  function ringsFrom(keys, N) {
+    const out = [], F = ["rx", "rz", "cx", "cz"];
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1) * (keys.length - 1), k = Math.min(keys.length - 2, Math.floor(f)), u = f - k, a = keys[k], b = keys[k + 1];
+      const r = { y: lerp(a.y, b.y, u) };
+      for (const fl of F) r[fl] = lerp(a[fl] || 0, b[fl] || 0, u);
+      out.push(r);
+    }
+    for (const fl of F) {
+      const arr = out.map((r) => r[fl]);
+      _smoothArr(arr, 2);
+      out.forEach((r, i) => r[fl] = arr[i]);
+    }
+    return out;
+  }
+  function loft(rings, seg, pw = 2.4) {
+    const n = rings.length, pos = [], uv = [], idx = [], ex = 2 / pw;
+    let ymin = 1e9, ymax = -1e9;
+    for (const r of rings) {
+      ymin = Math.min(ymin, r.y);
+      ymax = Math.max(ymax, r.y);
+    }
+    for (let i = 0; i < n; i++) {
+      const r = rings[i];
+      for (let j = 0; j <= seg; j++) {
+        const th = j / seg * TAU, s = Math.sin(th), c = Math.cos(th);
+        pos.push((r.cx || 0) + r.rx * Math.sign(s) * Math.pow(Math.abs(s), ex), r.y, (r.cz || 0) + r.rz * Math.sign(c) * Math.pow(Math.abs(c), ex));
+        uv.push(j / seg, (r.y - ymin) / (ymax - ymin || 1));
+      }
+    }
+    const flip = rings[0].y < rings[n - 1].y;
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) {
+      const a = i * (seg + 1) + j, b = a + 1, c = a + seg + 1, d = c + 1;
+      if (flip) idx.push(a, b, c, b, d, c);
+      else idx.push(a, c, b, b, c, d);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const nr = g.attributes.normal;
+    for (let i = 0; i < n; i++) {
+      const a = i * (seg + 1), b = a + seg;
+      const x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = Math.hypot(x, y, z) || 1;
+      nr.setXYZ(a, x / l, y / l, z / l);
+      nr.setXYZ(b, x / l, y / l, z / l);
+    }
+    return g;
+  }
+  function limbGeo(len, prof, seg, rzK = 0.93, pw = 2.2) {
+    const N = prof.length * 3, keys = prof.map(([t, r]) => ({ y: -t * len, rx: r, rz: r * rzK }));
+    return loft(ringsFrom(keys, N), seg, pw);
+  }
+  const _HP = [{ jaw: 0.22, cheek: 0.03, chin: 0.06, brow: 0.04, nose: 0.15 }, { jaw: 0.3, cheek: 0.07, chin: 0.08, brow: 0.06, nose: 0.17 }, { jaw: 0.12, cheek: 0, chin: 0.03, brow: 0.02, nose: 0.12 }, { jaw: 0.1, cheek: 0.03, chin: 0.1, brow: 0.06, nose: 0.16 }, { jaw: 0.2, cheek: 0.01, chin: 0.04, brow: 0.02, nose: 0.11 }];
+  function headGeo(face, lod) {
+    return geo("head" + face + lod, () => {
+      const ws = lod ? 40 : 20, hs = lod ? 30 : 14;
+      const g = new T.SphereGeometry(1, ws, hs), p = g.attributes.position, P = _HP[face % 5];
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const front = _sm(-0.15, 0.55, z), ax = Math.abs(x);
+        const low = _sm(0.12, -0.95, y);
+        x *= 1 - P.jaw * low;
+        if (z > 0) z *= 1 - 0.1 * low;
+        else z *= 1 - 0.04 * low;
+        if (y < -0.35 && z > 0) z += P.chin * _sm(-0.35, -0.85, y) * 0.5;
+        x *= 1 + P.cheek * _gs(y / 0.28) * front;
+        z += P.brow * _gs((y - 0.26) / 0.09) * _sm(0.35, 0.85, z) * (1 - 0.45 * ax);
+        z -= 0.05 * _gs((ax - 0.36) / 0.13) * _gs((y - 0.12) / 0.11) * front;
+        z += P.nose * _gs(x / 0.095) * _gs((y + 0.16) / 0.17) * _sm(0.55, 0.95, z);
+        z += 0.045 * _gs((ax - 0.11) / 0.05) * _gs((y + 0.28) / 0.06) * front;
+        z += 0.03 * _gs((y + 0.56) / 0.06) * _gs(x / 0.26) * front;
+        z -= 0.04 * _gs((y + 0.7) / 0.05) * _gs(x / 0.2) * front;
+        z -= 0.05 * _sm(0.4, 0.95, y) * front;
+        p.setXYZ(i, x, y, z);
+      }
+      g.computeVertexNormals();
+      const nr = g.attributes.normal;
+      for (let iy = 0; iy <= hs; iy++) {
+        const a = iy * (ws + 1), b = a + ws;
+        const x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = Math.hypot(x, y, z) || 1;
+        nr.setXYZ(a, x / l, y / l, z / l);
+        nr.setXYZ(b, x / l, y / l, z / l);
+      }
+      return g;
+    });
+  }
+  const _faceCache = {};
+  function faceTex(app, W) {
+    const skin = SKINS[app.skin % SKINS.length] || app.skinHex || "#d9a37c";
+    const key = [skin, app.eye, app.hairColor, app.facial, app.face, W].join("|");
+    if (_faceCache[key]) return _faceCache[key];
+    const H = W / 2, U = W / TAU, s = W / 512;
+    const hc = new C3(app.hairColor);
+    const t = canvasTex(W, H, (g) => {
+      const px = (x, y) => {
+        const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+        return [Math.atan2(z, -x) / TAU * W, Math.acos(clamp(y, -1, 1)) / Math.PI * H];
+      };
+      g.fillStyle = skin;
+      g.fillRect(0, 0, W, H);
+      const blob = (x, y, rx, ry, col, blur, rot = 0) => {
+        const [cx, cy] = px(x, y);
+        g.save();
+        g.filter = `blur(${blur * s}px)`;
+        g.fillStyle = col;
+        g.beginPath();
+        g.ellipse(cx, cy, rx * U, ry * U, rot, 0, TAU);
+        g.fill();
+        g.restore();
+      };
+      for (const sd of [-1, 1]) {
+        blob(sd * 0.52, -0.22, 0.16, 0.1, "rgba(210,100,90,0.20)", 5);
+        blob(sd * 0.36, 0.12, 0.2, 0.1, "rgba(70,35,30,0.30)", 4);
+        blob(sd * 0.36, 0.2, 0.2, 0.05, "rgba(60,30,30,0.25)", 3);
+        blob(sd * 0.17, -0.2, 0.035, 0.18, "rgba(60,30,25,0.22)", 3);
+        blob(sd * 0.09, -0.3, 0.03, 0.02, "rgba(30,10,10,0.85)", 1);
+        const [ex, ey] = px(sd * 0.36, 0.12);
+        g.save();
+        g.fillStyle = "#f1efe9";
+        g.beginPath();
+        g.ellipse(ex, ey, 0.085 * U, 0.042 * U, 0, 0, TAU);
+        g.fill();
+        g.fillStyle = app.eye;
+        g.beginPath();
+        g.arc(ex, ey, 0.037 * U, 0, TAU);
+        g.fill();
+        g.fillStyle = "#080606";
+        g.beginPath();
+        g.arc(ex, ey, 0.018 * U, 0, TAU);
+        g.fill();
+        g.fillStyle = "rgba(255,255,255,0.9)";
+        g.beginPath();
+        g.arc(ex - 0.012 * U, ey - 0.014 * U, 8e-3 * U, 0, TAU);
+        g.fill();
+        g.strokeStyle = "rgba(25,12,10,0.85)";
+        g.lineWidth = 2.2 * s;
+        g.beginPath();
+        g.ellipse(ex, ey, 0.09 * U, 0.046 * U, 0, Math.PI * 1.05, Math.PI * 1.95);
+        g.stroke();
+        g.restore();
+        const [b0x, b0y] = px(sd * 0.14, 0.33), [b1x, b1y] = px(sd * 0.36, 0.4), [b2x, b2y] = px(sd * 0.58, 0.33);
+        g.save();
+        g.strokeStyle = "#" + hc.clone().multiplyScalar(0.8).getHexString();
+        g.globalAlpha = 0.92;
+        g.lineCap = "round";
+        g.lineWidth = (0.045 + (app.face === 1 || app.face === 3 ? 0.012 : 0)) * U;
+        g.beginPath();
+        g.moveTo(b0x, b0y + 3 * s);
+        g.quadraticCurveTo(b1x, b1y - 4 * s, b2x, b2y + 2 * s);
+        g.stroke();
+        g.restore();
+      }
+      const [mx, my] = px(0, -0.56);
+      g.save();
+      g.fillStyle = "#" + new C3(skin).lerp(new C3("#a8484e"), 0.5).getHexString();
+      g.beginPath();
+      g.ellipse(mx, my - 4e-3 * U, 0.12 * U, 0.02 * U, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = "#" + new C3(skin).lerp(new C3("#b85a5c"), 0.55).getHexString();
+      g.beginPath();
+      g.ellipse(mx, my + 0.022 * U, 0.1 * U, 0.024 * U, 0, 0, TAU);
+      g.fill();
+      g.strokeStyle = "rgba(50,15,15,0.8)";
+      g.lineWidth = 1.6 * s;
+      g.beginPath();
+      g.moveTo(mx - 0.12 * U, my);
+      g.quadraticCurveTo(mx, my + 0.012 * U, mx + 0.12 * U, my);
+      g.stroke();
+      g.restore();
+      const hairCol = "#" + hc.getHexString();
+      const dots = (x0, x1, y0, y1, n, a) => {
+        g.save();
+        g.fillStyle = hairCol;
+        for (let i = 0; i < n; i++) {
+          const x = rnd(x0, x1), y = rnd(y0, y1);
+          if (x * x + y * y > 0.96) continue;
+          const [qx, qy] = px(x, y);
+          g.globalAlpha = a * rnd(0.5, 1);
+          g.fillRect(qx, qy, 1.6 * s, 1.6 * s);
+        }
+        g.restore();
+      };
+      const poly = (pts, a, blur) => {
+        g.save();
+        g.filter = `blur(${blur * s}px)`;
+        g.globalAlpha = a;
+        g.fillStyle = hairCol;
+        g.beginPath();
+        pts.forEach(([x, y], i) => {
+          const [qx, qy] = px(x, y);
+          i ? g.lineTo(qx, qy) : g.moveTo(qx, qy);
+        });
+        g.closePath();
+        g.fill();
+        g.restore();
+      };
+      const f = app.facial;
+      if (f === 1) dots(-0.7, 0.7, -0.95, -0.3, 2600 * s * s, 0.45);
+      if (f === 2 || f === 3) poly([[-0.2, -0.45], [0, -0.48], [0.2, -0.45], [0.26, -0.5], [0.14, -0.5], [0, -0.51], [-0.14, -0.5], [-0.26, -0.5]], 0.95, 1);
+      if (f === 3) {
+        poly([[-0.1, -0.68], [0.1, -0.68], [0.13, -0.88], [0, -0.98], [-0.13, -0.88]], 0.92, 1.5);
+      }
+      if (f === 4) {
+        poly([[-0.75, 0], [-0.68, -0.4], [-0.5, -0.78], [-0.2, -1], [0.2, -1], [0.5, -0.78], [0.68, -0.4], [0.75, 0], [0.6, -0.32], [0.3, -0.45], [0.16, -0.52], [0.13, -0.6], [0.2, -0.62], [-0.2, -0.62], [-0.13, -0.6], [-0.16, -0.52], [-0.3, -0.45], [-0.6, -0.32]], 0.94, 1.2);
+        dots(-0.8, 0.8, -1, -0.1, 1500 * s * s, 0.6);
+        const [lx, ly] = px(0, -0.57);
+        g.save();
+        g.fillStyle = "#" + new C3(skin).lerp(new C3("#a8484e"), 0.45).getHexString();
+        g.beginPath();
+        g.ellipse(lx, ly, 0.1 * U, 0.025 * U, 0, 0, TAU);
+        g.fill();
+        g.restore();
+      }
+    });
+    _faceCache[key] = t;
+    return t;
+  }
+  let _hairTex = null;
+  function hairTex() {
+    return _hairTex || (_hairTex = (() => {
+      const t = canvasTex(128, 128, (g, w, h) => {
+        g.fillStyle = "#b8b8b8";
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 260; i++) {
+          const v = rndi(110, 255);
+          g.strokeStyle = `rgb(${v},${v},${v})`;
+          g.lineWidth = rnd(0.6, 1.8);
+          const x = rnd(0, w);
+          g.beginPath();
+          g.moveTo(x, 0);
+          g.lineTo(x + rnd(-3, 3), h);
+          g.stroke();
+        }
+      }, true);
+      t.repeat.set(3, 1);
+      return t;
+    })());
+  }
+  const UG = {};
+  function ug() {
+    if (UG.sph) return UG;
+    UG.sph = new T.SphereGeometry(1, 16, 11);
+    UG.sphL = new T.SphereGeometry(1, 9, 6);
+    UG.box = new T.BoxGeometry(1, 1, 1);
+    UG.cyl = new T.CylinderGeometry(1, 1, 1, 10, 1);
+    UG.cone = new T.ConeGeometry(1, 1, 8, 1);
+    return UG;
+  }
+  const _mx = new T.Matrix4();
+  const _q = new T.Quaternion();
+  const _e = new T.Euler();
+  const _p = new V3();
+  const _sc = new V3();
+  function MX(x, y, z, rx, ry, rz, sx, sy, sz) {
+    _e.set(rx, ry, rz);
+    _q.setFromEuler(_e);
+    _p.set(x, y, z);
+    _sc.set(sx, sy, sz);
+    return _mx.compose(_p, _q, _sc).clone();
+  }
+  function Parts() {
+    const m = /* @__PURE__ */ new Map();
+    return { add(j, g, mat, mx) {
+      let jm = m.get(j);
+      if (!jm) m.set(j, jm = /* @__PURE__ */ new Map());
+      let l = jm.get(mat);
+      if (!l) jm.set(mat, l = []);
+      const c = g.clone();
+      if (mx) c.applyMatrix4(mx);
+      l.push(c);
+    }, flush() {
+      m.forEach((jm, j) => jm.forEach((l, mat) => {
+        let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false);
+        if (!g) {
+          for (const x of l) {
+            const me2 = new T.Mesh(x, mat);
+            me2.castShadow = true;
+            j.add(me2);
+          }
+          return;
+        }
+        const me = new T.Mesh(g, mat);
+        me.castShadow = true;
+        j.add(me);
+      }));
+    } };
+  }
   const BODY = [{ w: 0.36, t: 0.2, lr: 0.075, ar: 0.045 }, { w: 0.42, t: 0.22, lr: 0.085, ar: 0.05 }, { w: 0.48, t: 0.24, lr: 0.092, ar: 0.058 }, { w: 0.56, t: 0.3, lr: 0.105, ar: 0.062 }];
   const Char = {
     mat(color, rough = 0.7, metal = 0.05, extra) {
@@ -2584,21 +2884,21 @@
       m.castShadow = true;
       return m;
     },
-    // build(app, opts) → character handle
     build(app, o = {}) {
       app = Object.assign({}, DEFAULT_APP, app || {});
       const hero = !!o.hero, detail = o.detail !== false;
       const B = BODY[app.body] || BODY[1];
+      ug();
       const root = new T.Group();
       const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1);
       const h = { group: root, app, hero, a: { mode: "idle", phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
-      const skin = this.mat(SKINS[app.skin % SKINS.length] || app.skinHex || "#d9a37c", 0.55), hairM = this.mat(app.hairColor, 0.5);
+      const SEG = detail ? 18 : 10, skinHex = SKINS[app.skin % SKINS.length] || app.skinHex || "#d9a37c";
+      const skin = this.mat(skinHex, 0.58, 0, { emissive: new C3(skinHex).multiplyScalar(0.06) }), hairM = this.mat(app.hairColor, 0.45, 0.12, { map: hairTex(), bumpMap: hairTex(), bumpScale: 0.6 });
       const suitMap = hero ? suitTex(app.suit, app.c1, app.c2) : null;
-      const topM = hero ? this.mat(16777215, 0.4, 0.25, { map: suitMap }) : this.mat(app.outfitCol, 0.85), botM = hero ? this.mat(16777215, 0.4, 0.25, { map: suitMap }) : this.mat(app.bottomCol, 0.8);
-      if (hero) {
-        topM.map.colorSpace = T.SRGBColorSpace;
-      }
-      const bootM = this.mat(hero ? app.bootsCol : o.shoe || "#2a2a2a", 0.5, hero ? 0.4 : 0.1), gloveM = this.mat(hero ? app.glovesCol : app.skin, 0.5, 0.3);
+      const fab = { roughness: 0.62, metalness: 0.12 };
+      const topM = hero ? this.mat(16777215, 0.42, 0.28, { map: suitMap }) : this.mat(app.outfitCol, 0.88), botM = hero ? this.mat(16777215, 0.42, 0.28, { map: suitMap }) : this.mat(app.bottomCol, 0.85);
+      const bootM = this.mat(hero ? app.bootsCol : o.shoe || "#2a2a2a", 0.45, hero ? 0.45 : 0.1), gloveM = this.mat(hero ? app.glovesCol : skinHex, 0.5, hero ? 0.35 : 0);
+      const accM = hero ? this.mat(app.c2, 0.35, 0.55) : null, glowM = hero ? new T.MeshBasicMaterial({ color: new C3(app.lightning).multiplyScalar(2.2), toneMapped: false }) : null;
       h.mats = { skin, hair: hairM, top: topM, bot: botM };
       const J = (p, x, y, z) => {
         const g = new T.Group();
@@ -2610,294 +2910,268 @@
       h.pelvis = pelvis;
       const spine = J(pelvis, 0, 0.04, 0);
       h.spine = spine;
-      const hips = this.boxm(B.w * 0.9, 0.2, B.t * 0.95, botM);
-      hips.position.y = -0.02;
-      pelvis.add(hips);
-      const torso = this.boxm(B.w, 0.5, B.t, topM);
-      torso.position.y = 0.27;
-      spine.add(torso);
-      h.torso = torso;
-      const chestTop = this.boxm(B.w * 1.06, 0.18, B.t * 1.02, topM);
-      chestTop.position.y = 0.44;
-      spine.add(chestTop);
-      const shW = B.w / 2 + B.ar + 0.015, shY = 0.47;
+      const P = Parts(), add = (j, g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => P.add(j, g, m, MX(x, y, z, rx, ry, rz, sx, sy, sz));
+      const sph = (j, m, r, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => add(j, detail ? UG.sph : UG.sphL, m, x, y, z, rx, ry, rz, r * sx, r * sy, r * sz), bx = (j, m, w, hh, d, x, y, z, rx, ry, rz) => add(j, UG.box, m, x, y, z, rx || 0, ry || 0, rz || 0, w, hh, d);
+      const tk = [{ y: -0.12, rx: B.w * 0.4, rz: B.t * 0.47 }, { y: 0.04, rx: B.w * 0.385, rz: B.t * 0.44 }, { y: 0.18, rx: B.w * 0.44, rz: B.t * 0.49 }, { y: 0.33, rx: B.w * 0.53, rz: B.t * 0.56 }, { y: 0.44, rx: B.w * 0.56, rz: B.t * 0.5 }, { y: 0.51, rx: B.w * 0.42, rz: B.t * 0.4 }, { y: 0.555, rx: B.w * 0.2, rz: B.t * 0.28 }, { y: 0.585, rx: 0.025, rz: 0.025 }];
+      const tr = ringsFrom(tk, 20);
+      P.add(spine, loft(tr.slice().reverse(), SEG, 2.5), topM);
+      const rzAt = (y) => {
+        for (let i = 0; i < tr.length - 1; i++) {
+          if (y >= tr[i].y && y <= tr[i + 1].y) return lerp(tr[i].rz, tr[i + 1].rz, (y - tr[i].y) / (tr[i + 1].y - tr[i].y));
+        }
+        return B.t * 0.5;
+      };
+      const rxAt = (y) => {
+        for (let i = 0; i < tr.length - 1; i++) {
+          if (y >= tr[i].y && y <= tr[i + 1].y) return lerp(tr[i].rx, tr[i + 1].rx, (y - tr[i].y) / (tr[i + 1].y - tr[i].y));
+        }
+        return B.w * 0.5;
+      };
+      const hk = [{ y: 0.07, rx: B.w * 0.41, rz: B.t * 0.45 }, { y: 0, rx: B.w * 0.45, rz: B.t * 0.5, cz: -8e-3 }, { y: -0.09, rx: B.w * 0.46, rz: B.t * 0.52, cz: -0.01 }, { y: -0.16, rx: B.w * 0.4, rz: B.t * 0.45 }, { y: -0.2, rx: B.w * 0.18, rz: B.t * 0.22 }, { y: -0.215, rx: 0.02, rz: 0.02 }];
+      P.add(pelvis, loft(ringsFrom(hk, 14), SEG, 2.4), botM);
       const neck = J(spine, 0, 0.55, 0);
-      const nk = this.limb(0.08, 0.045, 0.05, skin);
-      nk.position.y = 0.06;
-      neck.add(nk);
       const headJ = J(neck, 0, 0.06, 0);
       h.head = headJ;
+      const hood = hero && app.mask >= 2;
+      P.add(neck, loft(ringsFrom([{ y: 0.12, rx: 0.045, rz: 0.045 }, { y: 0.04, rx: 0.05, rz: 0.052 }, { y: -0.04, rx: 0.056, rz: 0.06 }], 6), 10, 2.2), hood ? topM : skin);
+      const shW = B.w / 2 + B.ar + 0.015, shY = 0.47;
+      const sleeveLong = hero || app.outfit !== 0;
+      const ar = B.ar;
+      const uaP = [[0, ar * 1.05], [0.3, ar * 1.16], [0.7, ar * 0.96], [1, ar * 0.86]], faP = [[0, ar * 0.88], [0.22, ar * 0.95], [0.6, ar * 0.76], [1, ar * 0.6]];
+      const uaG = limbGeo(0.3, uaP, detail ? 12 : 8), faG = limbGeo(0.27, faP, detail ? 12 : 8), uaS = limbGeo(0.16, [[0, ar * 1.14], [0.5, ar * 1.26], [1, ar * 1.22]], detail ? 12 : 8);
       const mkArm = (s) => {
         const sh = J(spine, s * shW, shY, 0);
-        sh.add(this.ball(B.ar * 1.35, topM));
-        const ua = this.limb(0.3, B.ar, B.ar * 0.88, !hero && app.outfit === 0 ? skin : topM);
-        sh.add(ua);
+        sph(sh, topM, ar * 1.12, 0, 5e-3, 0, 1, 0.95, 1);
+        P.add(sh, uaG, sleeveLong ? topM : skin);
+        if (!sleeveLong) P.add(sh, uaS, topM);
         const el2 = J(sh, 0, -0.3, 0);
-        el2.add(this.ball(B.ar * 0.95, !hero && app.outfit === 0 ? skin : topM));
-        const la = this.limb(0.27, B.ar * 0.88, B.ar * 0.7, hero ? botM : app.outfit === 0 || app.outfit === 5 ? skin : topM);
-        el2.add(la);
-        const hand = this.ball(B.ar * 0.95, hero ? gloveM : skin, 1, 1.15, 1);
-        hand.position.y = -0.3;
-        el2.add(hand);
+        sph(el2, sleeveLong ? hero ? botM : topM : skin, ar * 0.9, 0, 0, 0);
+        P.add(el2, faG, hero ? botM : sleeveLong ? topM : skin);
+        const hm = hero ? gloveM : skin;
+        const hand = J(el2, 0, -0.3, 0);
+        sph(hand, hm, 0.045, 0, -0.03, 0, 0.85, 1.15, 0.55);
+        if (detail) {
+          for (let i = 0; i < 4; i++) {
+            add(hand, UG.cyl, hm, (i - 1.5) * 0.0165, -0.088, 0.012, 0.35, 0, 0, 85e-4, 0.056, 85e-4);
+          }
+          add(hand, UG.cyl, hm, s * -0.034, -0.045, 0.02, 0.4, 0, s * -0.7, 95e-4, 0.045, 95e-4);
+        } else sph(hand, hm, 0.04, 0, -0.07, 0.01, 0.9, 1.1, 0.6);
         if (hero && app.gloves === 0) {
-          const gl = this.limb(0.12, B.ar * 1, B.ar * 0.85, gloveM);
-          gl.position.y = -0.14;
-          el2.add(gl);
+          P.add(el2, limbGeo(0.12, [[0, ar * 0.7], [0.6, ar * 0.78], [1, ar * 0.9]], 10), gloveM, MX(0, -0.17, 0, 0, 0, 0, 1, 1, 1));
         }
         if (hero && app.suit === 2) {
-          const pad = this.boxm(0.17, 0.12, 0.17, this.mat(app.c2, 0.4, 0.6));
-          pad.position.set(s * 0.02, 0.03, 0);
-          sh.add(pad);
+          sph(sh, accM, 0.095, s * 0.015, 0.025, 0, 1, 0.65, 1.05);
+          bx(el2, accM, 0.1, 0.12, 0.1, 0, -0.08, 0.01);
+        }
+        if (hero && glowM && app.suit !== 4) {
+          const pts = [];
+          for (let i = 0; i <= 8; i++) {
+            const t = i / 8;
+            pts.push(new V3(s * (ar * (1 + 0.1 * Math.sin(t * 3)) + 4e-3), -0.3 * t, 0));
+          }
+          P.add(sh, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 8, 55e-4, 4, false), glowM);
+          const pts2 = [];
+          for (let i = 0; i <= 6; i++) {
+            const t = i / 6;
+            pts2.push(new V3(s * (ar * (0.9 - 0.25 * t) + 4e-3), -0.27 * t, 0));
+          }
+          P.add(el2, new T.TubeGeometry(new T.CatmullRomCurve3(pts2), 6, 5e-3, 4, false), glowM);
         }
         return { sh, el: el2, hand };
       };
       h.aL = mkArm(-1);
       h.aR = mkArm(1);
+      const lr = B.lr;
+      const thP = [[0, lr * 1.22], [0.25, lr * 1.18], [0.7, lr * 0.95], [1, lr * 0.8]], shP = [[0, lr * 0.8], [0.2, lr * 0.88], [0.55, lr * 0.68], [1, lr * 0.52]];
+      const thG = limbGeo(0.46, thP, detail ? 12 : 8, 0.95), shG = limbGeo(0.44, shP, detail ? 12 : 8, 0.95);
       const mkLeg = (s) => {
         const hp = J(pelvis, s * B.w * 0.26, -0.06, 0);
-        hp.add(this.ball(B.lr * 1.05, botM));
-        const th = this.limb(0.46, B.lr, B.lr * 0.8, botM);
-        hp.add(th);
+        P.add(hp, thG, botM);
+        sph(hp, botM, lr * 1.1, 0, 0.01, 0);
         const kn = J(hp, 0, -0.46, 0);
-        kn.add(this.ball(B.lr * 0.8, botM));
-        const sn = this.limb(0.44, B.lr * 0.78, B.lr * 0.6, !hero && app.outfit === 5 && false ? skin : botM);
-        kn.add(sn);
-        const ft = this.boxm(0.1, 0.07, 0.24, bootM);
-        ft.position.set(0, -0.46, 0.05);
-        kn.add(ft);
-        if (hero && (app.boots === 0 || app.boots === 1 || app.boots === 2)) {
-          const bt = this.limb(0.2, B.lr * 0.8, B.lr * 0.7, bootM);
-          bt.position.y = -0.24;
-          kn.add(bt);
-          if (app.boots === 2) {
-            const w = this.boxm(0.02, 0.1, 0.2, this.mat(app.c2, 0.4, 0.5));
-            w.position.set(s * 0.085, -0.3, -0.04);
-            kn.add(w);
-          }
+        sph(kn, botM, lr * 0.82, 0, 0, 5e-3);
+        P.add(kn, shG, botM);
+        const sole = hero || app.boots !== 3 ? bootM : this.mat("#e8e8e8", 0.6);
+        const bt = hero ? app.boots : 3;
+        const fk = [{ y: -0.08, rx: 0.036, rz: 0.04 }, { y: -0.03, rx: 0.046, rz: 0.044 }, { y: 0.07, rx: 0.052, rz: 0.04 }, { y: 0.15, rx: 0.05, rz: 0.028 }, { y: 0.215, rx: 0.036, rz: 0.017 }, { y: 0.235, rx: 0.016, rz: 8e-3 }];
+        const fg = loft(ringsFrom(fk, 10), 10, 2.6);
+        fg.rotateX(Math.PI / 2);
+        P.add(kn, fg, bootM, MX(0, -0.455, -0.02, 0, 0, 0, bt === 1 ? 1.12 : 1, bt === 1 ? 1.12 : 1, 1.02));
+        if (bt !== 3 || true) bx(kn, sole, 0.1, 0.018, 0.27, 0, -0.5, 0.06);
+        if (hero && bt <= 2) {
+          P.add(kn, limbGeo(0.22, [[0, lr * 0.86], [0.5, lr * 0.74], [1, lr * 0.66]].map(([t, r]) => [t, r * (bt === 1 ? 1.12 : 1.04)]), 12, 0.95), bootM, MX(0, -0.22, 0, 0, 0, 0, 1, 1, 1));
+          bx(kn, accM, lr * 1.55, 0.02, lr * 1.55, 0, -0.225, 0);
+        }
+        if (bt === 2 && hero) {
+          bx(kn, accM, 0.014, 0.1, 0.2, s * 0.085, -0.3, -0.05, 0.4);
         }
         if (hero && app.suit === 2) {
-          const kp = this.boxm(0.13, 0.12, 0.08, this.mat(app.c2, 0.4, 0.6));
-          kp.position.set(0, 0, 0.07);
-          kn.add(kp);
+          bx(kn, accM, 0.13, 0.13, 0.08, 0, 0, lr * 0.85);
+        }
+        if (hero && glowM && app.suit !== 4) {
+          const pts = [];
+          for (let i = 0; i <= 8; i++) {
+            const t = i / 8;
+            pts.push(new V3(s * (lr * lerp(1.15, 0.8, t) + 4e-3), -0.46 * t, 0));
+          }
+          P.add(hp, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 8, 55e-4, 4, false), glowM);
+          const p2 = [];
+          for (let i = 0; i <= 6; i++) {
+            const t = i / 6;
+            p2.push(new V3(s * (lr * lerp(0.82, 0.55, t) + 4e-3), -0.2 * t - 0.02, 0));
+          }
+          P.add(kn, new T.TubeGeometry(new T.CatmullRomCurve3(p2), 6, 5e-3, 4, false), glowM);
         }
         return { hp, kn };
       };
       h.lL = mkLeg(-1);
       h.lR = mkLeg(1);
       if (!hero) {
+        const white = this.mat("#f2f4f6", 0.8);
         if (app.outfit === 3) {
-          const coat = this.boxm(B.w * 1.12, 0.62, B.t * 1.15, this.mat("#f2f4f6", 0.8));
-          coat.position.set(0, -0.13, 0);
-          pelvis.add(coat);
-          const c2 = this.boxm(B.w * 1.1, 0.34, B.t * 1.1, this.mat("#f2f4f6", 0.8));
-          c2.position.y = 0.37;
-          spine.add(c2);
+          const ck = [{ y: 0.02, rx: B.w * 0.5, rz: B.t * 0.58 }, { y: -0.25, rx: B.w * 0.56, rz: B.t * 0.62 }, { y: -0.55, rx: B.w * 0.6, rz: B.t * 0.64 }, { y: -0.6, rx: B.w * 0.6, rz: B.t * 0.64 }];
+          P.add(pelvis, loft(ringsFrom(ck, 8), SEG, 2.4), white);
+          bx(spine, white, 0.07, 0.4, 0.02, -0.07, 0.3, rzAt(0.3) + 4e-3, 0, 0, 0.35);
+          bx(spine, white, 0.07, 0.4, 0.02, 0.07, 0.3, rzAt(0.3) + 4e-3, 0, 0, -0.35);
         }
         if (app.outfit === 1) {
-          const hood = this.ball(0.13, topM, 1.1, 0.9, 1);
-          hood.position.set(0, 0.02, -0.08);
-          neck.add(hood);
+          sph(neck, topM, 0.13, 0, 0, -0.07, 1.1, 0.8, 0.9);
+          bx(spine, this.mat("#d8d8d8", 0.9), 8e-3, 0.13, 6e-3, -0.03, 0.4, rzAt(0.4) + 4e-3);
+          bx(spine, this.mat("#d8d8d8", 0.9), 8e-3, 0.13, 6e-3, 0.03, 0.4, rzAt(0.4) + 4e-3);
+          sph(spine, topM, 1, 0, 0.12, rzAt(0.12) + 4e-3, 0.14, 0.06, 0.012);
         }
         if (app.outfit === 2 || app.outfit === 4) {
-          const lap = this.boxm(B.w * 1.08, 0.5, B.t * 1.06, this.mat(app.outfit === 4 ? "#22262e" : app.outfitCol, 0.8));
-          lap.position.y = 0.27;
-          spine.add(lap);
-          const sl = this.boxm(0.1, 0.45, 0.02, this.mat("#e8e8e8", 0.8));
-          sl.position.set(0, 0.28, B.t / 2 + 0.01);
-          spine.add(sl);
-          if (app.outfit === 4) {
-            const tie = this.boxm(0.05, 0.3, 0.02, this.mat("#a02030", 0.6));
-            tie.position.set(0, 0.3, B.t / 2 + 0.03);
-            spine.add(tie);
-          }
+          const lap = this.mat(app.outfit === 4 ? "#22262e" : app.outfitCol, 0.8);
+          bx(spine, this.mat("#e8e8e8", 0.8), 0.1, 0.3, 0.012, 0, 0.38, rzAt(0.38) + 6e-3);
+          bx(spine, lap, 0.09, 0.34, 0.016, -0.075, 0.37, rzAt(0.37) + 0.012, 0, 0, 0.32);
+          bx(spine, lap, 0.09, 0.34, 0.016, 0.075, 0.37, rzAt(0.37) + 0.012, 0, 0, -0.32);
+          if (app.outfit === 4) bx(spine, this.mat(app.outfitCol, 0.5), 0.028, 0.26, 0.012, 0, 0.32, rzAt(0.32) + 0.016);
+          if (app.outfit === 2) bx(spine, lap, B.w * 1, 0.05, B.t * 1, 0, -0.02, 0);
         }
+        if (app.outfit === 0) bx(spine, topM, 0.1, 0.012, 0.01, 0, 0.5, rzAt(0.5) + 2e-3);
+        if (app.outfit === 5) bx(spine, white, 0.012, 0.5, 0.012, 0, 0.28, rzAt(0.28) + 4e-3);
+        bx(pelvis, this.mat("#2a1c14", 0.6, 0.2), B.w * 0.86, 0.035, B.t * 0.9, 0, 0, 0);
       }
       if (hero) {
         const em = new T.Mesh(geo("plane", () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: emblemTex(app.emblem, app.emblemCol, app.c2), transparent: true, toneMapped: false }));
         em.material.color.setScalar(1.4);
         em.scale.set(0.2, 0.2, 1);
-        em.position.set(0, 0.34, B.t / 2 + 0.012);
+        em.position.set(0, 0.34, rzAt(0.34) + 0.016);
         spine.add(em);
-        const belt = this.boxm(B.w * 0.96, 0.06, B.t * 0.98, this.mat(app.c2, 0.4, 0.5));
-        belt.position.y = 0.02;
-        spine.add(belt);
+        P.add(pelvis, loft(ringsFrom([{ y: 0.075, rx: B.w * 0.43, rz: B.t * 0.455 }, { y: 0.05, rx: B.w * 0.44, rz: B.t * 0.465 }, { y: 0, rx: B.w * 0.45, rz: B.t * 0.47 }, { y: -0.01, rx: B.w * 0.44, rz: B.t * 0.46 }], 4), SEG, 2.4), accM);
+        bx(pelvis, glowM, 0.045, 0.035, 0.012, 0, 0.03, B.t * 0.47 + 4e-3);
         if (app.suit === 2) {
-          const pl = this.boxm(B.w * 1, 0.3, B.t * 1.08, this.mat(app.c2, 0.4, 0.6));
-          pl.position.y = 0.34;
-          spine.add(pl);
-          const pl2 = em.clone();
-          pl2.position.z = B.t / 2 + 0.065;
-          spine.add(pl2);
-          em.visible = false;
+          const pl = this.mat(app.c2, 0.4, 0.6);
+          bx(spine, pl, B.w * 0.92, 0.2, 0.02, 0, 0.36, rzAt(0.36) + 6e-3);
+          em.position.z += 0.012;
+          for (const sd of [-1, 1]) sph(spine, pl, 1, sd * (shW - 0.01), shY + 0.02, 0, 0.085, 0.045, 0.085);
+        }
+        if (glowM && app.suit !== 4) for (const sd of [-1, 1]) {
+          const pts = [];
+          for (let i = 0; i <= 8; i++) {
+            const y = lerp(0.46, 0.05, i / 8), th = 1.05, sn = Math.sin(th), cs = Math.cos(th);
+            pts.push(new V3(sd * (rxAt(y) * Math.pow(sn, 0.83) + 4e-3), y, rzAt(y) * Math.pow(cs, 0.83) + 4e-3));
+          }
+          P.add(spine, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 10, 6e-3, 4, false), glowM);
         }
       }
       const fv = [[1, 1, 1], [0.94, 1.06, 0.98], [1.06, 0.97, 1.04], [1, 1, 1.06], [1.04, 0.98, 1]][app.face % 5];
-      const head = this.ball(0.112, skin, fv[0], 1.14 * fv[1], fv[2]);
+      h.fv = fv;
+      const faceMat = hood ? skin : new T.MeshStandardMaterial({ map: faceTex(app, detail ? 1024 : 512), roughness: 0.58, metalness: 0, emissive: new C3(skinHex).multiplyScalar(0.06) });
+      const head = new T.Mesh(headGeo(app.face, detail ? 1 : 0), faceMat);
+      head.scale.set(0.118 * fv[0], 0.134 * fv[1], 0.118 * fv[2]);
       head.position.y = 0.11;
+      head.castShadow = true;
       headJ.add(head);
       h.headMesh = head;
-      const jaw = this.boxm(0.15 * fv[0], 0.07, 0.15 * fv[2], skin);
-      jaw.position.set(0, 0.04, 0.012);
-      headJ.add(jaw);
-      const eyeY = 0.125, hide = hero && app.mask >= 2;
-      if (detail) {
-        const iris = this.mat(app.eye, 0.3), white = this.mat("#eef0f0", 0.4), dark = this.mat("#1a1010", 0.5), glow = hero && app.mask >= 1 ? new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.2), toneMapped: false }) : null;
-        if (!(hero && app.mask >= 4) && !hide) for (const s of [-1, 1]) {
-          const w = this.ball(0.021, white, 1, 0.8, 0.6);
-          w.position.set(s * 0.04, eyeY, 0.098);
-          headJ.add(w);
-          const ir = this.ball(0.012, hero && glow ? glow : iris, 1, 1, 0.5);
-          ir.position.set(s * 0.04, eyeY, 0.113);
-          headJ.add(ir);
-          const br = this.boxm(0.045, 0.01, 0.01, hairM);
-          br.position.set(s * 0.042, eyeY + 0.03, 0.105);
-          br.rotation.z = s * -0.1;
-          headJ.add(br);
-        }
-        if (!hide) {
-          const nose = this.boxm(0.02, 0.04, 0.03, skin);
-          nose.position.set(0, eyeY - 0.03, 0.115);
-          headJ.add(nose);
-          const mo = this.boxm(0.05, 8e-3, 0.01, dark);
-          mo.position.set(0, eyeY - 0.075, 0.1);
-          headJ.add(mo);
-          for (const s of [-1, 1]) {
-            const ear = this.ball(0.02, skin, 0.6, 1.2, 1);
-            ear.position.set(s * 0.115 * fv[0], eyeY - 0.01, 0);
-            headJ.add(ear);
-          }
-        }
+      const eyeY = 0.125, hide = hood;
+      if (!hide) for (const sd of [-1, 1]) {
+        if (detail) sph(headJ, skin, 0.012, sd * 0.113 * fv[0], 0.105, -5e-3, 0.5, 1.4, 1, 0, 0, sd * 0.2);
       }
-      if (!hide && app.facial > 0 && !(hero && app.mask >= 3)) {
-        if (app.facial === 1) {
-          const s = this.ball(0.114, this.mat(app.hairColor, 0.9, 0, { transparent: true, opacity: 0.4 }), fv[0] * 1, 0.7, fv[2]);
-          s.position.y = 0.065;
-          headJ.add(s);
-        }
-        if (app.facial === 2 || app.facial >= 3) {
-          const m = this.boxm(0.075, 0.016, 0.02, hairM);
-          m.position.set(0, eyeY - 0.055, 0.108);
-          headJ.add(m);
-        }
-        if (app.facial === 3) {
-          const g = this.boxm(0.04, 0.05, 0.03, hairM);
-          g.position.set(0, eyeY - 0.12, 0.1);
-          headJ.add(g);
-        }
-        if (app.facial === 4) {
-          const b = this.ball(0.12, hairM, fv[0], 0.65, fv[2] * 1.02);
-          b.position.set(0, 0.055, 0.012);
-          headJ.add(b);
+      if (detail && !hide) {
+        const white = this.mat("#f1efe9", 0.3), iris = this.mat(app.eye, 0.25, 0.1), glow = hero && app.mask >= 1 ? new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.2), toneMapped: false }) : null, pup = new T.MeshBasicMaterial({ color: 328451 }), shine = new T.MeshBasicMaterial({ color: 16777215 });
+        if (!(hero && app.mask >= 4)) for (const sd of [-1, 1]) {
+          const ex = sd * 0.04 * fv[0], ez = 0.089 * fv[2];
+          sph(headJ, white, 0.0205, ex, eyeY, ez, 1, 0.95, 0.9);
+          sph(headJ, glow || iris, 0.0125, ex, eyeY, ez + 0.0125, 1, 1, 0.5);
+          if (!glow) {
+            sph(headJ, pup, 6e-3, ex, eyeY, ez + 0.0195, 1, 1, 0.4);
+            sph(headJ, shine, 28e-4, ex - 45e-4, eyeY + 5e-3, ez + 0.0205, 1, 1, 0.5);
+          }
+          sph(headJ, skin, 0.0235, ex, eyeY + 45e-4, ez - 12e-4, 1.06, 0.7, 1.02, -0.5);
         }
       }
       if (!hide) {
         const hs = app.hair;
-        const cap = (r, sy = 0.62, y = 0.15) => {
-          const g = new T.Mesh(geo("cap" + sy, () => new T.SphereGeometry(1, 14, 8, 0, TAU, 0, Math.PI * sy)), hairM);
-          g.scale.set(r * fv[0], r * 1.14 * fv[1], r * fv[2]);
-          g.position.y = 0.11;
-          g.castShadow = true;
-          headJ.add(g);
-          return g;
+        const R = 0.118;
+        const cap = (sc, thMax, tilt = 0.18, sy = 1, ox = 0, oy = 0.11, oz = 0) => {
+          const g = geo("hcap" + thMax, () => new T.SphereGeometry(1, 22, 12, 0, TAU, 0, Math.PI * thMax));
+          add(headJ, g, hairM, ox, oy, oz, -tilt, 0, 0, R * sc * fv[0], R * sc * 1.14 * fv[1] * sy, R * sc * fv[2]);
         };
-        if (hs === 1) cap(0.114, 0.5);
+        const bl = (w, hh, d, x, y, z, rx = 0, ry = 0, rz = 0) => sph(headJ, hairM, 1, x, y, z, w, hh, d, rx, ry, rz);
+        if (hs === 1) cap(1.015, 0.46, 0.3);
         else if (hs === 2) {
-          cap(0.12, 0.58);
-          const t = this.boxm(0.14, 0.04, 0.06, hairM);
-          t.position.set(0, 0.215, 0.07);
-          headJ.add(t);
+          cap(1.06, 0.48, 0.36);
+          bl(0.085, 0.035, 0.07, 0, 0.215, 0.06, 0.4);
         } else if (hs === 3) {
-          cap(0.12, 0.6);
-          const t = this.boxm(0.17, 0.05, 0.1, hairM);
-          t.position.set(0.02, 0.225, 0.06);
-          t.rotation.z = -0.25;
-          headJ.add(t);
+          cap(1.06, 0.49, 0.38);
+          bl(0.11, 0.04, 0.09, 0.025, 0.225, 0.06, 0.3, 0, -0.3);
+          bl(0.06, 0.03, 0.05, 0.07, 0.2, 0.095, 0.2, 0, -0.5);
         } else if (hs === 4) {
-          cap(0.124, 0.66);
-          const b = this.boxm(0.24, 0.3, 0.07, hairM);
-          b.position.set(0, 0.02, -0.09);
-          headJ.add(b);
-          for (const s of [-1, 1]) {
-            const sd = this.boxm(0.03, 0.2, 0.15, hairM);
-            sd.position.set(s * 0.115, 0.09, -0.02);
-            headJ.add(sd);
-          }
+          cap(1.08, 0.5, 0.4);
+          P.add(headJ, loft(ringsFrom([{ y: 0.12, rx: 0.13, rz: 0.05, cz: -0.1 }, { y: 0, rx: 0.135, rz: 0.06, cz: -0.1 }, { y: -0.14, rx: 0.12, rz: 0.055, cz: -0.095 }, { y: -0.26, rx: 0.085, rz: 0.04, cz: -0.09 }, { y: -0.3, rx: 0.02, rz: 0.015, cz: -0.09 }], 10), 14, 2.2), hairM);
+          for (const sd of [-1, 1]) bl(0.026, 0.12, 0.09, sd * 0.118 * fv[0], 0.07, -0.02, 0, 0, sd * 0.06);
         } else if (hs === 5) {
-          const m = this.boxm(0.04, 0.09, 0.22, hairM);
-          m.position.set(0, 0.23, 0);
-          headJ.add(m);
-          cap(0.112, 0.4);
-        } else if (hs === 6) {
-          cap(0.115, 0.55);
-          for (let i = 0; i < 9; i++) {
-            const a = i / 9 * TAU, b = this.ball(0.05, hairM);
-            b.position.set(Math.cos(a) * 0.09, 0.2 + i % 2 * 0.02, Math.sin(a) * 0.09);
-            headJ.add(b);
+          cap(1, 0.36, 0);
+          for (let i = 0; i < 7; i++) {
+            const t = i / 6, ang = lerp(-0.7, 0.8, t);
+            add(headJ, UG.cone, hairM, 0, 0.11 + Math.cos(ang) * 0.14, Math.sin(ang) * 0.12 - 0.01, ang * 0.9, 0, 0, 0.026, 0.085, 0.026);
           }
-          const t = this.ball(0.06, hairM);
-          t.position.y = 0.245;
-          headJ.add(t);
+        } else if (hs === 6) {
+          cap(1.04, 0.46, 0.3);
+          for (let i = 0; i < 16; i++) {
+            const a = i / 16 * TAU, rr = 0.088 + i % 3 * 8e-3, yy = 0.2 + i % 2 * 0.02 - Math.abs(Math.sin(a)) * 0.01;
+            bl(0.034, 0.034, 0.034, Math.cos(a) * rr * fv[0], yy, Math.sin(a) * rr * fv[2]);
+          }
+          for (let i = 0; i < 5; i++) bl(0.04, 0.04, 0.04, (i - 2) * 0.035, 0.23, i % 2 * 0.04 - 0.01);
         } else if (hs === 7) {
-          cap(0.12, 0.58);
-          const p = this.ball(0.05, hairM);
-          p.position.set(0, 0.17, -0.14);
-          headJ.add(p);
-          const q = this.limb(0.18, 0.035, 0.015, hairM);
-          q.position.set(0, 0.16, -0.15);
-          headJ.add(q);
+          cap(1.06, 0.48, 0.36);
+          bl(0.04, 0.04, 0.04, 0, 0.17, -0.125);
+          const pts = [new V3(0, 0.15, -0.13), new V3(0, 0.06, -0.19), new V3(0, -0.05, -0.2), new V3(0, -0.15, -0.17)];
+          P.add(headJ, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 10, 0.027, 8, false), hairM);
         }
       }
       if (hero && app.mask > 0) {
-        const c1 = this.mat(app.c1, 0.35, 0.3), c2 = this.mat(app.c2, 0.35, 0.4), eyeM = new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.4), toneMapped: false });
+        const c1 = this.mat(app.c1, 0.35, 0.3, { map: null }), c2 = this.mat(app.c2, 0.35, 0.4), eyeM = new T.MeshBasicMaterial({ color: new C3(app.eyeGlow).multiplyScalar(2.4), toneMapped: false });
+        const hb = (sx, sy, sz, ph, y = 0.11) => {
+          const g = geo("hm" + ph, () => new T.SphereGeometry(1, 20, 14, 0, TAU, 0, Math.PI * ph));
+          add(headJ, g, c1, 0, y, 0, 0, 0, 0, 0.112 * fv[0] * sx, 0.128 * fv[1] * sy, 0.112 * fv[2] * sz);
+        };
         if (app.mask === 1) {
-          const b = this.boxm(0.235, 0.05, 0.215, c1);
-          b.position.set(0, eyeY, 0.012);
-          headJ.add(b);
-          for (const s of [-1, 1]) {
-            const e = this.boxm(0.04, 0.02, 0.01, eyeM);
-            e.position.set(s * 0.042, eyeY, 0.111);
-            headJ.add(e);
-          }
+          bx(headJ, c1, 0.236 * fv[0], 0.052, 0.215 * fv[2], 0, eyeY, 0.012);
+          for (const sd of [-1, 1]) bx(headJ, eyeM, 0.042, 0.02, 0.01, sd * 0.042, eyeY + 1e-3, 0.116);
         } else if (app.mask === 2) {
-          const g = new T.Mesh(geo("cap0.8", () => new T.SphereGeometry(1, 16, 10, 0, TAU, 0, Math.PI * 0.8)), c1);
-          g.scale.set(0.12 * fv[0], 0.133 * fv[1], 0.122 * fv[2]);
-          g.position.y = 0.11;
-          g.castShadow = true;
-          headJ.add(g);
-          for (const s of [-1, 1]) {
-            const e = this.boxm(0.045, 0.016, 0.01, eyeM);
-            e.position.set(s * 0.042, eyeY, 0.116);
-            e.rotation.z = s * -0.18;
-            headJ.add(e);
-            const ear = this.boxm(0.02, 0.07, 0.03, c1);
-            ear.position.set(s * 0.06, 0.25, -0.02);
-            ear.rotation.z = s * -0.25;
-            headJ.add(ear);
+          hb(1.07, 1.06, 1.1, 0.78);
+          sph(headJ, c1, 1, 0, 0.022, 5e-3, 0.105 * fv[0], 0.06, 0.1 * fv[2]);
+          for (const sd of [-1, 1]) {
+            bx(headJ, eyeM, 0.05, 0.018, 0.01, sd * 0.04, eyeY, 0.113, 0, 0, sd * 0.12);
           }
-          const fin = this.boxm(0.01, 0.07, 0.16, c2);
-          fin.position.set(0, 0.25, -0.01);
-          headJ.add(fin);
+          bx(headJ, c2, 0.02, 0.06, 0.02, 0, 0.255, 0.04, 0.6);
         } else if (app.mask === 3 || app.mask === 5) {
-          const g = new T.Mesh(geo("ballh", () => new T.SphereGeometry(1, 16, 12)), c1);
-          g.scale.set(0.125 * fv[0], 0.146 * fv[1], 0.13 * fv[2]);
-          g.position.y = 0.11;
-          g.castShadow = true;
-          headJ.add(g);
-          const v = this.boxm(0.19, app.mask === 3 ? 0.07 : 0.035, 0.05, eyeM);
-          v.position.set(0, eyeY, 0.1);
-          headJ.add(v);
-          const crest = this.boxm(0.02, 0.05, 0.2, c2);
-          crest.position.set(0, 0.26, 0);
-          headJ.add(crest);
+          hb(1.07, 1.08, 1.1, 1);
+          sph(headJ, c1, 1, 0, 0.035, 0, 0.11 * fv[0], 0.1, 0.105 * fv[2]);
+          bx(headJ, eyeM, 0.19, app.mask === 3 ? 0.065 : 0.034, 0.05, 0, eyeY, 0.088);
+          if (app.mask === 3) {
+            bx(headJ, c2, 0.02, 0.14, 0.15, 0, 0.23, -0.01);
+          } else {
+            for (const sd of [-1, 1]) bx(headJ, c2, 0.012, 0.07, 0.1, sd * 0.118, 0.1, 0.02);
+          }
         } else if (app.mask === 4) {
-          const v = this.boxm(0.21, 0.045, 0.1, eyeM);
-          v.position.set(0, eyeY, 0.075);
-          headJ.add(v);
-          const band = this.boxm(0.235, 0.06, 0.22, c1);
-          band.position.set(0, eyeY, 0);
-          headJ.add(band);
+          bx(headJ, eyeM, 0.21, 0.045, 0.1, 0, eyeY, 0.078);
+          bx(headJ, c1, 0.235 * fv[0], 0.06, 0.22 * fv[2], 0, eyeY, 0);
         }
       }
+      P.flush();
       root.scale.setScalar(scale);
       h.scale = scale;
       h.shoW = shW;
@@ -7378,7 +7652,7 @@
       this.defs.push(d);
     },
     title(i) {
-      return this.defs[i] ? "M" + (i + 1) + ": " + this.defs[i].title : i >= 15 ? "Open World" : "Prologue";
+      return this.defs[i] ? "M" + (i + 1) + ": " + this.defs[i].title : i >= this.defs.length ? "Open World" : "Prologue";
     },
     reset() {
       if (this.step && this.step.exit) {
@@ -9288,6 +9562,576 @@
       ];
     }
   });
+  (function() {
+    Object.assign(COL, { nina: "#ffb0e0", dray: "#e8a060", kid: "#9ff" });
+    const LT = (base, id, o) => {
+      const b = BOSS_DEFS[base];
+      BOSS_DEFS[id] = Object.assign({}, b, o, { app: Object.assign({}, b.app, o.app || {}) });
+    };
+    LT("overload", "volt", { name: "VOLT", title: "Core Courier", hp: 520, scale: 1.15, col: "#ffd23a", speed: 5.8, app: { c1: "#3a3010", c2: "#ffd23a", mask: 3, lightning: "#ffe06a", eyeGlow: "#ffe06a", emblem: 0 } });
+    LT("overload", "pulse", { name: "PULSE", title: "Grid Breaker", hp: 640, scale: 1.2, col: "#7affc8", speed: 6, app: { c1: "#0a3a30", c2: "#7affc8", mask: 5, lightning: "#7affc8", eyeGlow: "#7affc8", emblem: 4 }, immune: ["lightning", "storm"] });
+    LT("frostbite", "icicle", { name: "ICICLE", title: "Cold Chain Enforcer", hp: 560, scale: 1.05, col: "#cfeeff", app: { c1: "#223a50", c2: "#dff6ff", mask: 4, emblem: 4 } });
+    LT("rupture", "wrecker", { name: "WRECKER", title: "Dockyard Demolisher", hp: 700, scale: 1.45, col: "#ff8a3a", app: { c1: "#3a2010", c2: "#ff8a3a", mask: 4, emblem: 6 } });
+    LT("mirage", "echo", { name: "ECHO", title: "Voice of the Syndicate", hp: 520, col: "#ff9ae8", app: { c1: "#3a1a3a", c2: "#ff9ae8", mask: 1, emblem: 5 } });
+    LT("deadlock", "slipstream", { name: "SLIPSTREAM", title: "Rogue Racer", hp: 620, scale: 1.05, col: "#5aaaff", speed: 9, app: { c1: "#10243a", c2: "#5aaaff", mask: 3, lightning: "#8acaff", eyeGlow: "#8acaff", emblem: 3 } });
+    LT("gravitas", "hex", { name: "HEX", title: "Gravity Witch", hp: 760, scale: 1.3, col: "#ff6ae0", app: { c1: "#2a0a2a", c2: "#ff6ae0", mask: 2, lightning: "#ff8ae8", eyeGlow: "#ff8ae8", emblem: 7 } });
+    Object.assign(NPC_APPS, { nina: { name: "Nina Okafor", skin: 5, body: 0, height: 0.35, hair: 6, hairColor: "#120a06", outfit: 2, outfitCol: "#8a2a4a", bottomCol: "#1c1c24", facial: 0, face: 2 } });
+    const _dp = {};
+    const DPt = (dist, n = 0) => {
+      if (!_dp[dist]) {
+        const l2 = [];
+        for (let i = 1; i < NB - 1; i++) for (let j = 1; j < NB - 1; j++) if (districtOf(i, j) === dist) l2.push([i, j]);
+        _dp[dist] = l2;
+      }
+      const l = _dp[dist];
+      const c = l[(n * 7 + 3) % l.length];
+      return GP(bc(c[0]) - 60, bc(c[1]) - 60);
+    };
+    const city = (time, wx, storm) => function() {
+      if (G.interior) World.exitInterior();
+      G.noOutfit = false;
+      Player.setHero(true, true);
+      Missions.noChange = false;
+      Missions.lockDoors = false;
+      World.freezeTime = false;
+      World.stormLock = !!storm;
+      World.setTime(time);
+      World.setWeather(wx, true);
+      if (G.dimension !== "city") World.setDimension("city");
+    };
+    const cs = (list) => S.cut(typeof list === "function" ? list : () => list);
+    const ob = /* @__PURE__ */ (() => {
+      let last = "";
+      return (t, d) => {
+        const k = t + d;
+        if (k !== last) {
+          last = k;
+          UI.objective(t, d);
+        }
+      };
+    })();
+    const site = (title, at, squad, useLabel, o = {}) => ({ text: title, desc: o.desc || "Clear the guards, then secure the objective", enter() {
+      this.p = at();
+      this.g = "s" + Math.random();
+      this.done = false;
+      this.fin = false;
+      this.item = null;
+      G.waypoints = [{ pos: this.p, color: "#ffd23a" }];
+      this.spawned = false;
+    }, update() {
+      const d = Math.hypot(Player.pos.x - this.p.x, Player.pos.z - this.p.z);
+      if (!this.spawned && d < 70) {
+        this.spawned = true;
+        for (const s of squad) for (let k = 0; k < (s[3] || 1); k++) {
+          const q = this.p.clone().add(v3(s[1] + rnd(-4, 4), 0, s[2] + rnd(-4, 4)));
+          q.y = groundHeight(q.x, q.z);
+          Foes.spawn(s[0], q, { group: this.g, aware: true });
+        }
+        UI.feed("Hostiles at the objective");
+      }
+      if (this.spawned && !this.item && Foes.countAlive(this.g) === 0) {
+        const self = this;
+        this.item = addI({ pos: this.p.clone().add(v3(0, 1, 0)), label: useLabel, radius: 4, my: 2, onUse: (it) => {
+          Interact.remove(it);
+          FX.ring(self.p, 6741503, 10, 0.6);
+          if (o.onUse) o.onUse(self);
+          self.fin = true;
+        } });
+        G.waypoints = [{ pos: this.p, color: "#7fff7f" }];
+        ob(title, "Interact with the objective");
+      }
+      return this.fin;
+    }, exit() {
+      G.waypoints = [];
+      Foes.clear(this.g);
+    } });
+    const rescue = (title, at, n, o = {}) => ({ text: title, desc: o.desc || "Reach each civilian and pull them to safety", enter() {
+      const b = this.base = at();
+      this.saved = 0;
+      this.t = o.time || 0;
+      this.fx = [];
+      for (let i = 0; i < n; i++) {
+        const p = b.clone().add(v3(rnd(-12, 12), 0, rnd(-12, 12)));
+        p.y = groundHeight(p.x, p.z);
+        const c = NPCs.civilian(p, "help", { tag: "m" });
+        addI({ pos: p.clone().add(v3(0, 1, 0)), label: o.label || "Rescue civilian", radius: 3, my: 2, onUse: (it) => {
+          Interact.remove(it);
+          c.mode = "flee";
+          c.fleeFrom = b.clone();
+          c.flee = 8;
+          c.locked = false;
+          this.saved++;
+          G.stats.saved = (G.stats.saved || 0) + 1;
+          Prog.addXP(25, p.clone().add(v3(0, 2, 0)));
+          UI.objective(title, this.saved + "/" + n + " rescued");
+        } });
+      }
+      if (o.fire) for (let i = 0; i < 4; i++) this.fx.push(FX.fireAt(b.clone().add(v3(rnd(-12, 12), 0, rnd(-12, 12))), 1.6));
+      G.waypoints = [{ pos: b, color: "#4ad8ff" }];
+      if (this.t) Missions.timerFn = () => Math.max(0, Math.ceil(this.t)) + "s";
+    }, update(dt) {
+      if (this.t) {
+        this.t -= dt;
+        if (this.t <= 0) {
+          Rep.add(-1, "Civilians lost");
+          UI.toast("TOO SLOW", "Not everyone made it out", "bad");
+          return true;
+        }
+      }
+      return this.saved >= n;
+    }, exit() {
+      Missions.timerFn = null;
+      UI.timer(null);
+      G.waypoints = [];
+      this.fx.forEach((f) => f.on = false);
+      NPCs.clearTag("m");
+    } });
+    const hold = (title, at, secs, squads, o = {}) => ({ text: title, desc: o.desc || "Stay inside the marked zone and hold out", enter() {
+      this.p = at();
+      this.t = secs;
+      this.g = "h" + Math.random();
+      this.sp = 3;
+      this.pulse = 0;
+      G.waypoints = [{ pos: this.p, color: "#ffd23a" }];
+    }, update(dt) {
+      const inz = Math.hypot(Player.pos.x - this.p.x, Player.pos.z - this.p.z) < (o.r || 30);
+      if (inz) this.t -= dt;
+      this.pulse -= dt;
+      if (this.pulse <= 0) {
+        this.pulse = 1.6;
+        FX.ring(this.p, inz ? 6750105 : 16734794, o.r || 30, 0.7);
+      }
+      this.sp -= dt;
+      if (this.sp <= 0 && Foes.countAlive(this.g) < (o.max || 9)) {
+        this.sp = o.every || 10;
+        for (const s of pick(squads)) for (let k = 0; k < (s[1] || 1); k++) {
+          const a = rnd(0, TAU), r = rnd(30, 42);
+          const q = this.p.clone().add(v3(Math.cos(a) * r, 0, Math.sin(a) * r));
+          q.y = groundHeight(q.x, q.z);
+          Foes.spawn(s[0], q, { group: this.g, aware: true });
+        }
+      }
+      ob(title, inz ? "Hold the zone: " + Math.ceil(this.t) + "s" : "Return to the zone!");
+      return this.t <= 0;
+    }, exit() {
+      Foes.clear(this.g);
+      G.waypoints = [];
+    } });
+    const clues = (title, pts, texts) => ({ text: title, desc: "Scan each marked location (0/" + pts.length + ")", enter() {
+      this.n = 0;
+      const P = pts();
+      P.forEach((p, i) => {
+        addI({ pos: p.clone().add(v3(0, 1, 0)), label: "Scan evidence", radius: 3.5, my: 2, onUse: (it) => {
+          Interact.remove(it);
+          this.n++;
+          G.waypoints = G.waypoints.filter((w) => w.pos !== p);
+          FX.ring(p, 6741503, 8, 0.6);
+          UI.objective(title, "Scan each marked location (" + this.n + "/" + P.length + ")");
+          UI.toast("CLUE FOUND", texts[i % texts.length], "info");
+          Prog.addXP(30, p.clone().add(v3(0, 2, 0)));
+        } });
+      });
+      G.waypoints = P.map((p) => ({ pos: p, color: "#ffd23a" }));
+    }, update() {
+      return this.n >= pts().length;
+    }, exit() {
+      G.waypoints = [];
+    } });
+    const raceStep = (name, kind, pts, limit) => ({ text: name, desc: "Pass every ring before time runs out", enter() {
+      this.fin = false;
+      const self = this;
+      this.r = { id: "x" + Math.random().toString(36).slice(2), name, kind, pts: pts.map((p) => p.clone()), limit, onFinish() {
+        self.fin = true;
+      }, onFail() {
+        UI.toast("RETRY", "Restarting the run\u2026", "info");
+        Timers.after(1.5, () => {
+          if (Missions.step === self && !self.fin) Races.start(self.r);
+        });
+      } };
+      Races.start(this.r);
+    }, update() {
+      return this.fin;
+    }, exit() {
+      Races.stop();
+    } });
+    const convoy = (title, at, n, speed, limit) => ({ text: title, desc: "Ram, throw or wreck every target vehicle", enter() {
+      const p = at();
+      this.cars = [];
+      for (let i = 0; i < n; i++) this.cars.push(chaseCar(p.clone().add(v3((i - n / 2) * 24, 0, i % 2 * 40 - 20)), speed + i * 2));
+      this.t = 0;
+    }, update(dt) {
+      this.t += dt;
+      G.waypoints = this.cars.filter((c) => !c.thrown && c.wreck <= 0).map((c) => ({ pos: c.pos, color: "#ff5a4a" }));
+      if (this.t > (limit || 150)) {
+        this.cars.forEach((c) => c.removed = true);
+        return true;
+      }
+      return this.cars.every((c) => c.thrown || c.wreck > 0 || c.hp <= 0);
+    }, exit() {
+      this.cars.forEach((c) => {
+        c.persistent = false;
+        c.mode = "normal";
+      });
+      G.waypoints = [];
+    } });
+    const loopPts = (cx, cz, r, k) => {
+      const a = [];
+      for (let i = 0; i <= k; i++) {
+        const t = i % k / k * TAU;
+        a.push(GP(Math.round((cx + Math.cos(t) * r) / 120) * 120, Math.round((cz + Math.sin(t) * r) / 120) * 120));
+      }
+      return a;
+    };
+    const stmt = (flagKey, title, opts) => ({ text: title, quiet: true, enter() {
+      this.fin = false;
+      UI.choice(title, opts.map((o) => ({ label: o[0], desc: o[1] })), (i) => {
+        G.prog.choices[flagKey] = i;
+        const o = opts[i];
+        if (o[2]) o[2]();
+        this.fin = true;
+        G.state = "play";
+      });
+    }, update() {
+      return this.fin;
+    } });
+    const def = (afterTitle, d) => {
+      const i = Missions.defs.findIndex((x) => x.title === afterTitle);
+      if (i < 0) {
+        Missions.defs.push(d);
+        return;
+      }
+      Missions.defs.splice(i + 1, 0, d);
+    };
+    const lt = (id, at, o = {}) => S.boss(id, at, Object.assign({ desc: "A lieutenant of the syndicate \u2014 study the telegraphs." }, o));
+    def("A Hero Is Born", {
+      title: "Rookie Season",
+      desc: "Three districts, three crises. Meridian is watching the new hero.",
+      xp: 480,
+      rep: 6,
+      news: ["THE BLUR KEEPS SHOWING UP", "Citizens in three districts report the same red streak stopping crimes within minutes of each other."],
+      setup: city(16, 0),
+      steps() {
+        return [
+          cs(() => [say("Det. Maya Torres", '(radio) "Okay, hero. Three calls, three districts, all at once. Think of it as an audition."', COL.maya), say("Marcus Reed", '(radio) "Cross says your stamina will keep up \u2014 barely. Stay hydrated. I mean it."', COL.marcus)]),
+          waves("Old Meridian: break up the protection racket", [[["thug", 0, 0, 4]], [["thug", 0, 0, 3], ["gangster", 8, 6, 2]]], { at: () => DPt("old", 1) }),
+          rescue("Foundry Row: warehouse fire", () => DPt("industrial", 2), 5, { fire: true, time: 100, desc: "Get everyone out before the roof comes down" }),
+          waves("Harbor: stop the dock ambush", [[["gangster", 0, 0, 4]], [["merc", 0, 0, 2], ["gangster", 8, 6, 2]]], { at: () => DPt("harbor", 1) }),
+          cs(() => [say("Nina Okafor", '"Excuse me! Nina Okafor, Meridian Ledger \u2014 is that really you? Who are you? Why are you doing this?"', COL.nina)]),
+          stmt("a1", "HOW DO YOU ANSWER?", [['"Someone who can help."', "Humble and warm. Citizens warm to you.", () => Rep.add(2, "Good press")], ['"Ask the police."', "Mysterious. The press digs deeper.", () => {
+          }], [`"I'm the one who got hit by the lightning."`, "Honest, and a little reckless.", () => {
+            Rep.add(1);
+            G.prog.trust = clamp(G.prog.trust - 2, 0, 100);
+          }]]),
+          waves("Downtown: the crew regroups", [[["thug", 0, 0, 5]], [["enhanced", 0, 0, 1], ["thug", 6, 6, 2]]], { at: () => DPt("downtown", 2) }),
+          cs(() => [say("Det. Maya Torres", `(radio) "That's three out of three. The mayor wants to meet the Blur. Don't worry \u2014 I told her you're shy."`, COL.maya), say(ALIAS(), `"Tell her I'm busy."`, COL.player)])
+        ];
+      }
+    });
+    def("Rookie Season", {
+      title: "The Courier War",
+      desc: "Stolen Horizon cores are moving by drone and van. Cut the supply line.",
+      xp: 560,
+      rep: 4,
+      news: ["SUPPLY LINE SEVERED", "A drone-courier network moving stolen power cores was dismantled overnight."],
+      setup: city(11, 0),
+      steps() {
+        return [
+          cs(() => [say("Marcus Reed", `(radio) "I've tracked the stolen cores. They're being moved by drone relay and delivery vans. If you're fast enough to catch the relay \u2014 we can trace it home."`, COL.marcus), say(ALIAS(), '"Fast enough is kind of my thing."', COL.player)]),
+          raceStep("Catch the drone relay", "Pursuit", loopPts(0, 0, 360, 6), 56),
+          waves("Shoot down the courier drones", [[["drone", 0, 0, 5]], [["drone", 0, 0, 4], ["gangster", 10, 8, 3]]], { at: () => DPt("downtown", 4) }),
+          convoy("Stop the courier vans", () => PO("plaza", 0, 30), 3, 28, 150),
+          S.goto(() => DPt("harbor", 3), "Follow the trail to the depot", { r: 30, desc: "Harbor District depot" }),
+          cs(() => [say("Volt", '"Courier. Collector. Customer service. I handle it all \u2014 and I do not take returns."', "#ffd23a"), say(ALIAS(), `"Then I'll leave a complaint."`, COL.player)]),
+          lt("volt", () => DPt("harbor", 3), { desc: "Volt is conductive \u2014 avoid pooled water and use melee when he's charged." }),
+          cs(() => [say("Marcus Reed", `(radio) "The depot ledger names a buyer: Dray. Runs a crew called the Halcyons. I'll start digging."`, COL.marcus)])
+        ];
+      }
+    });
+    def("City Under Siege", {
+      title: "Blackout",
+      desc: "Overload's cores power a crew that's about to black out the city. Shut them down.",
+      xp: 700,
+      rep: 5,
+      news: ["POWER RESTORED TO FOUNDRY ROW", "The Halcyon crew's stolen generators were seized by a masked hero."],
+      setup: city(22, 1),
+      steps() {
+        return [
+          cs(() => [say("Dr. Elena Cross", `"Those cores aren't stable. If they're wired into the grid, one bad surge and half the city goes dark."`, COL.cross), say("Det. Maya Torres", `(radio) "A man named Dray is bragging about it on the crew's radio. Four generators, four crews. I can't send my people in there."`, COL.maya)]),
+          site("Foundry generator (1/4)", () => DPt("industrial", 0), [["thug", 0, 0, 3], ["gangster", 8, 4, 2]], "Overload the generator"),
+          site("Foundry generator (2/4)", () => DPt("industrial", 3), [["gangster", 0, 0, 3], ["merc", 8, 4, 1]], "Overload the generator"),
+          site("Foundry generator (3/4)", () => DPt("industrial", 5), [["merc", 0, 0, 2], ["shield", 8, 4, 1], ["gangster", -6, 3, 2]], "Overload the generator"),
+          site("Foundry generator (4/4)", () => DPt("industrial", 7), [["shield", 0, 0, 2], ["merc", 8, 4, 2], ["enhanced", -8, 3, 1]], "Overload the generator"),
+          hold("Defend the substation while Marcus reroutes power", () => PO("substation", 0, 6), 50, [[["drone", 4]], [["gangster", 4]], [["merc", 2], ["thug", 2]]], { r: 32, every: 8 }),
+          cs(() => [say("Pulse", `"You flipped my switches. Do you know how long I've waited for the lights to go out?"`, "#7affc8"), say(ALIAS(), '"Dark is overrated."', COL.player)]),
+          lt("pulse", () => PO("substation", 0, 6), { desc: "Pulse emits arcing waves \u2014 time your dodges between discharges." }),
+          cs(() => [say("Marcus Reed", `(radio) "Grid's stable. Meridian says thanks \u2014 and I say don't do that to me again."`, COL.marcus)])
+        ];
+      }
+    });
+    def("The Man in Violet", {
+      title: "Press Conference",
+      desc: "A rally at Founders Plaza becomes a hostage crisis. The Halcyons want a spotlight.",
+      xp: 820,
+      rep: 5,
+      news: ["HOSTAGES FREED AT FOUNDERS PLAZA", "Echo, the Halcyons' spokesperson, was apprehended after a plaza standoff."],
+      setup: city(13, 0),
+      steps() {
+        return [
+          cs(() => [say("Nina Okafor", `(phone) "It's Nina. I got your number from a pigeon. Founders Plaza \u2014 masked gunmen took the mayor's rally. They're streaming it."`, COL.nina), say("Det. Maya Torres", '(radio) "Confirmed. Nobody gets in or out. ' + ALIAS() + ' \u2014 hostages first."', COL.maya)]),
+          S.goto(() => PO("plaza", 0, 50), "Reach Founders Plaza", { r: 40 }),
+          waves("Neutralise the hostage-takers", [[["thug", 0, 0, 4], ["gangster", 10, 4, 3]], [["merc", 0, 0, 3], ["shield", 8, 4, 2]]], { at: () => PO("plaza", 0, 0) }),
+          rescue("Free the hostages", () => PO("plaza", 0, 0), 6, { desc: "Pull each hostage out of the crossfire" }),
+          cs(() => [say("Echo", `(from the stage) "Meridian! Your hero is late \u2014 but let's give them a round of applause. Tell them how fast the truth is, hero."`, "#ff9ae8"), say(ALIAS(), '"Fast enough."', COL.player)]),
+          lt("echo", () => PO("plaza", 0, 0), { desc: "Echo creates decoys. Hit the real one \u2014 it casts the shadow." }),
+          stmt("a4", "THE CAMERAS ARE ROLLING", [['"The city is safe. Go home."', "Calm and steady.", () => Rep.add(3, "Spoke to the city")], ['"Horizon built this. Ask Vale."', "Confrontational \u2014 it will stir things up.", () => {
+            G.prog.trust = clamp(G.prog.trust - 3, 0, 100);
+            Rep.add(1);
+          }], ["Say nothing and vanish.", "The mystery grows.", () => {
+          }]]),
+          cs(() => [say("Nina Okafor", `"Off the record? That was the best thing I've ever filmed. On the record \u2014 I'm going to need a better name than \u2018the Blur\u2019."`, COL.nina)])
+        ];
+      }
+    });
+    def("Breaking Point", {
+      title: "Smuggler's Tide",
+      desc: "The Halcyons are shipping stolen tech out of the docks tonight.",
+      xp: 940,
+      rep: 4,
+      news: ["DOCKSIDE RAID", "Stolen Horizon equipment recovered after a night-time clash at the Meridian docks."],
+      setup: city(23, 1),
+      steps() {
+        return [
+          cs(() => [say("Marcus Reed", `(radio) "Manifest says a freighter leaves at midnight. The crates aren't machinery \u2014 they're cores. Thousands of them."`, COL.marcus), say("Det. Maya Torres", `(radio) "Dray is on that ship. He's been a ghost for years. Don't let him sail."`, COL.maya)]),
+          S.goto(() => PO("docks", 0, 40), "Reach the dock gates", { r: 40 }),
+          waves("Clear the container yard", [[["gangster", 0, 0, 4], ["thug", 8, 4, 3]], [["merc", 0, 0, 3], ["scientist", 10, 4, 2]], [["shield", 0, 0, 2], ["merc", 8, 4, 2], ["enhanced", -8, 4, 1]]], { at: () => PO("docks", 0, 0) }),
+          clues("Find the shipping manifest", () => [PO("docks", 30, 10), PO("docks", -30, -10), PO("docks", 0, -35)], ["Crate labelled in Horizon's typeface.", "A chain of custody ending in a foundation account.", "Dray's signature on the bill of lading."]),
+          convoy("Stop the loader trucks", () => PO("docks", 0, 60), 3, 26, 140),
+          cs(() => [say("Wrecker", `"Dray pays me to break things. Right now, that's you."`, "#ff8a3a")]),
+          lt("wrecker", () => PO("docks", 0, 0), { desc: "Wrecker slams the ground \u2014 jump the shockwaves and punish the recovery." }),
+          rescue("Free the trapped dockworkers", () => PO("docks", 30, 0), 4, { fire: true, time: 80 }),
+          cs(() => [say("Dray", `(radio) "Clever. You're not the first hero I've buried, you know. You're just the fastest."`, COL.dray), say(ALIAS(), `"Then I'll see you before you finish that sentence."`, COL.player)])
+        ];
+      }
+    });
+    def("Fractured Time", {
+      title: "Cold Case",
+      desc: "Maya has a case file she never closed. Time to open it.",
+      xp: 1e3,
+      rep: 4,
+      news: ["FIFTEEN-YEAR-OLD CASE REOPENED", "Evidence from a cold case implicates the Halcyon syndicate's founder."],
+      setup: city(18, 0),
+      steps() {
+        return [
+          cs(() => [say("Det. Maya Torres", `"Fifteen years ago my brother vanished near the old foundry. Dray's crew did it \u2014 I know it. Now I have a hero who can run a lead down in an afternoon."`, COL.maya), say(ALIAS(), '"Where do we start?"', COL.player), say("Det. Maya Torres", '"Four places. He kept ledgers. Be careful \u2014 people still protect them."', COL.maya)]),
+          clues("Gather evidence across the city", () => [DPt("old", 2), DPt("heights", 1), DPt("park", 3), DPt("downtown", 5)], ["A ledger page, ink faded but legible.", "A photograph from the foundry \u2014 five people, one circled.", "A key to a locker that no longer exists.", `A note in Dray's handwriting: "Keep the girl quiet."`]),
+          waves("Ambush: someone tipped them off", [[["thug", 0, 0, 5], ["gangster", 8, 4, 3]], [["merc", 0, 0, 3], ["enhanced", 8, 4, 1]]], { at: () => DPt("old", 2) }),
+          cs(() => [say("Icicle", `"Maya Torres. You came all this way for answers? I'm the answer."`, "#cfeeff"), say("Det. Maya Torres", `(radio) "He's one of Dray's old crew. He knows. Take him alive."`, COL.maya)]),
+          lt("icicle", () => DPt("old", 2), { desc: "Icicle freezes the ground \u2014 keep moving and strike between dashes." }),
+          cs(() => [say("Icicle", `"Your brother was an accident, detective. Dray wasn't even there. You're chasing the wrong man."`, "#cfeeff"), say("Det. Maya Torres", '"\u2026Then who?"', COL.maya)])
+        ];
+      }
+    });
+    def("The Betrayal", {
+      title: "Safehouses",
+      desc: "Strike teams are hunting the rest of the Nexus crew. Reach them first.",
+      xp: 1100,
+      rep: 4,
+      news: ["NEXUS CREW SAFE", "Three secret safehouses were attacked simultaneously. All residents were evacuated."],
+      setup: city(2, 1),
+      steps() {
+        return [
+          cs(() => [say("Marcus Reed", `(radio, panting) "They're at the safehouses \u2014 Cross's old team. Three locations. I can reach one. You have to get the other two."`, COL.marcus), say("Det. Maya Torres", `(radio) "I'll take Marcus. Run, ` + ALIAS() + '."', COL.maya)]),
+          site("Safehouse Alpha", () => DPt("old", 5), [["merc", 0, 0, 3], ["gangster", 8, 4, 2]], "Open the safehouse door"),
+          rescue("Evacuate Alpha's residents", () => DPt("old", 5), 3, { time: 70, desc: "Strike team inbound \u2014 move fast" }),
+          site("Safehouse Bravo", () => DPt("heights", 4), [["shield", 0, 0, 2], ["merc", 8, 4, 2]], "Open the safehouse door"),
+          rescue("Evacuate Bravo's residents", () => DPt("heights", 4), 3, { time: 70 }),
+          cs(() => [say("Hex", '"The gravity of a situation, hero. It pulls everything down."', "#ff6ae0"), say(ALIAS(), '"Not everything."', COL.player)]),
+          lt("hex", () => DPt("heights", 4), { desc: "Hex creates gravity wells. Keep your distance from the dark spheres." }),
+          cs(() => [say("Marcus Reed", `(radio) "Everyone's out. All of them. Cross's team is safe. Come home."`, COL.marcus)])
+        ];
+      }
+    });
+    def("The Speedster War", {
+      title: "Grand Prix",
+      desc: "An underground race decides who runs the Velocity Field. Win it.",
+      xp: 1200,
+      rep: 5,
+      news: ["UNDERGROUND SPEEDSTER RACE", "A high-speed street race tore across Meridian before dawn. The winner was a masked hero."],
+      setup: city(4.5, 0),
+      steps() {
+        return [
+          cs(() => [say("Slipstream", `(broadcast) "Meridian. I'm calling it. The Grand Prix. Three legs, one winner. The loser stays out of the Field for good. Hero \u2014 you in?"`, "#5aaaff"), say(ALIAS(), `"I'm in."`, COL.player)]),
+          raceStep("Leg 1: Downtown Dash", "Street Race", loopPts(0, 0, 480, 6), 60),
+          raceStep("Leg 2: Harbor Sprint", "Street Race", [GP(1080, 1200), GP(840, 1320), GP(600, 1200), GP(360, 1320), GP(120, 1200)], 52),
+          waves("Rivals attack between legs", [[["speedster", 0, 0, 2]], [["speedster", 0, 0, 2], ["enhanced", 8, 4, 1]]], { at: () => DPt("downtown", 6) }),
+          raceStep("Leg 3: The Old Meridian Circuit", "Time Trial", [GP(-840, 480), GP(-840, 840), GP(-480, 840), GP(-480, 480), GP(-840, 480)], 44),
+          cs(() => [say("Slipstream", `"Not bad. Not good enough, though. Let's settle it properly."`, "#5aaaff")]),
+          lt("slipstream", () => DPt("old", 6), { desc: "Slipstream blinks and dashes. Stay close and counter his dashes." }),
+          cs(() => [say("Slipstream", '"\u2026Fast. Really fast. The Field is yours, for now."', "#5aaaff")])
+        ];
+      }
+    });
+    def("The Last Tomorrow", {
+      title: "Echoes of Tomorrow",
+      desc: "Fragments of the dead future leak into the present. Seal them.",
+      xp: 1300,
+      rep: 4,
+      news: ["TIME-LIKE ANOMALIES REPORTED", "Residents describe sudden bursts of ruined streets and silent skies before the city snaps back to normal."],
+      setup: city(19, 2, true),
+      steps() {
+        return [
+          cs(() => [say("Dr. Elena Cross", `"The Null's future is bleeding into our timeline. Small tears \u2014 echoes. Each one will spawn the same kind of horrors you saw there."`, COL.cross), say(ALIAS(), '"How many?"', COL.player), say("Dr. Elena Cross", `"Three. Maybe four. I'll mark them."`, COL.cross)]),
+          site("Seal the first tear", () => DPt("downtown", 7), [["speedster", 0, 0, 2], ["enhanced", 8, 4, 1]], "Seal the tear", { desc: "Break the hostile echo to reach the tear" }),
+          site("Seal the second tear", () => DPt("harbor", 5), [["enhanced", 0, 0, 2], ["merc", 8, 4, 2], ["speedster", -8, 4, 1]], "Seal the tear"),
+          site("Seal the third tear", () => DPt("heights", 6), [["speedster", 0, 0, 2], ["enhanced", 8, 4, 2], ["shield", -8, 4, 2]], "Seal the tear"),
+          hold("Hold the line against the Echo surge", () => PO("overlook", 0, 0), 55, [[["speedster", 2], ["drone", 2]], [["enhanced", 2], ["merc", 2]]], { r: 34, every: 9 }),
+          cs(() => [say("Pulse", '"The future wants the lights off, hero. It always has."', "#7affc8")]),
+          lt("pulse", () => PO("overlook", 0, 0), { hpMul: 1.15, desc: "He's stronger than when you last met \u2014 and so are you." }),
+          cs(() => [say("Dr. Elena Cross", '"The tears are sealed. For now. The Architect is rewriting something bigger."', COL.cross)])
+        ];
+      }
+    });
+    def("Into the Velocity Field", {
+      title: "Pressure Points",
+      desc: "The Architect's influence is breaking the city's infrastructure. Reinforce the pressure points.",
+      xp: 1450,
+      rep: 4,
+      news: ["INFRASTRUCTURE CRISIS AVERTED", "Four city-wide systems were stabilised during a storm by Meridian's fastest responder."],
+      setup: city(21, 1, true),
+      steps() {
+        return [
+          cs(() => [say("Marcus Reed", `(radio) "The Architect's pushing on the weakest points of the city: water, power, bridges, the monorail. Four sites. Stabilise each or the whole thing cascades."`, COL.marcus)]),
+          site("Water main", () => DPt("old", 8), [["merc", 0, 0, 3], ["scientist", 8, 4, 2]], "Stabilise the pressure valve"),
+          site("Power relay", () => DPt("industrial", 9), [["shield", 0, 0, 2], ["merc", 8, 4, 2], ["drone", -8, 4, 3]], "Stabilise the relay"),
+          site("Bridge anchor", () => PO("bridge", 0, 30), [["enhanced", 0, 0, 2], ["merc", 8, 4, 2], ["speedster", -8, 4, 1]], "Reinforce the anchor"),
+          site("Monorail junction", () => DPt("downtown", 9), [["enhanced", 0, 0, 2], ["shield", 8, 4, 2], ["scientist", -8, 4, 2]], "Stabilise the junction"),
+          hold("Hold the cascade while Marcus rebalances the grid", () => PO("plaza", 0, 0), 60, [[["speedster", 2], ["enhanced", 1]], [["merc", 3], ["drone", 3]]], { r: 34, every: 9, max: 10 }),
+          cs(() => [say("Wrecker", `"Dray pays double for a hero's head now. Hold still."`, "#ff8a3a")]),
+          lt("wrecker", () => PO("plaza", 0, 0), { hpMul: 1.3, desc: "Wrecker is back and angrier. Same pattern \u2014 more of it." }),
+          cs(() => [say("Dr. Elena Cross", `"All four systems are stable. You've bought us time. Use it."`, COL.cross)])
+        ];
+      }
+    });
+    def("Pressure Points", {
+      title: "Eve of the Storm",
+      desc: "The last night before the Architect makes his move. Evacuate, defend, and rematch the syndicate's best.",
+      xp: 1600,
+      rep: 5,
+      news: ["CITY EVACUATION", "Meridian's districts were evacuated overnight as an unprecedented storm formed above Horizon Dynamics."],
+      setup: city(0.5, 1, true),
+      steps() {
+        return [
+          cs(() => [say("Det. Maya Torres", `(radio) "Evacuation order is in. Sixty thousand people. Half of them don't believe me."`, COL.maya), say("Marcus Reed", '(radio) "The storm is stacking over Horizon. Whatever the Architect wants, it happens tonight."', COL.marcus), say("Dr. Elena Cross", `"We'll get as many out as we can. ` + ALIAS() + ' \u2014 we need you everywhere."', COL.cross)]),
+          rescue("Evacuate Old Meridian", () => DPt("old", 10), 5, { time: 90, fire: true }),
+          rescue("Evacuate the Harbor", () => DPt("harbor", 9), 5, { time: 90 }),
+          waves("Clear the Halcyons from the evacuation route", [[["merc", 0, 0, 3], ["gangster", 8, 4, 3]], [["shield", 0, 0, 2], ["enhanced", 8, 4, 2]], [["speedster", 0, 0, 2], ["enhanced", 8, 4, 1], ["merc", -8, 4, 2]]], { at: () => PO("plaza", 0, 40) }),
+          hold("Defend the Nexus while the last convoy leaves", () => PO("nexus", 0, 30), 70, [[["merc", 3], ["gangster", 3]], [["enhanced", 2], ["shield", 2]], [["speedster", 2], ["drone", 3]]], { r: 34, every: 8, max: 11 }),
+          cs(() => [say("Dray", `(radio) "I told you. Everyone gets buried eventually. Tonight it's you."`, COL.dray), say(ALIAS(), '"Show yourself."', COL.player)]),
+          lt("volt", () => PO("nexus", 0, 30), { hpMul: 1.3, desc: "Volt returns with a stolen reactor core in his chest." }),
+          lt("icicle", () => PO("nexus", 0, 30), { hpMul: 1.3, desc: "Icicle is back \u2014 freeze the field, then strike." }),
+          cs(() => [say("Dray", `(radio, static) "\u2026Fine. Run, then. The Architect won't care about me or you."`, COL.dray), say("Dr. Elena Cross", `"It's time. The Engine is awake. Go."`, COL.cross)])
+        ];
+      }
+    });
+    const Trials = window.Trials = {
+      active: false,
+      i: 0,
+      ids: ["overload", "frostbite", "gravitas", "mirage", "rupture", "deadlock", "null", "architect"],
+      off: null,
+      wait: 0,
+      item: null,
+      best: 0,
+      start() {
+        if (this.active) return;
+        this.active = true;
+        this.i = -1;
+        this.wait = 4;
+        Missions.noChange = true;
+        Missions.trialsOn = true;
+        Crimes.clear();
+        UI.showBanner("VELOCITY TRIALS", "EIGHT FIGHTS. NO MERCY.", 3200);
+        if (!this.off) this.off = Bus.on("bossDown", () => {
+          if (this.active) {
+            this.wait = 4;
+            Prog.addXP(300 + this.i * 100, Player.pos.clone().add(v3(0, 2, 0)));
+            Player.hp = Math.min(Player.maxHp, Player.hp + Player.maxHp * 0.5);
+            UI.toast("TRIAL CLEARED", this.i + 1 + " / " + this.ids.length, "good");
+          }
+        });
+      },
+      stop() {
+        this.active = false;
+        Missions.noChange = false;
+        Missions.trialsOn = false;
+        Bosses.clear();
+        G.waypoints = [];
+        if (Missions.postgame) Missions.enterOpen();
+      },
+      update(dt) {
+        if (!this.active) return;
+        if (G.state !== "play") return;
+        if (Player.downed || G.interior) return;
+        if (this.wait <= 0 && this.i >= 0 && (!Bosses.cur || Bosses.cur.removed)) {
+          this.i--;
+          this.wait = 3;
+        }
+        if (this.wait > 0) {
+          this.wait -= dt;
+          ob("VELOCITY TRIALS", "Next trial in " + Math.ceil(this.wait) + "s");
+          if (this.wait <= 0) {
+            this.i++;
+            if (this.i >= this.ids.length) {
+              this.finish();
+              return;
+            }
+            const id = this.ids[this.i];
+            const p = PO("plaza", 0, 30);
+            Player.teleport(p.clone().add(v3(0, 1, 40)), Math.PI);
+            Bosses.spawn(id, p, { hpMul: 1.15 + this.i * 0.04 });
+            ob("TRIAL " + (this.i + 1) + ": " + BOSS_DEFS[id].name, BOSS_DEFS[id].title);
+            G.waypoints = [{ pos: p, color: "#ff3a3a" }];
+          }
+        }
+      },
+      finish() {
+        this.active = false;
+        Missions.noChange = false;
+        Missions.trialsOn = false;
+        G.prog.trialsDone = (G.prog.trialsDone || 0) + 1;
+        G.prog.sp += 3;
+        Prog.addXP(2500);
+        UI.toast("TRIALS COMPLETE", "The Velocity Trials are yours. +3 skill points", "good");
+        News.push("VELOCITY TRIALS CONQUERED", "The city's fastest hero has defeated every enhanced criminal in a row.");
+        UI.showBanner("VELOCITY MASTER", "ALL TRIALS CLEARED", 4500);
+        Missions.enterOpen();
+      }
+    };
+    const _upd = Missions.update.bind(Missions);
+    Missions.update = function(dt, raw) {
+      _upd(dt, raw);
+      Trials.update(dt);
+    };
+    let trialItem = null;
+    const _enterOpen = Missions.enterOpen.bind(Missions);
+    Missions.enterOpen = function() {
+      _enterOpen();
+      if (!trialItem && World.pois && World.pois.overlook) {
+        const p = World.pois.overlook.pos.clone().add(v3(6, 1, 0));
+        trialItem = Interact.add({ pos: p, label: "Begin the Velocity Trials", radius: 5, tag: "trial", my: 2, enabled: () => Missions.postgame && !Trials.active && !G.interior && G.dimension === "city" && !Cut.active, onUse: () => Trials.start() });
+        trialItem.marker = Interact.beacon(p, 16742970);
+        G.scene.add(trialItem.marker);
+      }
+    };
+    const _reset = Missions.reset.bind(Missions);
+    Missions.reset = function() {
+      if (Trials.active) {
+        Trials.active = false;
+        Missions.noChange = false;
+        Missions.trialsOn = false;
+      }
+      _reset();
+    };
+  })();
   const el = (tag, cls, html, parent) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -10319,8 +11163,8 @@
       const ps = new T.Scene();
       ps.background = new T.Color(461071);
       const pc = new T.PerspectiveCamera(32, 1, 0.1, 50);
-      pc.position.set(-1.1, 1.35, 5);
-      pc.lookAt(-1.1, 1, 0);
+      pc.position.set(-1, 1.3, 4.1);
+      pc.lookAt(-1, 1, 0);
       ps.add(new T.HemisphereLight(10075135, 2234900, 0.9));
       const k = new T.DirectionalLight(16777215, 2.6);
       k.position.set(2, 3, 3);
@@ -10577,6 +11421,16 @@
       } else if (st === "creator") {
         Timers.update(dt, raw);
         const pv = this.preview;
+        {
+          const tb = UI.cTabs && UI.cTabs[UI.cTab];
+          const hf = tb && (tb.name === "FACE" || tb.name === "HAIR" || tb.name === "HEAD");
+          const ty = hf ? 1.62 : 1, tz = hf ? 1.7 : 4.1, tyy = hf ? 1.62 : 1.3;
+          pv.camY = damp(pv.camY === void 0 ? 1.3 : pv.camY, tyy, 4, raw);
+          pv.camZ = damp(pv.camZ === void 0 ? 4.1 : pv.camZ, tz, 4, raw);
+          pv.lookY = damp(pv.lookY === void 0 ? 1 : pv.lookY, ty, 4, raw);
+          pv.cam.position.set(-0.55 - (pv.camZ < 3 ? 0.02 : 0.45), pv.camY, pv.camZ);
+          pv.cam.lookAt(pv.cam.position.x, pv.lookY, 0);
+        }
         if (pv.h) {
           if (!pv.drag) pv.yaw += raw * 0.5;
           pv.h.group.rotation.y = pv.yaw;
