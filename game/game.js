@@ -14175,7 +14175,7 @@
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
+      window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },
