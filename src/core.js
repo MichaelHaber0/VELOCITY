@@ -44,13 +44,13 @@ const DEFAULT_BIND = {
   forward: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], sprint: ['ShiftLeft', 'ShiftRight'], jump: ['Space'],
   brake: ['ControlLeft', 'KeyB'], vision: ['KeyQ'], interact: ['KeyE'], lightning: ['KeyR'], phase: ['KeyF'], tornado: ['KeyG'],
   clones: ['KeyX'], time: ['KeyT'], view: ['KeyV'], outfit: ['KeyC'], map: ['KeyM'], skills: ['Tab'], pause: ['Escape'],
-  dodge: ['KeyZ'], storm: ['Digit1'], mirage: ['Digit2'], disarm: ['Digit3'], heal: ['KeyH'], temporal: ['KeyY'], journal: ['KeyJ'],
+  dodge: ['KeyZ'], storm: ['Digit1'], mirage: ['Digit2'], disarm: ['Digit3'], heal: ['KeyH'], temporal: ['KeyY'], journal: ['KeyJ'], boom: ['Digit4'], flash: ['Digit5'], vortex: ['Digit6'], trail: ['Digit7'],
 };
 const BIND_LABELS = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right', sprint: 'Super-speed sprint', jump: 'Jump', brake: 'Brake / slide',
   vision: 'Speed Vision', interact: 'Interact / rescue', lightning: 'Lightning attack', phase: 'Phase', tornado: 'Tornado', clones: 'Speed clones',
   time: 'Time reversal', view: 'First / third person', outfit: 'Civilian / hero outfit', map: 'City map', skills: 'Skill tree', pause: 'Pause',
-  dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal',
+  dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
   quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, flashing: true, music: 0.55, sfx: 0.85, subs: true,

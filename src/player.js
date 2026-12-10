@@ -130,6 +130,10 @@ const Player = {
     if (Input.pressed('tornado')) use('tornado', 35, 12, () => this.makeTornado(st));
     if (Input.pressed('clones')) use('clones', 24, 8, () => this.makeClones(st));
     if (Input.pressed('mirage')) use('mirage', 38, 14, () => this.mirage(st));
+    if (Input.pressed('boom')) use('boom', 30, 9, () => this.sonicBoom(st));
+    if (Input.pressed('flash')) use('flash', 18, 3, () => this.flashStep(st));
+    if (Input.pressed('vortex')) use('vortex', 30, 12, () => this.vortex(st));
+    if (Input.pressed('trail')) use('trail', 25, 15, () => { this.fireT = 8; Snd.sfx('storm', 0.5); FX.ring(this.pos, 0xff7a1a, 4, 0.5); });
     if (Input.pressed('disarm')) use('disarm', 16, 6, () => this.disarm(st));
     if (Input.pressed('time')) { if (this.has('rewind') && (this.cd.rewind || 0) <= 0 && this.hist.length > 5 && !this.rewinding) { this.cd.rewind = 22 * cdm; this.startRewind(); } }
     if (Input.pressed('temporal') && this.has('temporal')) Missions.temporalKey && Missions.temporalKey();
@@ -294,6 +298,27 @@ const Player = {
   },
   makeClones(st) { Snd.sfx('clone'); const n = this.sk('t2') ? 5 : 3, dur = this.sk('t2') ? 7 : 5; for (let i = 0; i < n; i++) { const a = this.yaw + (i - (n - 1) / 2) * 0.8; const g = Char.ghost(this.hum, new C3(G.prog.app.lightning).getHex(), 0.45); g.position.copy(this.pos); g.rotation.y = a; G.scene.add(g); this.clones.push({ g, pos: this.pos.clone(), vel: new V3(-Math.sin(a), 0, -Math.cos(a)).multiplyScalar(14 + this.speed * 0.4), t: dur, taunt: true }); } },
   mirage(st) { Snd.sfx('clone'); Snd.sfx('zap'); const targets = G.enemies.filter((e) => !e.ko && e.pos.distanceTo(this.pos) < 40).slice(0, this.sk('t5') ? 10 : 6); const col = new C3(G.prog.app.lightning).getHex(); if (!targets.length) { this.makeClones(st); return; } targets.forEach((e, i) => { Timers.after(i * 0.1, () => { if (e.ko) return; const a = rnd(0, TAU), p = e.pos.clone().add(new V3(Math.cos(a) * 1.8, 0, Math.sin(a) * 1.8)); const g = Char.ghost(this.hum, col, 0.6); g.position.copy(p); g.rotation.y = Math.atan2(-(e.pos.x - p.x), -(e.pos.z - p.z)); G.scene.add(g); FX.bolt(this.pos.clone().add(new V3(0, 1, 0)), p.clone().add(new V3(0, 1, 0)), col, 0.15); Foes.hurt(e, 24 * st.dmg * st.lDmg, 'mirage', p, { knock: 6, stun: 0.5 }); Timers.after(0.45, () => G.scene.remove(g)); }); }); },
+  sonicBoom(st) {
+    const sp = clamp(this.speed / 60, 0.3, 2.2), R = 10 + 8 * sp, col = 0xffffff; FX.ring(this.pos, col, R, 0.5); FX.ring(this.pos, 0xaaccff, R * 0.6, 0.4); FX.addShake(0.9); FX.flashScreen(0.3); Snd.sfx('thunder', 0.8); this.castT = 0.35;
+    for (const e of G.enemies.slice()) if (!e.ko && e.pos.distanceTo(this.pos) < R + e.radius) Foes.hurt(e, 30 * sp * st.dmg, 'boom', this.pos, { knock: 14 + 8 * sp, stun: 1.2 });
+    for (const c of G.cars) if (c.pos.distanceTo(this.pos) < R) c.knock(this.pos, 14); if (World.hitProps) World.hitProps(this.pos, R, true); for (const n of G.npcs) if (n.pos.distanceTo(this.pos) < R) n.startle(this.pos);
+  },
+  flashStep(st) {
+    const dir = new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), start = this.pos.clone(); let d = 0; const col = new C3(G.prog.app.lightning).getHex();
+    while (d < 24) { const q = start.clone().addScaledVector(dir, d + 1); if (City.blocked(q.x, q.z, 0.5) && this.pos.y < 6) break; this.pos.copy(q); d++; }
+    for (let i = 0; i < 6; i++) { const q = start.clone().lerp(this.pos, i / 6); this.addGhost(col, 0.5, i * 0.03); }
+    FX.bolt(start.clone().add(new V3(0, 1, 0)), this.pos.clone().add(new V3(0, 1, 0)), col, 0.25, 2); FX.ring(this.pos, col, 3, 0.4); Snd.sfx('phase', 0.7); this.vel.set(dir.x * 12, Math.max(this.vel.y, 0), dir.z * 12);
+    for (const e of G.enemies.slice()) { if (e.ko) continue; const t = clamp(new V3().subVectors(e.pos, start).dot(dir), 0, d), c = start.clone().addScaledVector(dir, t); if (c.distanceTo(e.pos.clone().setY(c.y)) < 2.6 + e.radius) Foes.hurt(e, 26 * st.dmg, 'flash', c, { knock: 6, stun: 0.8 }); }
+  },
+  vortex(st) {
+    const R = 22; FX.ring(this.pos, 0x99bbff, R, 0.8); FX.addShake(0.5); Snd.sfx('storm', 0.4); this.castT = 0.6; this.vortexT = 1.6;
+    for (const e of G.enemies.slice()) if (!e.ko && e.pos.distanceTo(this.pos) < R) { const d = new V3().subVectors(this.pos, e.pos).setY(0); if (!e.boss) { d.normalize(); e.vel.x += d.x * 22; e.vel.z += d.z * 22; } Foes.hurt(e, 12 * st.dmg, 'vortex', this.pos, { knock: 0, stun: 1.8 }); }
+  },
+  tickExtras(dt) {
+    if (this.fireT > 0) { this.fireT -= dt; this.fireAcc = (this.fireAcc || 0) - dt; this.fireDmg = (this.fireDmg || 0) - dt; if (this.fireAcc <= 0 && this.speed > 6) { this.fireAcc = 0.08; this.fireTrail = this.fireTrail || []; this.fireTrail.push({ p: this.pos.clone(), t: 3 }); FX.spark(this.pos.clone(), 0xff7a1a, 4, 3, 0.25, 0.7); } }
+    if (this.fireTrail && this.fireTrail.length) { for (const f of this.fireTrail) f.t -= dt; this.fireTrail = this.fireTrail.filter((f) => f.t > 0); if (this.fireDmg <= 0) { this.fireDmg = 0.4; for (const e of G.enemies.slice()) { if (e.ko) continue; if (this.fireTrail.some((f) => f.p.distanceTo(e.pos.clone().setY(f.p.y)) < 2 + e.radius)) Foes.hurt(e, 9, 'fire', this.pos, { knock: 0, stun: 0.3 }); } } }
+    if (this.vortexT > 0) { this.vortexT -= dt; for (const e of G.enemies) { if (e.ko || e.boss) continue; const d = new V3().subVectors(this.pos, e.pos).setY(0); if (d.length() < 22 && d.length() > 2.2) { d.normalize(); e.vel.x += d.x * 20 * dt; e.vel.z += d.z * 20 * dt; } } }
+  },
   disarm(st) { const t = G.enemies.filter((e) => !e.ko && e.armed && e.pos.distanceTo(this.pos) < 22).sort((a, b) => a.pos.distanceTo(this.pos) - b.pos.distanceTo(this.pos)); if (!t.length) { this.cd.disarm = 0.5; UI.toast('NO ARMED TARGETS', '', 'bad'); return; } for (const e of t.slice(0, 4)) { const d = new V3().subVectors(e.pos, this.pos).setY(0); FX.bolt(this.pos.clone().add(new V3(0, 1, 0)), e.pos.clone().add(new V3(0, 1.2, 0)), 0xffffff, 0.12); Foes.disarm(e); } const f = t[0]; const to = new V3().subVectors(f.pos, this.pos).setY(0).normalize(); this.pos.x = f.pos.x - to.x * 1.8; this.pos.z = f.pos.z - to.z * 1.8; Snd.sfx('zap'); },
   startRewind() { this.rewinding = 0.9; Snd.sfx('rewind'); G.rewindFx = 1; this.rewindFrom = this.hist.length - 1; const keep = Math.min(this.hist.length - 1, Math.floor((this.sk('t4') ? 8 : 5) / 0.1)); this.rewindTarget = Math.max(0, this.hist.length - 1 - keep); this.rewindStart = this.hist.length - 1; Missions.onRewind && Missions.onRewind(this.sk('t4') ? 8 : 5); },
   addGhost(color, op, delay = 0) { Timers.after(delay, () => { const g = Char.ghost(this.hum, color, op); g.position.copy(this.hum.group.position); g.rotation.copy(this.hum.group.rotation); G.scene.add(g); this.ghosts.push({ g, t: 0.4 }); }); },
@@ -319,6 +344,7 @@ const Player = {
       this.playerLight = World.playerLight; World.playerLight.color.set(col); World.playerLight.intensity = lerp(World.playerLight.intensity, sN * 120 + (this.castT > 0 ? 200 : 0), 10 * dt);
     }
     for (let i = this.ghosts.length - 1; i >= 0; i--) { const o = this.ghosts[i]; o.t -= dt; o.g.traverse((m) => { if (m.isMesh) m.visible = o.t > 0; }); if (o.t <= 0) { G.scene.remove(o.g); Char.freeGhost(o.g); this.ghosts.splice(i, 1); } }
+    this.tickExtras(dt);
     for (let i = this.clones.length - 1; i >= 0; i--) { const c = this.clones[i]; c.t -= dt; c.pos.addScaledVector(c.vel, dt); const g = Col.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 0.3, 1); c.pos.y = g; c.g.position.copy(c.pos); c.g.rotation.y += 0; if (Math.random() < dt * 8) FX.spark(c.pos.clone().add(new V3(0, 1, 0)), col, 1, 2, 0.12, 0.3); c.vel.multiplyScalar(1 - dt * 0.2); if (c.t <= 0) { G.scene.remove(c.g); Char.freeGhost(c.g); FX.burst(c.pos.clone().add(new V3(0, 1, 0)), col, 10, 3, 0.15, 0.4); this.clones.splice(i, 1); } }
     if (this.phaseT > 0) { if (Math.random() < dt * 40) FX.spark(p.clone().add(new V3(rnd(-0.3, 0.3), rnd(0.2, 1.7), rnd(-0.3, 0.3))), 0xaaccff, 1, 1, 0.1, 0.4); G.phaseTint = damp(G.phaseTint || 0, 1, 8, dt); } else { G.phaseTint = damp(G.phaseTint || 0, 0, 6, dt); }
     this.hum.group.traverse((m) => { if (m.isMesh && m.material) { } });

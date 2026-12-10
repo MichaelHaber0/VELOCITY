@@ -61,7 +61,7 @@ const Game = {
   beginPlay() { G.state = 'play'; UI.hideMenu(); UI.showHud(true); Player.locked = false; World.stormLock = false; Player.hum.group.visible = !Cam.fp; Cam.override = null; Cam.lookOverride = null; if (!Input.locked && !Input.freelook) UI.clickToPlay(true); },
   loadGame(slot) {
     const d = Prog.read(slot); if (!d) { UI.toast('NO SAVE', 'That slot is empty.', 'bad'); return false; }
-    G.prog = Object.assign(Prog.blank(), d.prog); G.stats = G.prog.stats; this.resetWorld(); Player.setHero(!!d.hero, true); Player.rebuild(); Player.maxHp = 100 + (Player.sk('c6') ? 25 : 0) + G.prog.level * 3; Player.maxEn = 100 + G.prog.level * 2; Player.hp = Math.max(d.hp || Player.maxHp, 10); Player.en = d.en ?? Player.maxEn;
+    G.prog = Object.assign(Prog.blank(), d.prog); G.stats = G.prog.stats; this.resetWorld(); Player.setHero(!!d.hero, true); Player.rebuild(); Prog.autoGrant && Prog.autoGrant(); Player.maxHp = 100 + (Player.sk('c6') ? 25 : 0) + G.prog.level * 3; Player.maxEn = 100 + G.prog.level * 2; Player.hp = Math.max(d.hp || Player.maxHp, 10); Player.en = d.en ?? Player.maxEn;
     World.setTime(d.hour); World.setWeather(d.weather || 0, true); World.setDimension(d.dimension || 'city'); G.checkpoint = d.checkpoint ? { pos: new V3().fromArray(d.checkpoint.pos), interior: d.checkpoint.interior, yaw: d.checkpoint.yaw } : null;
     if (d.interior) World.enterInterior(d.interior, new V3(d.pos[0], d.pos[1], d.pos[2])); Player.teleport(new V3(d.pos[0], d.pos[1] + 0.3, d.pos[2]), d.yaw); News.log = G.prog.newsLog || []; this.beginPlay(); Missions.resume(); UI.toast('GAME LOADED', G.prog.app.name + ' — Level ' + G.prog.level, 'good'); return true;
   },

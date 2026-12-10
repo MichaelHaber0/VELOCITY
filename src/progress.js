@@ -16,6 +16,10 @@ const ABILITIES = [
   { id: 'tornado', name: 'Tornado', key: 'tornado', desc: 'Run in circles to spawn a tornado.' },
   { id: 'mirage', name: 'Speed Mirage', key: 'mirage', desc: 'Strike many targets in one blur.' },
   { id: 'rewind', name: 'Time Reversal', key: 'time', desc: 'Rewind yourself a few seconds.' },
+  { id: 'boom', name: 'Sonic Boom', key: 'boom', desc: 'Burst the sound barrier: a shockwave that scales with your speed. (Unlocks at level 4)' },
+  { id: 'flash', name: 'Flash Step', key: 'flash', desc: 'Blink forward in an afterimage streak, striking everything on the way. (Level 7)' },
+  { id: 'vortex', name: 'Vortex Pull', key: 'vortex', desc: 'Whip up a vacuum that drags enemies to you and stuns them. (Level 10)' },
+  { id: 'trail', name: 'Friction Fire', key: 'trail', desc: 'Run hot: leave a trail of flame that burns enemies. (Level 13)' },
   { id: 'temporal', name: 'Temporal Travel', key: 'temporal', desc: 'Cross into other times and dimensions.' },
 ];
 const SKILLS = {
@@ -37,9 +41,10 @@ const Prog = {
   need(l) { return Math.round(90 + l * 70 + l * l * 6); },
   addXP(n, pos) {
     const p = G.prog; if (!p || !n || (typeof Cinema !== 'undefined' && Cinema.active)) return; n = Math.round(n * (1 + p.ng * 0.25)); p.xp += n; if (pos) FX.text(pos, '+' + n + ' XP', '#ffd23a', 15);
-    while (p.xp >= this.need(p.level) && p.level < 60) { p.xp -= this.need(p.level); p.level++; p.sp += 1 + (p.level % 5 === 0 ? 1 : 0); Player.maxHp = 100 + (Player.sk('c6') ? 25 : 0) + p.level * 3; Player.maxEn = 100 + p.level * 2; Player.hp = Player.maxHp; Player.en = Player.maxEn; Snd.sfx('levelup'); UI.toast('LEVEL ' + p.level, 'Skill point earned — press Tab', 'good'); FX.ring(Player.pos, 0xffd23a, 10, 0.8, 0); }
+    while (p.xp >= this.need(p.level) && p.level < 60) { p.xp -= this.need(p.level); p.level++; p.sp += 1 + (p.level % 5 === 0 ? 1 : 0); Player.maxHp = 100 + (Player.sk('c6') ? 25 : 0) + p.level * 3; Player.maxEn = 100 + p.level * 2; Player.hp = Player.maxHp; Player.en = Player.maxEn; Snd.sfx('levelup'); UI.toast('LEVEL ' + p.level, 'Skill point earned — press Tab', 'good'); FX.ring(Player.pos, 0xffd23a, 10, 0.8, 0); this.autoGrant(); }
     UI.xpBar && UI.xpBar();
   },
+  autoGrant() { const L = G.prog.level, t = [['boom', 4], ['flash', 7], ['vortex', 10], ['trail', 13]]; if (!G.prog.flags || !G.prog.flags.suit) return; for (const [id, lv] of t) if (L >= lv && !G.prog.abilities[id]) this.grant(id); },
   grant(id, silent) { const p = G.prog; if (p.abilities[id]) return; p.abilities[id] = true; const a = ABILITIES.find((x) => x.id === id); if (!silent && a) { UI.toast('NEW POWER: ' + a.name.toUpperCase(), a.desc, 'good'); Snd.sfx('levelup'); } },
   setTier(t, silent) { const p = G.prog; if (t <= p.tier && !silent) return; p.tier = t; if (!silent) { UI.toast('SPEED TIER: ' + TIERS[t].name.toUpperCase(), 'Your top speed has increased dramatically.', 'good'); Snd.sfx('levelup'); } },
   nodeOf(id) { for (const k in SKILLS) for (let i = 0; i < SKILLS[k].nodes.length; i++) if (SKILLS[k].nodes[i][0] === id) return { tree: k, idx: i, n: SKILLS[k].nodes[i] }; return null; },

@@ -108,7 +108,11 @@
     disarm: ["Digit3"],
     heal: ["KeyH"],
     temporal: ["KeyY"],
-    journal: ["KeyJ"]
+    journal: ["KeyJ"],
+    boom: ["Digit4"],
+    flash: ["Digit5"],
+    vortex: ["Digit6"],
+    trail: ["Digit7"]
   };
   const BIND_LABELS = {
     forward: "Move forward",
@@ -136,7 +140,11 @@
     disarm: "Instant disarm",
     heal: "Rapid healing",
     temporal: "Temporal travel",
-    journal: "Mission journal"
+    journal: "Mission journal",
+    boom: "Sonic boom",
+    flash: "Flash step",
+    vortex: "Vortex pull",
+    trail: "Friction fire"
   };
   const Settings = {
     quality: "high",
@@ -4682,6 +4690,14 @@
       if (Input.pressed("tornado")) use("tornado", 35, 12, () => this.makeTornado(st));
       if (Input.pressed("clones")) use("clones", 24, 8, () => this.makeClones(st));
       if (Input.pressed("mirage")) use("mirage", 38, 14, () => this.mirage(st));
+      if (Input.pressed("boom")) use("boom", 30, 9, () => this.sonicBoom(st));
+      if (Input.pressed("flash")) use("flash", 18, 3, () => this.flashStep(st));
+      if (Input.pressed("vortex")) use("vortex", 30, 12, () => this.vortex(st));
+      if (Input.pressed("trail")) use("trail", 25, 15, () => {
+        this.fireT = 8;
+        Snd.sfx("storm", 0.5);
+        FX.ring(this.pos, 16742938, 4, 0.5);
+      });
       if (Input.pressed("disarm")) use("disarm", 16, 6, () => this.disarm(st));
       if (Input.pressed("time")) {
         if (this.has("rewind") && (this.cd.rewind || 0) <= 0 && this.hist.length > 5 && !this.rewinding) {
@@ -5331,6 +5347,96 @@
         });
       });
     },
+    sonicBoom(st) {
+      const sp = clamp(this.speed / 60, 0.3, 2.2), R = 10 + 8 * sp, col = 16777215;
+      FX.ring(this.pos, col, R, 0.5);
+      FX.ring(this.pos, 11193599, R * 0.6, 0.4);
+      FX.addShake(0.9);
+      FX.flashScreen(0.3);
+      Snd.sfx("thunder", 0.8);
+      this.castT = 0.35;
+      for (const e of G.enemies.slice()) if (!e.ko && e.pos.distanceTo(this.pos) < R + e.radius) Foes.hurt(e, 30 * sp * st.dmg, "boom", this.pos, { knock: 14 + 8 * sp, stun: 1.2 });
+      for (const c of G.cars) if (c.pos.distanceTo(this.pos) < R) c.knock(this.pos, 14);
+      if (World.hitProps) World.hitProps(this.pos, R, true);
+      for (const n of G.npcs) if (n.pos.distanceTo(this.pos) < R) n.startle(this.pos);
+    },
+    flashStep(st) {
+      const dir = new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), start = this.pos.clone();
+      let d = 0;
+      const col = new C3(G.prog.app.lightning).getHex();
+      while (d < 24) {
+        const q = start.clone().addScaledVector(dir, d + 1);
+        if (City.blocked(q.x, q.z, 0.5) && this.pos.y < 6) break;
+        this.pos.copy(q);
+        d++;
+      }
+      for (let i = 0; i < 6; i++) {
+        const q = start.clone().lerp(this.pos, i / 6);
+        this.addGhost(col, 0.5, i * 0.03);
+      }
+      FX.bolt(start.clone().add(new V3(0, 1, 0)), this.pos.clone().add(new V3(0, 1, 0)), col, 0.25, 2);
+      FX.ring(this.pos, col, 3, 0.4);
+      Snd.sfx("phase", 0.7);
+      this.vel.set(dir.x * 12, Math.max(this.vel.y, 0), dir.z * 12);
+      for (const e of G.enemies.slice()) {
+        if (e.ko) continue;
+        const t = clamp(new V3().subVectors(e.pos, start).dot(dir), 0, d), c = start.clone().addScaledVector(dir, t);
+        if (c.distanceTo(e.pos.clone().setY(c.y)) < 2.6 + e.radius) Foes.hurt(e, 26 * st.dmg, "flash", c, { knock: 6, stun: 0.8 });
+      }
+    },
+    vortex(st) {
+      const R = 22;
+      FX.ring(this.pos, 10075135, R, 0.8);
+      FX.addShake(0.5);
+      Snd.sfx("storm", 0.4);
+      this.castT = 0.6;
+      this.vortexT = 1.6;
+      for (const e of G.enemies.slice()) if (!e.ko && e.pos.distanceTo(this.pos) < R) {
+        const d = new V3().subVectors(this.pos, e.pos).setY(0);
+        if (!e.boss) {
+          d.normalize();
+          e.vel.x += d.x * 22;
+          e.vel.z += d.z * 22;
+        }
+        Foes.hurt(e, 12 * st.dmg, "vortex", this.pos, { knock: 0, stun: 1.8 });
+      }
+    },
+    tickExtras(dt) {
+      if (this.fireT > 0) {
+        this.fireT -= dt;
+        this.fireAcc = (this.fireAcc || 0) - dt;
+        this.fireDmg = (this.fireDmg || 0) - dt;
+        if (this.fireAcc <= 0 && this.speed > 6) {
+          this.fireAcc = 0.08;
+          this.fireTrail = this.fireTrail || [];
+          this.fireTrail.push({ p: this.pos.clone(), t: 3 });
+          FX.spark(this.pos.clone(), 16742938, 4, 3, 0.25, 0.7);
+        }
+      }
+      if (this.fireTrail && this.fireTrail.length) {
+        for (const f of this.fireTrail) f.t -= dt;
+        this.fireTrail = this.fireTrail.filter((f) => f.t > 0);
+        if (this.fireDmg <= 0) {
+          this.fireDmg = 0.4;
+          for (const e of G.enemies.slice()) {
+            if (e.ko) continue;
+            if (this.fireTrail.some((f) => f.p.distanceTo(e.pos.clone().setY(f.p.y)) < 2 + e.radius)) Foes.hurt(e, 9, "fire", this.pos, { knock: 0, stun: 0.3 });
+          }
+        }
+      }
+      if (this.vortexT > 0) {
+        this.vortexT -= dt;
+        for (const e of G.enemies) {
+          if (e.ko || e.boss) continue;
+          const d = new V3().subVectors(this.pos, e.pos).setY(0);
+          if (d.length() < 22 && d.length() > 2.2) {
+            d.normalize();
+            e.vel.x += d.x * 20 * dt;
+            e.vel.z += d.z * 20 * dt;
+          }
+        }
+      }
+    },
     disarm(st) {
       const t = G.enemies.filter((e) => !e.ko && e.armed && e.pos.distanceTo(this.pos) < 22).sort((a, b) => a.pos.distanceTo(this.pos) - b.pos.distanceTo(this.pos));
       if (!t.length) {
@@ -5492,6 +5598,7 @@
           this.ghosts.splice(i, 1);
         }
       }
+      this.tickExtras(dt);
       for (let i = this.clones.length - 1; i >= 0; i--) {
         const c = this.clones[i];
         c.t -= dt;
@@ -8127,6 +8234,10 @@
     { id: "tornado", name: "Tornado", key: "tornado", desc: "Run in circles to spawn a tornado." },
     { id: "mirage", name: "Speed Mirage", key: "mirage", desc: "Strike many targets in one blur." },
     { id: "rewind", name: "Time Reversal", key: "time", desc: "Rewind yourself a few seconds." },
+    { id: "boom", name: "Sonic Boom", key: "boom", desc: "Burst the sound barrier: a shockwave that scales with your speed. (Unlocks at level 4)" },
+    { id: "flash", name: "Flash Step", key: "flash", desc: "Blink forward in an afterimage streak, striking everything on the way. (Level 7)" },
+    { id: "vortex", name: "Vortex Pull", key: "vortex", desc: "Whip up a vacuum that drags enemies to you and stuns them. (Level 10)" },
+    { id: "trail", name: "Friction Fire", key: "trail", desc: "Run hot: leave a trail of flame that burns enemies. (Level 13)" },
     { id: "temporal", name: "Temporal Travel", key: "temporal", desc: "Cross into other times and dimensions." }
   ];
   const SKILLS = {
@@ -8191,8 +8302,14 @@
         Snd.sfx("levelup");
         UI.toast("LEVEL " + p.level, "Skill point earned \u2014 press Tab", "good");
         FX.ring(Player.pos, 16765498, 10, 0.8, 0);
+        this.autoGrant();
       }
       UI.xpBar && UI.xpBar();
+    },
+    autoGrant() {
+      const L = G.prog.level, t = [["boom", 4], ["flash", 7], ["vortex", 10], ["trail", 13]];
+      if (!G.prog.flags || !G.prog.flags.suit) return;
+      for (const [id, lv] of t) if (L >= lv && !G.prog.abilities[id]) this.grant(id);
     },
     grant(id, silent) {
       const p = G.prog;
@@ -12724,7 +12841,7 @@
     abilTick() {
       const n = Object.keys(G.prog.abilities).filter((k) => !/^(wallrun|waterrun|speedpunch)$/.test(k)).length;
       if (!this.abilEls || Object.keys(this.abilEls).length !== n) this.buildAbilBar();
-      const CD = { lightning: 0.6, storm: 8, phase: 5, tornado: 12, clones: 8, mirage: 14, disarm: 6, rewind: 22 };
+      const CD = { lightning: 0.6, storm: 8, phase: 5, tornado: 12, clones: 8, mirage: 14, disarm: 6, rewind: 22, boom: 9, flash: 3, vortex: 12, trail: 15 };
       for (const id in this.abilEls) {
         const d = this.abilEls[id];
         const c = Player.cd[id] || 0;
@@ -13660,6 +13777,7 @@
       this.resetWorld();
       Player.setHero(!!d.hero, true);
       Player.rebuild();
+      Prog.autoGrant && Prog.autoGrant();
       Player.maxHp = 100 + (Player.sk("c6") ? 25 : 0) + G.prog.level * 3;
       Player.maxEn = 100 + G.prog.level * 2;
       Player.hp = Math.max(d.hp || Player.maxHp, 10);
