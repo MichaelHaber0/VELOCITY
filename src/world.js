@@ -212,7 +212,7 @@ const World = {
             if(rz>8.6 && rx<10.) col=mix(col,vec3(0.46),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.46),zz); gRough=0.7; }
           if(vWP.y>3.0) col*=0.9;
         } else {
-          bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.07,0.26,0.07)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
+          bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.09,0.2,0.075)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
           if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
         }
         // wet / ruin

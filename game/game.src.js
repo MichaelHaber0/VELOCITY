@@ -642,7 +642,7 @@ const World = {
             if(rz>8.6 && rx<10.) col=mix(col,vec3(0.46),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.46),zz); gRough=0.7; }
           if(vWP.y>3.0) col*=0.9;
         } else {
-          bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.07,0.26,0.07)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
+          bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.09,0.2,0.075)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
           if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
         }
         // wet / ruin
@@ -890,13 +890,23 @@ const City = {
     this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs();
   },
   finalize() {
-    const n = this.blds.length, geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
+    const slab = (b) => b.style === 3 && b.collide === false && b.h <= 1.6; // flat roof caps on houses are replaced by pitched roofs
+    const vis = this.blds.filter((b) => !slab(b)); const n = vis.length, geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
     const info = new Float32Array(n * 4); const mesh = new T.InstancedMesh(geo, this.bmat, n); const m = new T.Matrix4(), q = new Q4(), p = new V3(), s = new V3();
-    this.blds.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); info.set([b.style, b.seed, b.ruinF, b.kind || 0], i * 4); });
+    this.pitched(); vis.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); info.set([b.style, b.seed, b.ruinF, b.kind || 0], i * 4); });
     geo.setAttribute('iInfo', new T.InstancedBufferAttribute(info, 4)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.bmesh = mesh; this.group.add(mesh);
-    this.roofs(); for (const o of [this.roofBox, this.roofCyl]) { o.done(); this.group.add(o.mesh); }
+    this.roofs(); for (const o of [this.roofBox, this.roofCyl, this.roofP]) { o.done(); this.group.add(o.mesh); }
     for (const o of [this.pBox, this.pCyl, this.pLamp, this.trunk, this.canopy, this.emBox]) { o.done(); this.group.add(o.mesh); }
     this.buildAssets();
+  },
+  pitched() { // gabled roofs + chimneys for houses (style 3), visual only
+    const sh = new T.Shape(); sh.moveTo(-0.5, 0); sh.lineTo(0.5, 0); sh.lineTo(0, 1); sh.closePath(); const g = new T.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5);
+    this.roofP = new Inst(g, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.02 }), 3000, true);
+    const RC = [0x6a3b2e, 0x4a4a52, 0x7a4a3a, 0x3d3d40, 0x5c4a3c, 0x7b5a45];
+    for (const b of this.blds) { if (b.style !== 3 || b.collide === false || b.h >= 16) continue; const r = mulberry32(Math.floor(b.seed * 1000) + 31), top = b.y + b.h, c = RC[Math.floor(r() * RC.length)], rh = Math.min(b.w, b.d) * 0.34 + 0.6;
+      if (b.w >= b.d) this.roofP.add(b.x, top, b.z, b.d + 1.2, rh, b.w + 1.2, Math.PI / 2, c); else this.roofP.add(b.x, top, b.z, b.w + 1.2, rh, b.d + 1.2, 0, c);
+      if (b.w < 24 && b.d < 24) { const lc = [0x3a5a2a, 0x40602c, 0x34532a, 0x466632][Math.floor(r() * 4)]; this.pBox.add(b.x, groundHeight(b.x, b.z) + 0.02, b.z, b.w + 9, 0.12, b.d + 9, 0, lc); }
+      if (r() < 0.7) this.pBox.add(b.x + (r() * 2 - 1) * b.w * 0.25, top + rh * 0.35, b.z + (r() * 2 - 1) * b.d * 0.25, 1.1, rh * 0.8 + 1.2, 1.1, 0, 0x7a5040); }
   },
   // ---- rooftop clutter (visual only; own rng so the city layout is unchanged) ----
   roofs() {
