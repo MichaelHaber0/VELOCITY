@@ -1527,11 +1527,11 @@
             float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
             float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
-          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.6),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.56); }
-          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.6),dsh); if(az>11.0&&az<11.35) col=vec3(0.56); }
+          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.45),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.44); }
+          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.45),dsh); if(az>11.0&&az<11.35) col=vec3(0.44); }
           else { // intersection: zebra crossings
             float zx=step(fract(p.x/1.4),0.55), zz=step(fract(p.y/1.4),0.55);
-            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.6),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.6),zz); gRough=0.7; }
+            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.46),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.46),zz); gRough=0.7; }
           if(vWP.y>3.0) col*=0.9;
         } else {
           bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.07,0.26,0.07)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
@@ -13280,7 +13280,7 @@
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
+      window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },
