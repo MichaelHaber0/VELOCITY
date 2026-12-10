@@ -56,7 +56,7 @@ const Missions = {
   complete() {
     const d = this.def, p = G.prog; Prog.addXP(d.xp || 250); Rep.add(d.rep || 4); if (d.reward) d.reward(); p.done.push(this.idx); UI.toast('MISSION COMPLETE', d.title, 'good'); News.push(d.news ? d.news[0] : d.title, d.news ? d.news[1] : ''); this.step = null; this.active = false; UI.objective(null); Snd.sfx('levelup');
     p.mission = this.idx + 1; p.step = 0; Prog.save(0, true); Prog.save(0, true);
-    if (p.mission >= this.defs.length) { this.postgame = true; this.enterOpen(); return; } Timers.after(4, () => { if (G.state === 'play' || G.state === 'cutscene') this.start(p.mission); });
+    if (p.mission >= this.defs.length) { this.postgame = true; this.enterOpen(); return; } const nx = p.mission; Timers.after(4, () => { if ((G.state === 'play' || G.state === 'cutscene') && !this.active && p.mission === nx && nx < this.defs.length) this.start(nx); });
   },
   enterOpen() { UI.objective('FREE ROAM', 'Stop crimes, race, collect shards, explore'); Crimes.nextT = 15; },
   update(dt, raw) {

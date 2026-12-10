@@ -7757,8 +7757,9 @@
         this.enterOpen();
         return;
       }
+      const nx = p.mission;
       Timers.after(4, () => {
-        if (G.state === "play" || G.state === "cutscene") this.start(p.mission);
+        if ((G.state === "play" || G.state === "cutscene") && !this.active && p.mission === nx && nx < this.defs.length) this.start(nx);
       });
     },
     enterOpen() {
