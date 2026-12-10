@@ -16,7 +16,7 @@ const Bosses = {
   cur: null,
   spawn(id, pos, o = {}) {
     const d = BOSS_DEFS[id]; const hpMul = o.hpMul || 1;
-    const e = Foes.spawn('enhanced', pos, { boss: { id, phase: 0, cd: 2.5, busy: 0, t: 0, col: d.col, adapt: !!d.adaptive, exposed: 0, trans: 0, move: null, decoys: [], field: null, drainT: 0, nullT: 0 }, name: d.name, hero: true, noXp: true, hpMul: d.hp * hpMul / 230, override: { name: d.name, hp: 230, speed: d.speed, scale: d.scale, dmg: 16, glow: 0, adapt: false, charge: false, radius: 0.7 + d.scale * 0.15 }, app: Object.assign(randomNPCApp(), d.app, { name: d.name }) });
+    const e = Foes.spawn('enhanced', pos, { boss: { id, phase: 0, cd: 2.5, busy: 0, t: 0, col: d.col, adapt: !!d.adaptive, exposed: 0, trans: 0, move: null, decoys: [], field: null, drainT: 0, nullT: 0 }, name: d.name, hero: true, noXp: true, hpMul: d.hp * hpMul / 230, override: { name: d.name, hp: 230, speed: d.speed, scale: d.scale, dmg: 16, glow: 0, adapt: false, charge: false, radius: 0.7 + d.scale * 0.15 }, app: Object.assign(randomNPCApp(), { bootsCol: d.app.c1, glovesCol: d.app.c1 }, d.app, { name: d.name }) });
     e.boss.def = d; e.aware = true; e.state = 'approach'; e.xp = 400; e.maxHp = e.hp = d.hp * hpMul * (Settings.difficulty === 'hard' ? 1.2 : Settings.difficulty === 'easy' ? 0.8 : 1); e.shieldUp = false; e.name = d.name;
     this.cur = e; G.boss = e; Snd.music('boss'); UI.bossBar(e); Bus.emit('bossSpawn', e); return e;
   },

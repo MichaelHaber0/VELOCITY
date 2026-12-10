@@ -18,7 +18,7 @@ const Foes = {
     const d = Object.assign({}, ETYPES[type] || ETYPES.thug, o.override || {}); const e = { type, def: d, name: o.name || d.name, pos: pos.clone(), vel: new V3(), yaw: rnd(0, TAU), hp: d.hp * (o.hpMul || 1) * (Settings.difficulty === 'hard' ? 1.25 : Settings.difficulty === 'easy' ? 0.8 : 1), state: 'idle', t: rnd(0, 1), radius: d.radius || 0.5, armed: !!d.armed, stun: 0, ko: false, removed: false, dazed: 0, adapt: { last: '', n: 0, res: {} }, cd: rnd(0.5, 2), flash: 0, team: 'foe', group: o.group, hover: 0, shieldUp: !!d.shield, aware: !!o.aware, charge: null, boss: o.boss || null, xp: o.xp ?? d.xp, noXp: o.noXp, anchor: pos.clone(), patrol: o.patrol };
     e.maxHp = e.hp; e.height = 1.8 * (d.scale || 1);
     if (d.mech) { e.mesh = this.droneMesh(); e.hum = null; e.hover = rnd(5, 8); e.pos.y = groundHeight(pos.x, pos.z) + e.hover; }
-    else { const app = o.app || this.appFor(type, d); e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true }); e.mesh = e.hum.group; this.decorate(e, type); }
+    else { const app = o.app || this.appFor(type, d); e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: !!o.boss }); e.mesh = e.hum.group; this.decorate(e, type); }
     e.mesh.position.copy(e.pos); G.scene.add(e.mesh); G.enemies.push(e); if (e.armed) this.giveGun(e); return e;
   },
   appFor(type, d) {
