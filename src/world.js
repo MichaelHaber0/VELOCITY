@@ -205,8 +205,8 @@ const World = {
             float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
             float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
-          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.45),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.44); }
-          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.45),dsh); if(az>11.0&&az<11.35) col=vec3(0.44); }
+          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.56,0.43,0.07); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.45),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.44); }
+          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.56,0.43,0.07); if(az>5.8&&az<6.1) col=mix(col,vec3(0.45),dsh); if(az>11.0&&az<11.35) col=vec3(0.44); }
           else { // intersection: zebra crossings
             float zx=step(fract(p.x/1.4),0.55), zz=step(fract(p.y/1.4),0.55);
             if(rz>8.6 && rx<10.) col=mix(col,vec3(0.46),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.46),zz); gRough=0.7; }

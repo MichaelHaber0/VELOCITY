@@ -635,8 +635,8 @@ const World = {
             float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.18*oil*step(dcl,10.); gRough-=0.2*oil;
             float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
           float ax=rx, az=rz; // distances from centre lines
-          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.75,0.6,0.1); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.45),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.44); }
-          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.75,0.6,0.1); if(az>5.8&&az<6.1) col=mix(col,vec3(0.45),dsh); if(az>11.0&&az<11.35) col=vec3(0.44); }
+          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.56,0.43,0.07); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.45),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.44); }
+          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.56,0.43,0.07); if(az>5.8&&az<6.1) col=mix(col,vec3(0.45),dsh); if(az>11.0&&az<11.35) col=vec3(0.44); }
           else { // intersection: zebra crossings
             float zx=step(fract(p.x/1.4),0.55), zz=step(fract(p.y/1.4),0.55);
             if(rz>8.6 && rx<10.) col=mix(col,vec3(0.46),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.46),zz); gRough=0.7; }
@@ -808,7 +808,7 @@ const City = {
       float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float winMask=0.; float shopMask=0.;
         {
-          vec3 n=normalize(vON); vec3 sz=vSz; float style=vInfo.x; float seed=vInfo.y; float height=vOP.y*sz.y;
+          vec3 n=normalize(vON); vec3 sz=vSz; float style=vInfo.x; float seed=vInfo.y; float height=vOP.y*sz.y; vec3 spx=vOP*sz; float fwU=max(fwidth(spx.x),fwidth(spx.z)); float fwH=fwidth(spx.y);
           float topCut=sz.y*mix(1.,vInfo.z,uRuin);
           if(uRuin>0.5){ float ju=(abs(n.x)>0.5?vOP.z*sz.z:vOP.x*sz.x); topCut-=7.*bh(vec2(floor(ju/2.4),seed))*step(0.5,sz.y-12.); if(height>topCut) discard; }
           if(abs(n.y)<0.5){
@@ -817,7 +817,7 @@ const City = {
             bool ind=style>1.5&&style<2.5;
             float cw=glassK?2.4:(ind?6.5:(brickK?3.0:(stoneK?3.2:3.4))), ch=glassK?3.7:(ind?5.5:(brickK?3.5:(stoneK?4.1:3.9)));
             vec2 cell=vec2(floor(u/cw),floor(height/ch)); vec2 f=vec2(fract(u/cw),fract(height/ch));
-            float fwA=max(fwidth(u/cw),fwidth(height/ch)); float aaF=1.-smoothstep(0.18,0.5,fwA);
+            float fwA=max(fwU/cw,fwH/ch); float aaF=1.-smoothstep(0.18,0.5,fwA);
             // --- window opening (fractions of the bay)
             float x0=glassK?0.04:0.2, x1=glassK?0.96:0.8, y0=glassK?0.2:0.25, y1=glassK?0.93:0.8;
             if(ind){ x0=0.35; x1=0.65; y0=0.58; y1=0.82; }
@@ -836,7 +836,7 @@ const City = {
             if(stoneK){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
               wall*=mix(0.95,(1.-0.16*clamp(seam,0.,1.))*sh,aaF); }
             else if(brickK){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
-              float aaB=1.-smoothstep(0.1,0.3,max(fwidth(bq.x),fwidth(bq.y))); wall=mix(wall*0.92,mix(wall*sh,vec3(0.62,0.6,0.56)*dot(wall,vec3(0.33))*1.6,clamp(mort,0.,1.)*0.7),aaB); }
+              float aaB=1.-smoothstep(0.1,0.3,max(fwU/0.46,fwH/0.14)); wall=mix(wall*0.92,mix(wall*sh,vec3(0.62,0.6,0.56)*dot(wall,vec3(0.33))*1.6,clamp(mort,0.,1.)*0.7),aaB); }
             else if(concK){ float pj=step(fract(u/4.),0.012)+step(fract(height/(ind?5.5:3.9)),0.014); wall*=(0.9+0.14*nz)*(1.-0.22*clamp(pj,0.,1.)*aaF); if(ind){ wall*=1.-0.12*step(fract(u/0.55),0.18)*aaF; } }
             else if(sideK){ float ln=step(fract(height/0.2),0.12); wall*=1.-0.1*ln*aaF; wall*=0.97+0.06*nz; }
             // frames, sills, lintels (only readable up close; fade at distance via aaF)
