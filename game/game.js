@@ -8953,13 +8953,27 @@
       this.nextT = 30;
     }
   };
-  const GP = (x, z, dy = 0) => v3(x, groundHeight(x, z) + dy, z);
+  function freeSpot(p, r = 1.6) {
+    if (!p || Math.abs(p.x) > 3e3 || Math.abs(p.z) > 3e3 || !City.blocked(p.x, p.z, r)) return p;
+    for (let d = 2; d <= 80; d += 2) for (let a = 0; a < 16; a++) {
+      const an = a / 16 * TAU, x = p.x + Math.cos(an) * d, z = p.z + Math.sin(an) * d;
+      if (!City.blocked(x, z, r) && !waterAt(x, z)) {
+        const dy = p.y - groundHeight(p.x, p.z);
+        p.x = x;
+        p.z = z;
+        p.y = groundHeight(x, z) + dy;
+        return p;
+      }
+    }
+    return p;
+  }
+  const GP = (x, z, dy = 0) => freeSpot(v3(x, groundHeight(x, z) + dy, z), 1.6);
   const PO = (k, dx = 0, dz = 0) => {
     const p = World.pois[k].pos.clone();
     p.x += dx;
     p.z += dz;
     p.y = groundHeight(p.x, p.z);
-    return p;
+    return freeSpot(p, 1.6);
   };
   const say = (who, text, c) => ["say", who, text, c || COL.sys];
   const ME = () => G.prog.app.name.split(" ")[0];
@@ -9670,7 +9684,7 @@
           for (let i = 0; i < 5; i++) this.fires.push(FX.fireAt(fp.clone().add(v3(rnd(-10, 10), 0, rnd(-10, 10))), 1.8));
           this.fireSaved = 0;
           for (let i = 0; i < 4; i++) {
-            const p = fp.clone().add(v3(rnd(-8, 8), 0, rnd(-8, 8)));
+            const p = freeSpot(fp.clone().add(v3(rnd(-8, 8), 0, rnd(-8, 8))), 2.2);
             p.y = groundHeight(p.x, p.z);
             const c = NPCs.civilian(p, "help", { tag: "m" });
             addI({ pos: p.clone().add(v3(0, 1, 0)), label: "Rescue family", radius: 3, onUse: (it) => {
@@ -9699,6 +9713,10 @@
           this.bridgeSaved = 0;
           for (let i = 0; i < 4; i++) {
             const p = bp.clone().add(v3(rnd(-12, 12), 0.6, -30 + i * 20));
+            for (let t = 0; t < 14 && City.blocked(p.x, p.z, 1.6); t++) {
+              p.x = bp.x + rnd(-6, 6);
+              p.z = bp.z - 30 + i * 20 + rnd(-4, 4);
+            }
             p.y = groundHeight(p.x, p.z) + 0.6;
             const c = NPCs.civilian(p, "help", { tag: "m" });
             addI({ pos: p.clone().add(v3(0, 1, 0)), label: "Pull commuter to safety", radius: 3, onUse: (it) => {
@@ -13363,7 +13381,7 @@
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
+      window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },
