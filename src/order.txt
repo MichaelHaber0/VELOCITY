@@ -3,6 +3,7 @@ fx.js
 assets.js
 world.js
 city.js
+citykit.js
 bodydata.js
 character.js
 player.js

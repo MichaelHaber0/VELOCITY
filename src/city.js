@@ -39,14 +39,15 @@ const City = {
     if (o.collide !== false) { o.col = Col.box(o.x, o.z, o.w, o.d, o.y, o.y + o.h, { kind: 'bld', solid: !!o.solid, phase: !!o.phase, hy1: o.y + o.h }); }
     this.blds.push(o); return o;
   },
-  makeBuildingMaterial() {
+  makeBuildingMaterial(kit) {
     const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.08 });
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet });
-      sh.vertexShader = `attribute vec4 iInfo; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        vOP=position; vON=normal; vInfo=iInfo; vSz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
+      const KV = kit ? 'vec3 aa=vec3(aA.x-0.5,aA.y,aA.z-0.5); transformed=position+aa*(iSz-uSref); vOP=transformed/iSz; vSz=iSz; vTrim=aA.w;' : 'vOP=position; vSz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vTrim=0.;';
+      sh.vertexShader = `attribute vec4 iInfo; attribute vec3 iSz; attribute vec4 aA; uniform vec3 uSref; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${KV} vON=normal; vInfo=iInfo;
         transformed.x += uGlitch*0.02*sin(uTime*6.+transformed.y*2.5+iInfo.y)*step(0.8,fract(iInfo.y*0.37+uTime*0.05));`);
-      sh.fragmentShader = `varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet; uniform vec3 uTint;
+      sh.fragmentShader = `flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet; uniform vec3 uTint;
       float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float winMask=0.; float shopMask=0.;
         {
@@ -73,6 +74,7 @@ const City = {
             float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.5,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
             winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
             if(uRuin>0.5){ if(winMask>0.5&&bh(cell*1.7+seed)<0.45) discard; lit*=0.1; }
+            winMask*=1.-vTrim; shopMask*=1.-vTrim;
             // --- wall material
             vec3 wall=diffuseColor.rgb*(0.86+0.28*fract(seed*7.13));
             float nz=bh(floor(vec2(u*1.3,height*1.3))+seed);
@@ -92,16 +94,16 @@ const City = {
             float top=sz.y-height; float corn=step(top,1.3)*step(0.0,top); wall=mix(wall,wall*(glassK?0.55:1.18),corn); winMask*=1.-corn*0.95;
             wall*=mix(0.62,1.,smoothstep(0.,7.,height)); wall*=1.-0.16*smoothstep(0.4,1.,bh(vec2(floor(u/1.1),seed))*fract(1.-height/max(sz.y,1.)))*(1.-winMask);
             float dirt=0.5+0.5*bh(vec2(floor(u*0.9),floor(height*0.12))+seed); wall*=1.-0.12*dirt*(1.-smoothstep(0.,40.,height));
-            { float ah=bh(vec2(floor(u/5.),seed)); float aw=step(3.4,height)*step(height,4.15)*swx*step(0.3,ah)*step(style,2.5)*step(sz.y,200.)*(1.-step(1.5,style)); vec3 awc=ah<0.5?vec3(0.55,0.12,0.1):(ah<0.7?vec3(0.1,0.3,0.45):(ah<0.85?vec3(0.15,0.38,0.22):vec3(0.75,0.6,0.25))); wall=mix(wall,awc*(0.8+0.3*step(0.5,fract(u*1.2))),aw); winMask*=1.-aw; }
+            { float ah=bh(vec2(floor(u/5.),seed)); float aw=(1.-vTrim)*step(3.4,height)*step(height,4.15)*swx*step(0.3,ah)*step(style,2.5)*step(sz.y,200.)*(1.-step(1.5,style)); vec3 awc=ah<0.5?vec3(0.55,0.12,0.1):(ah<0.7?vec3(0.1,0.3,0.45):(ah<0.85?vec3(0.15,0.38,0.22):vec3(0.75,0.6,0.25))); wall=mix(wall,awc*(0.8+0.3*step(0.5,fract(u*1.2))),aw); winMask*=1.-aw; }
             // glass: tint per building, blinds & reflections vary per window
             float gk=fract(seed*5.7); vec3 gT=gk<0.25?vec3(0.05,0.09,0.13):(gk<0.5?vec3(0.04,0.11,0.1):(gk<0.75?vec3(0.1,0.085,0.07):vec3(0.03,0.04,0.06)));
             vec3 glass=mix(gT,gT*2.4+vec3(0.035,0.05,0.065),clamp(f.y*0.7+0.15+0.2*fract(h1*3.3),0.,1.));
             float blind=step(0.84,bh(cell*3.1+seed*1.7))*(1.-uNight*0.8); glass=mix(glass,vec3(0.5,0.46,0.4)*0.5,blind*(glassK?0.5:0.8)*step(0.6,aaF));
             if(frame>0.&&!glassK) glass=mix(glass,wall*0.5,frame*0.0);
-            diffuseColor.rgb=mix(wall,glass,clamp(winMask+shopMask*0.8,0.,1.));
+            diffuseColor.rgb=mix(wall,glass,clamp(winMask+shopMask*0.8,0.,1.)); diffuseColor.rgb*=1.+0.18*vTrim;
             vec3 warm=mix(vec3(1.0,0.74,0.4),vec3(0.62,0.82,1.0),step(0.72,fract(h1*9.1))); warm=mix(warm,vec3(0.9,0.5,1.0),step(0.94,fract(h1*5.3)));
             totalEmissiveRadiance+=warm*(lit*winMask*1.05+shopMask*(0.22+uNight*0.5)*step(0.25,bh(vec2(floor(u/5.),seed+3.))))*(0.25+0.75*uNight+0.35*step(h1,0.04));
-          } else if(n.y>0.5){
+          } else if(n.y>0.5 && vTrim<0.5){
             vec2 rp=vec2(vOP.x*sz.x,vOP.z*sz.z); float ed=min((0.5-abs(vOP.x))*sz.x,(0.5-abs(vOP.z))*sz.z);
             float g=0.5*bh(floor(rp*5.)+seed)+0.5*bh(floor(rp*0.9)+seed*2.); vec3 roof=vec3(0.2,0.2,0.21)*(0.9+0.2*g)*(0.85+0.3*fract(seed*3.3));
             roof=mix(roof,roof*vec3(1.25,1.05,0.9),step(0.65,bh(floor(rp/6.)+seed*1.3)));
@@ -130,14 +132,17 @@ const City = {
     this.emBox = new Inst(box, new T.MeshBasicMaterial({ color: 0xffffff }), 1500, false);
     this.initAssets();
     for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) this.block(i, j);
-    this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs();
+    this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs(); try { this.buildRoads(); } catch (e) { console.warn('roads', e); }
   },
   finalize() {
     const slab = (b) => b.style === 3 && b.collide === false && b.h <= 1.6; // flat roof caps on houses are replaced by pitched roofs
     const vis = this.blds.filter((b) => !slab(b)); const n = vis.length, geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
     const info = new Float32Array(n * 4); const mesh = new T.InstancedMesh(geo, this.bmat, n); const m = new T.Matrix4(), q = new Q4(), p = new V3(), s = new V3();
     this.pitched(); vis.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s.set(b.w, b.h, b.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); info.set([b.style, b.seed, b.ruinF, b.kind || 0], i * 4); });
-    geo.setAttribute('iInfo', new T.InstancedBufferAttribute(info, 4)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.bmesh = mesh; this.group.add(mesh);
+    geo.setAttribute('iInfo', new T.InstancedBufferAttribute(info, 4)); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.bmesh = mesh;
+    let kitOn = false; try { if (this.kitOK()) { this.kitBuildings(vis); kitOn = true; } } catch (e) { console.warn('kit', e); this.kitMat = null; }
+    if (!kitOn) this.group.add(mesh);
+    try { this.kitRoofs(); } catch (e) { console.warn('gable', e); }
     this.roofs(); for (const o of [this.roofBox, this.roofCyl, this.roofP]) { o.done(); this.group.add(o.mesh); }
     for (const o of [this.pBox, this.pCyl, this.pLamp, this.trunk, this.canopy, this.emBox]) { o.done(); this.group.add(o.mesh); }
     this.buildAssets();
@@ -147,7 +152,7 @@ const City = {
     this.roofP = new Inst(g, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.02 }), 3000, true);
     const RC = [0x6a3b2e, 0x4a4a52, 0x7a4a3a, 0x3d3d40, 0x5c4a3c, 0x7b5a45];
     for (const b of this.blds) { if (b.style !== 3 || b.collide === false || b.h >= 16) continue; const r = mulberry32(Math.floor(b.seed * 1000) + 31), top = b.y + b.h, c = RC[Math.floor(r() * RC.length)], rh = Math.min(b.w, b.d) * 0.34 + 0.6;
-      if (b.w >= b.d) this.roofP.add(b.x, top, b.z, b.d + 1.2, rh, b.w + 1.2, Math.PI / 2, c); else this.roofP.add(b.x, top, b.z, b.w + 1.2, rh, b.d + 1.2, 0, c);
+      if (b.w >= b.d) this.gable(b.x, top, b.z, b.d + 1.2, rh, b.w + 1.2, Math.PI / 2, c); else this.gable(b.x, top, b.z, b.w + 1.2, rh, b.d + 1.2, 0, c);
       if (b.w < 24 && b.d < 24) { const lc = [0x3a5a2a, 0x40602c, 0x34532a, 0x466632][Math.floor(r() * 4)]; this.pBox.add(b.x, groundHeight(b.x, b.z) + 0.02, b.z, b.w + 9, 0.12, b.d + 9, 0, lc); }
       if (r() < 0.7) this.pBox.add(b.x + (r() * 2 - 1) * b.w * 0.25, top + rh * 0.35, b.z + (r() * 2 - 1) * b.d * 0.25, 1.1, rh * 0.8 + 1.2, 1.1, 0, 0x7a5040); }
   },
