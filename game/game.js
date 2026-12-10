@@ -5405,7 +5405,7 @@
         e.pos.y = groundHeight(pos.x, pos.z) + e.hover;
       } else {
         const app = o.app || this.appFor(type, d);
-        e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: !!o.boss });
+        e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: !!(o.boss || d.hero) });
         e.mesh = e.hum.group;
         this.decorate(e, type);
       }
@@ -5422,7 +5422,7 @@
       base.bottomCol = d.col ? d.col[1] : "#222";
       base.hairColor = pick(["#111", "#2a1a10", "#555"]);
       if (type === "speedster") {
-        Object.assign(base, { c1: "#2a2a3a", c2: "#ffaa22", suit: 1, emblem: 0, mask: 3, lightning: "#ffaa22", eyeGlow: "#ffaa22" });
+        Object.assign(base, { c1: "#2a2a3a", c2: "#ffaa22", suit: 0, bootsCol: "#2a2a3a", glovesCol: "#2a2a3a", emblem: 0, mask: 3, lightning: "#ffaa22", eyeGlow: "#ffaa22" });
       }
       return base;
     },
