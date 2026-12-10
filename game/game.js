@@ -175,6 +175,7 @@
   const Input = {
     keys: {},
     pressedKeys: {},
+    virt: null,
     mouse: { dx: 0, dy: 0, x: 0, y: 0, l: false, r: false, lp: false, rp: false },
     wheel: 0,
     locked: false,
@@ -264,12 +265,14 @@
       setTimeout(() => G.suppressPause = false, 100);
     },
     down(a) {
+      if (this.virt) return !!this.virt.down[a];
       const b = Settings.bind[a];
       if (!b) return false;
       for (const c of b) if (this.keys[c]) return true;
       return this.padDown(a);
     },
     pressed(a) {
+      if (this.virt) return !!this.virt.pressed[a];
       const b = Settings.bind[a];
       if (!b) return false;
       for (const c of b) if (this.pressedKeys[c]) return true;
@@ -313,6 +316,7 @@
       }
     },
     endFrame() {
+      if (this.virt) this.virt.pressed = {};
       this.pressedKeys = {};
       this.mouse.dx = 0;
       this.mouse.dy = 0;
@@ -689,6 +693,7 @@
   const Bus = { h: {}, on(e, f) {
     (this.h[e] ||= []).push(f);
   }, emit(e, ...a) {
+    if (typeof Cinema !== "undefined" && Cinema.active && (e === "bossDown" || e === "bossSpawn" || e === "bossPhase")) return;
     (this.h[e] || []).forEach((f) => f(...a));
   } };
   const Timers = {
@@ -2238,9 +2243,9 @@
         return true;
       }
       if (i === 16 && j === 5) {
-        const ring = 18;
-        for (let a = 0; a < ring; a++) {
-          const an = a / ring * TAU, rr = 26 + this.r() * 6;
+        const ring2 = 18;
+        for (let a = 0; a < ring2; a++) {
+          const an = a / ring2 * TAU, rr = 26 + this.r() * 6;
           const x = cx + Math.cos(an) * rr, z = cz + Math.sin(an) * rr, h = R(5, 15);
           this.pBox.add(x, 0, z, R(4, 8), h, R(4, 8), an + this.r(), 3947584);
           Col.box(x, z, 6, 6, 0, h, { kind: "debris" });
@@ -3985,7 +3990,7 @@
         }
       }
       const sN = P.speedN, tgt = this.tgt.set(P.pos.x, P.pos.y + (P.sliding ? 0.9 : 1.5), P.pos.z);
-      this.fov = damp(this.fov, Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === "wallrun" ? 6 : 0), 6, dt);
+      this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === "wallrun" ? 6 : 0), 6, dt);
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
       const cy = Math.cos(this.pitch), fwd = new V3(-Math.sin(this.yaw) * cy, -Math.sin(this.pitch), -Math.cos(this.yaw) * cy);
@@ -4169,7 +4174,7 @@
     },
     // ------------------------------------------------------------------
     hurt(dmg, src, kind = "hit", opts = {}) {
-      if (this.downed || this.invuln > 0 || G.state === "cutscene" && !opts.force) return false;
+      if (this.downed || this.invuln > 0 || G.state === "cutscene" && (!opts.force || Cinema.active)) return false;
       if (this.dodgeT > 0) {
         if (this.dodgeAge < 0.26 && !opts.noPerfect) this.perfectDodge(src);
         return false;
@@ -4239,7 +4244,7 @@
     // ------------------------------------------------------------------
     update(dtRaw) {
       const dt = dtRaw * G.playerScale;
-      const inp = G.state === "play" && !this.downed && !this.locked;
+      const inp = (G.state === "play" || G.state === "cutscene" && Cinema.active) && !this.downed && !this.locked;
       const st = this.stats();
       const hero = this.hero;
       this.invuln = Math.max(0, this.invuln - dt);
@@ -5584,6 +5589,14 @@
         if (e.hum) e.hum.a.mode = "idle";
         e.hum && (e.hum.a.fight = false);
         if (e.dazed <= 0) e.state = "approach";
+        return;
+      }
+      if (e.still) {
+        if (e.hum) {
+          e.hum.a.mode = "idle";
+          e.hum.a.fight = true;
+        }
+        e.yaw = dampAng(e.yaw, Math.atan2(-toT.x, -toT.z), 8, dt);
         return;
       }
       if (e.boss) {
@@ -7604,10 +7617,10 @@
     dress_lab(I, box, am, wm, O) {
       const m = IM("#9aa4ac", 0.4, 0.5), gl = new T.MeshBasicMaterial({ color: new C3(0.2, 0.55, 1).multiplyScalar(2), toneMapped: false });
       box(10, 1, 10, 0, 0, -2, IM("#dde2e6", 0.5, 0.2));
-      const ring = new T.Mesh(new T.TorusGeometry(3.4, 0.35, 12, 40), gl);
-      ring.position.set(0, 4, -2);
-      I.g.add(ring);
-      I.ring = ring;
+      const ring2 = new T.Mesh(new T.TorusGeometry(3.4, 0.35, 12, 40), gl);
+      ring2.position.set(0, 4, -2);
+      I.g.add(ring2);
+      I.ring = ring2;
       const core = new T.Mesh(new T.SphereGeometry(1.1, 20, 14), new T.MeshBasicMaterial({ color: new C3(0.4, 0.8, 1).multiplyScalar(3), toneMapped: false }));
       core.position.set(0, 4, -2);
       I.g.add(core);
@@ -7803,7 +7816,7 @@
     },
     addXP(n, pos) {
       const p = G.prog;
-      if (!p || !n) return;
+      if (!p || !n || typeof Cinema !== "undefined" && Cinema.active) return;
       n = Math.round(n * (1 + p.ng * 0.25));
       p.xp += n;
       if (pos) FX.text(pos, "+" + n + " XP", "#ffd23a", 15);
@@ -10604,6 +10617,1502 @@
       _reset();
     };
   })();
+  const Cinema = {
+    defs: [],
+    reelQ: [],
+    active: false,
+    cur: null,
+    c: null,
+    T: 0,
+    len: 0,
+    snap: null,
+    mode: "menu",
+    done: null,
+    el: null,
+    seen: {},
+    define(d) {
+      this.defs.push(d);
+      return d;
+    },
+    get(id) {
+      return this.defs.find((d) => d.id === id);
+    },
+    // ---------------------------------------------------------------- gallery / reel
+    gallery(fromPause) {
+      this.dom();
+      try {
+        Object.assign(this.seen, JSON.parse(localStorage.getItem("velocity.cine") || "{}"));
+      } catch (e) {
+      }
+      const mins = (l) => Math.floor(l / 60) + ":" + String(Math.round(l % 60)).padStart(2, "0");
+      const tot = this.defs.reduce((a, d) => a + d.len, 0);
+      const rows = this.defs.map((d, i) => `<div class="slot" data-id="${d.id}"><b>${String(i + 1).padStart(2, "0")}</b><span>${d.title}${this.seen[d.id] ? " \u2713" : ""}</span><small>${d.desc} \xB7 ${mins(d.len)}</small></div>`).join("");
+      UI.sub = 1;
+      const o = UI.panelOpen(fromPause ? "paused" : "menu", `<div class="pbox wide"><h2>CINEMATICS</h2><p style="color:#9bd;margin:-6px 0 12px;font-size:13px">Scripted set-pieces performed live by the hero in the real game \u2014 every sprint, wall-run and power is the actual mechanic. ENTER skips a scene, ESC leaves the reel.</p><button data-a="all" class="big"><b>\u25B6 PLAY ALL</b><small>${this.defs.length} scenes \xB7 ${mins(tot)} total</small></button>${rows}<button data-a="back">Back</button></div>`, "dark");
+      if (!fromPause) G.state = "menu";
+      o.onclick = (e) => {
+        const r = e.target.closest(".slot");
+        const a = e.target.closest("button") && e.target.closest("button").dataset.a;
+        const back = () => this.gallery(fromPause);
+        if (r) {
+          UI.closePanels();
+          G.state = fromPause ? "paused" : "menu";
+          this.reelQ = [];
+          if (!this.play(r.dataset.id, { done: back })) back();
+        } else if (a === "all") {
+          UI.closePanels();
+          G.state = fromPause ? "paused" : "menu";
+          this.reelQ = this.defs.map((d) => d.id);
+          const next = () => {
+            const id = this.reelQ.shift();
+            if (!id) {
+              back();
+              return;
+            }
+            if (!this.play(id, { done: next })) back();
+          };
+          next();
+        } else if (a === "back") {
+          if (fromPause) UI.showPause(true);
+          else {
+            UI.closePanels();
+            G.state = "menu";
+          }
+        }
+      };
+    },
+    // ---------------------------------------------------------------- DOM
+    dom() {
+      if (this.el) return;
+      const st = document.createElement("style");
+      st.textContent = `#cine{position:fixed;inset:0;pointer-events:none;z-index:60;font-family:'Segoe UI',Arial,sans-serif;display:none}
+#cine .cn-title{position:absolute;left:7vw;bottom:19vh;color:#fff;opacity:0;transition:opacity .8s;text-shadow:0 2px 18px #000}
+#cine .cn-title small{display:block;letter-spacing:.42em;font-size:12px;color:#7fdcff;margin-bottom:6px}
+#cine .cn-title b{display:block;font-size:44px;letter-spacing:.12em;font-weight:800;font-style:italic}
+#cine .cn-title i{display:block;font-style:normal;font-size:15px;opacity:.8;margin-top:6px;letter-spacing:.05em}
+#cine .cn-cap{position:absolute;left:0;right:0;bottom:12.5vh;text-align:center;color:#fff;font-size:21px;text-shadow:0 2px 10px #000,0 0 3px #000;padding:0 14vw;opacity:0;transition:opacity .35s}
+#cine .cn-cap b{margin-right:8px}
+#cine .cn-hint{position:absolute;right:20px;bottom:calc(10vh + 6px);color:#cdd;font-size:12px;letter-spacing:.14em;opacity:.7}
+#cine .cn-bar{position:absolute;left:0;right:0;bottom:9.5vh;height:3px;background:rgba(255,255,255,.12)}
+#cine .cn-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3fd0ff,#fff)}
+#cine .cn-end{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .5s}`;
+      document.head.appendChild(st);
+      const d = document.createElement("div");
+      d.id = "cine";
+      d.innerHTML = '<div class="cn-end"></div><div class="cn-title"></div><div class="cn-cap"></div><div class="cn-hint">ENTER \u2014 SKIP SCENE \xB7 ESC \u2014 EXIT</div><div class="cn-bar"><i></i></div>';
+      document.body.appendChild(d);
+      this.el = d;
+      this.eTitle = d.querySelector(".cn-title");
+      this.eCap = d.querySelector(".cn-cap");
+      this.eBar = d.querySelector(".cn-bar i");
+      this.eEnd = d.querySelector(".cn-end");
+      window.addEventListener("keydown", (e) => {
+        if (!this.active) return;
+        if (e.code === "Escape" || e.code === "Enter" || e.code === "NumpadEnter") {
+          e.preventDefault();
+          if (e.code === "Escape") this.reelQ = [];
+          this.stop(true);
+        }
+      });
+    },
+    // ---------------------------------------------------------------- start
+    play(id, o = {}) {
+      const d = this.get(id);
+      if (!d || this.active) return false;
+      this.dom();
+      if (G.interior || G.dimension !== "city") {
+        UI.toast("CINEMATIC UNAVAILABLE", "Step outside into the city first.", "bad");
+        return false;
+      }
+      const P = Player, p = G.prog;
+      this.mode = o.mode || (G.state === "menu" ? "menu" : "game");
+      this.done = o.done || null;
+      if (this.mode === "menu" && Prog.latestSlot() >= 0) {
+        const sv = Prog.read(Prog.latestSlot());
+        if (sv && sv.prog && sv.prog.app) p.app = Object.assign({}, DEFAULT_APP, sv.prog.app);
+      }
+      this.snap = {
+        state: G.state,
+        pos: P.pos.clone(),
+        yaw: P.yaw,
+        hero: P.hero,
+        hp: P.hp,
+        en: P.en,
+        tier: p.tier,
+        skills: p.skills,
+        abilities: p.abilities,
+        suit: p.flags.suit,
+        hour: World.hour,
+        rate: World.timeRate,
+        weather: World.weather,
+        tw: World.targetWeather,
+        fp: Cam.fp,
+        vis: P.hum.group.visible,
+        foes: G.enemies.slice(),
+        stats: JSON.stringify(G.stats),
+        xp: p.xp,
+        level: p.level,
+        sp: p.sp,
+        boss: G.boss,
+        music: Snd.curTheme,
+        hudHidden: UI.hud.classList.contains("hidden"),
+        thr: P.throttle,
+        lock: P.locked,
+        storm: World.stormLock,
+        cars: G.cars.length
+      };
+      const all = {};
+      for (const k of ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "l1", "l2", "l3", "l4", "l5", "l7", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "c1", "c2", "c3", "c6", "c7"]) all[k] = true;
+      const ab = {};
+      for (const a of ABILITIES) ab[a.id] = true;
+      p.tier = d.tier ?? 4;
+      p.skills = Object.assign({}, p.skills, all);
+      p.abilities = ab;
+      p.flags.suit = true;
+      this.active = true;
+      this.cur = d;
+      this.T = 0;
+      Input.virt = { down: {}, pressed: {} };
+      if (this.mode === "menu") UI.hideMenu();
+      UI.closePanels && UI.closePanels();
+      UI.hud.classList.add("hidden");
+      UI.cinema(true);
+      UI.prompt && UI.prompt(null);
+      World.stormLock = false;
+      World.timeRate = 0;
+      World.setTime(d.hour ?? 19);
+      World.setWeather(d.weather ?? 0, true);
+      Snd.music(d.music || "action");
+      P.setHero(true, true);
+      P.rebuild();
+      P.maxHp = P.hp = 200;
+      P.maxEn = P.en = 200;
+      P.locked = false;
+      P.downed = false;
+      P.mode = "normal";
+      P.throttle = 1;
+      P.vision = false;
+      P.rewinding = 0;
+      P.phaseT = 0;
+      Cam.fp = false;
+      P.hum.group.visible = true;
+      G.state = "cutscene";
+      G.timeScale = 1;
+      G.playerScale = 1;
+      const c = this.c = this.makeCtx(d);
+      const s = d.stage(c);
+      const y = s.y !== void 0 ? s.y : groundHeight(s.x, s.z) + 0.05;
+      P.teleport(new V3(s.x, y, s.z), s.yaw);
+      P.hist.length = 0;
+      Cam.yaw = s.yaw;
+      Cam.override = null;
+      P.hum.group.position.copy(P.pos);
+      if (d.clearTraffic) this.clearCars();
+      for (const n of G.npcs.slice()) if (n.pos.distanceTo(P.pos) < 30) n.pos.y -= 0;
+      d.script(c);
+      c.events.sort((a, b) => a.t - b.t);
+      this.len = c.len;
+      this.eEnd.style.transition = "none";
+      this.eEnd.style.opacity = 1;
+      this.el.style.display = "block";
+      void this.eEnd.offsetWidth;
+      this.eEnd.style.transition = "opacity .6s";
+      this.eEnd.style.opacity = 0;
+      this.eTitle.innerHTML = `<small>CINEMATIC ${String(this.defs.indexOf(d) + 1).padStart(2, "0")}</small><b>${d.title.toUpperCase()}</b><i>${d.desc}</i>`;
+      this.eTitle.style.opacity = 1;
+      this.seen[id] = 1;
+      try {
+        localStorage.setItem("velocity.cine", JSON.stringify(this.seen));
+      } catch (e) {
+      }
+      return true;
+    },
+    clearCars(center, r = 130) {
+      const P = center || Player.pos;
+      for (let i = G.cars.length - 1; i >= 0; i--) {
+        const k = G.cars[i];
+        if (k.persistent) continue;
+        if (k.pos.distanceTo(P) < r) {
+          G.scene.remove(k.g);
+          G.cars.splice(i, 1);
+        }
+      }
+    },
+    // ---------------------------------------------------------------- context handed to each script
+    makeCtx(d) {
+      const self = this;
+      const c = {
+        events: [],
+        evi: 0,
+        spans: [],
+        shots: [],
+        caps: [],
+        len: d.len || 30,
+        keys: {},
+        taps: [],
+        mouse: { l: false, r: false },
+        foes: [],
+        P: Player,
+        d,
+        at(t, fn) {
+          c.events.push({ t, fn });
+          return c;
+        },
+        span(t0, t1, fn) {
+          c.spans.push({ t0, t1, fn });
+          return c;
+        },
+        shot(t0, t1, fn) {
+          c.shots.push({ t0, t1, fn, st: {} });
+          return c;
+        },
+        cap(t, text, dur = 3, who, col) {
+          c.caps.push({ t, text, dur, who, col });
+          return c;
+        },
+        key(k) {
+          c.keys[k] = true;
+        },
+        tap(k) {
+          c.taps.push(k);
+        },
+        click(b) {
+          c.mouse[b] = true;
+        },
+        // steer toward a world point with the real movement system
+        runTo(p, o = {}) {
+          const dx = p.x - Player.pos.x, dz = p.z - Player.pos.z;
+          if (Math.hypot(dx, dz) < (o.stop || 0.8)) return true;
+          Cam.yaw = Math.atan2(-dx, -dz);
+          c.keys.forward = true;
+          if (o.sprint !== false) c.keys.sprint = true;
+          return false;
+        },
+        path(pts, o = {}) {
+          let i = 0;
+          const stop = o.stop || 5;
+          return () => {
+            while (i < pts.length && Math.hypot(pts[i].x - Player.pos.x, pts[i].z - Player.pos.z) < stop) i++;
+            if (i >= pts.length) {
+              c.key("forward");
+              if (o.sprint !== false) c.key("sprint");
+              return true;
+            }
+            c.runTo(pts[i], { stop: 0.1, sprint: o.sprint });
+            return false;
+          };
+        },
+        face(p) {
+          Cam.yaw = Math.atan2(-(p.x - Player.pos.x), -(p.z - Player.pos.z));
+        },
+        speed(f) {
+          Player.throttle = clamp(f, 0.12, 1);
+        },
+        foe(type, x, z, o = {}) {
+          const e = Foes.spawn(type, new V3(x, o.y ?? groundHeight(x, z), z), o);
+          e.noXp = true;
+          e.aware = !!o.aware;
+          if (o.aware) e.state = "approach";
+          if (o.still) {
+            e.still = true;
+          }
+          c.foes.push(e);
+          return e;
+        },
+        alive() {
+          return G.enemies.filter((e) => !e.ko && !e.removed);
+        },
+        nearest(from) {
+          let b = null, bd = 1e9;
+          for (const e of c.alive()) {
+            const dd = e.pos.distanceTo(from || Player.pos);
+            if (dd < bd) {
+              bd = dd;
+              b = e;
+            }
+          }
+          return b;
+        },
+        // basic street-fighter brain: close in, chain light hits, heavy finisher, dodge on a timer
+        brawl(dt, o = {}) {
+          const P = Player, t = c.nearest();
+          if (!t) return;
+          const b = c.bb = c.bb || { atk: 0.2, n: 0, dodge: 1.6, side: 1 };
+          const dx = t.pos.x - P.pos.x, dz = t.pos.z - P.pos.z, dd = Math.hypot(dx, dz);
+          Cam.yaw = Math.atan2(-dx, -dz);
+          if (dd > (o.close || 2.4)) {
+            c.keys.forward = true;
+            if (dd > 8) c.keys.sprint = true;
+          }
+          c.speed(o.rush && dd > 15 && dd < 45 ? 0.45 : 0.13);
+          b.atk -= dt;
+          b.dodge -= dt;
+          const rng = o.range || 3.6;
+          if (dd < rng && b.atk <= 0) {
+            b.n++;
+            if (b.n % 5 === 0) {
+              c.mouse.r = true;
+              b.atk = 0.85;
+            } else {
+              c.mouse.l = true;
+              b.atk = 0.3;
+            }
+          }
+          if (o.rush && dd > 14 && dd < 40 && b.atk <= 0) {
+            c.keys.sprint = true;
+            c.mouse.l = true;
+            b.atk = 0.9;
+          }
+          if (b.dodge <= 0 && dd < 7) {
+            c.tap("dodge");
+            c.keys[b.side > 0 ? "right" : "left"] = true;
+            b.side *= -1;
+            b.dodge = 2.4 + rnd(0, 1.2);
+          }
+        },
+        // aim the hero's camera-vector at a world point (lightning reads Cam.dir, which is built a frame late, so aim a frame early)
+        aim(p) {
+          const P = Player, dx = p.x - P.pos.x, dz = p.z - P.pos.z, dy = (p.y || 0) + 1.2 - (P.pos.y + 1.4), L = Math.hypot(dx, dy, dz) || 1;
+          Cam.yaw = Math.atan2(-dx, -dz);
+          Cam.pitch = -Math.asin(clamp(dy / L, -1, 1));
+          P.yaw = Cam.yaw;
+          P.fightFace = Cam.yaw;
+          P.fightT = 0.9;
+          Cam.dir.set(-Math.sin(Cam.yaw) * Math.cos(Cam.pitch), -Math.sin(Cam.pitch), -Math.cos(Cam.yaw) * Math.cos(Cam.pitch));
+        },
+        bolt(t, who) {
+          c.at(t - 0.05, () => {
+            const e = typeof who === "function" ? who() : who;
+            if (e && !e.ko && !e.removed) c.aim(e.pos);
+          });
+          c.at(t, () => {
+            const e = typeof who === "function" ? who() : who;
+            if (e && !e.ko && !e.removed) {
+              c.aim(e.pos);
+              Player.lightning(Player.stats());
+            }
+          });
+          return c;
+        },
+        cast(fn, t) {
+          Player.castT = t || 0.35;
+          fn();
+        },
+        st() {
+          return Player.stats();
+        }
+      };
+      return c;
+    },
+    // ---------------------------------------------------------------- per-frame
+    update(dt, raw) {
+      if (!this.active) return;
+      const c = this.c, P = Player, d = this.cur;
+      this.T += raw;
+      const T2 = this.T;
+      P.hp = P.maxHp;
+      P.en = P.maxEn;
+      P.downed = false;
+      P.invuln = 0;
+      if (P.mode === "crash") {
+        P.mode = "normal";
+        P.crashT = 0;
+      }
+      Input.mouse.lp = Input.mouse.rp = Input.mouse.l = Input.mouse.r = false;
+      Input.mouse.dx = Input.mouse.dy = 0;
+      Input.wheel = 0;
+      c.keys = {};
+      c.taps = [];
+      c.mouse = { l: false, r: false };
+      c.rdt = raw;
+      while (c.evi < c.events.length && c.events[c.evi].t <= T2) {
+        const e = c.events[c.evi++];
+        try {
+          e.fn(c);
+        } catch (er) {
+          console.error("cinema event", er);
+        }
+      }
+      for (const s of c.spans) if (T2 >= s.t0 && T2 < s.t1) {
+        try {
+          s.fn(raw, (T2 - s.t0) / Math.max(1e-3, s.t1 - s.t0), c);
+        } catch (er) {
+          console.error("cinema span", er);
+        }
+      }
+      Input.virt.down = c.keys;
+      for (const k of c.taps) Input.virt.pressed[k] = true;
+      if (c.mouse.l) {
+        Input.mouse.lp = true;
+        Input.mouse.l = true;
+      }
+      if (c.mouse.r) {
+        Input.mouse.rp = true;
+        Input.mouse.r = true;
+      }
+      if (d.clearTraffic) this.clearCars(P.pos, d.clearTraffic === true ? 120 : d.clearTraffic);
+      let sh = null;
+      for (const s of c.shots) if (T2 >= s.t0 && T2 < s.t1) sh = s;
+      if (!sh && c.shots.length) {
+        sh = c.shots[c.shots.length - 1];
+        if (T2 < sh.t0) sh = c.shots[0];
+      }
+      if (sh) {
+        const u = clamp((T2 - sh.t0) / Math.max(1e-3, sh.t1 - sh.t0), 0, 1);
+        let sp = null;
+        try {
+          sp = sh.fn(u, sh.st, c, raw, T2 - sh.t0);
+        } catch (er) {
+          console.error("cinema shot", er);
+        }
+        if (sp) {
+          const pos = sp.pos;
+          const gy = groundHeight(pos.x, pos.z) + 0.35;
+          if (pos.y < gy && !sp.free) pos.y = gy;
+          if (sp.shake) {
+            const k = sp.shake;
+            pos.x += Math.sin(T2 * 41.3) * k;
+            pos.y += Math.sin(T2 * 37.1 + 1) * k;
+            pos.z += Math.sin(T2 * 29.7 + 2) * k;
+          }
+          Cam.override = { pos, look: sp.look, roll: sp.roll || 0 };
+          Cam.fovT = sp.fov || 60;
+        }
+      }
+      let cur = null;
+      for (const k of c.caps) if (T2 >= k.t && T2 < k.t + k.dur) cur = k;
+      if (cur) {
+        if (this.capCur !== cur) {
+          this.capCur = cur;
+          this.eCap.innerHTML = (cur.who ? `<b style="color:${cur.col || "#9fe"}">${cur.who}:</b>` : "") + cur.text;
+          this.eCap.style.opacity = 1;
+        }
+      } else if (this.capCur) {
+        this.capCur = null;
+        this.eCap.style.opacity = 0;
+      }
+      if (T2 > 3.8) this.eTitle.style.opacity = 0;
+      this.eBar.style.width = (100 * T2 / this.len).toFixed(1) + "%";
+      if (T2 > this.len - 0.7) this.eEnd.style.opacity = clamp((T2 - (this.len - 0.7)) / 0.7, 0, 1);
+      if (T2 >= this.len) this.stop(false);
+    },
+    // ---------------------------------------------------------------- end / restore
+    stop(skipped) {
+      if (!this.active) return;
+      this.active = false;
+      const P = Player, p = G.prog, s = this.snap;
+      Input.virt = null;
+      this.capCur = null;
+      this.eCap.style.opacity = 0;
+      this.eTitle.style.opacity = 0;
+      for (const e of G.enemies.slice()) if (!s.foes.includes(e)) Foes.remove(e);
+      NPCs.clearTag("cine");
+      for (let i = G.cars.length - 1; i >= 0; i--) if (G.cars[i].cine) {
+        G.scene.remove(G.cars[i].g);
+        G.cars.splice(i, 1);
+      }
+      if (G.boss && G.boss !== s.boss) Bosses.clear();
+      Proj.clear();
+      Tele.clear();
+      for (const o of Tornadoes.list) G.scene.remove(o.g);
+      Tornadoes.list.length = 0;
+      for (const o of Pickups.list) G.scene.remove(o.m);
+      Pickups.list.length = 0;
+      for (const k of P.clones) {
+        G.scene.remove(k.g);
+        Char.freeGhost && Char.freeGhost(k.g);
+      }
+      P.clones.length = 0;
+      for (const k of P.ghosts) {
+        G.scene.remove(k.g);
+        Char.freeGhost && Char.freeGhost(k.g);
+      }
+      P.ghosts.length = 0;
+      if (P.vision) {
+        P.vision = false;
+      }
+      G.timeScale = 1;
+      G.playerScale = 1;
+      P.rewinding = 0;
+      P.phaseT = 0;
+      P.mode = "normal";
+      G.rewindFx = 0;
+      G.phaseTint = 0;
+      G.frozenFx = 0;
+      G.stasisFx = 0;
+      Game.slowS = 1;
+      Game.slowT = 0;
+      p.xp = s.xp;
+      p.level = s.level;
+      p.sp = s.sp;
+      p.tier = s.tier;
+      p.skills = s.skills;
+      p.abilities = s.abilities;
+      p.flags.suit = s.suit;
+      try {
+        const st = JSON.parse(s.stats);
+        for (const k of Object.keys(G.stats)) delete G.stats[k];
+        Object.assign(G.stats, st);
+      } catch (e) {
+      }
+      Cam.override = null;
+      Cam.lookOverride = null;
+      Cam.fovT = null;
+      Cam.fp = s.fp;
+      World.timeRate = s.rate;
+      World.setTime(s.hour);
+      World.setWeather(s.weather, true);
+      World.targetWeather = s.tw;
+      World.stormLock = s.storm;
+      UI.cinema(false);
+      this.el.style.display = "none";
+      this.eEnd.style.opacity = 0;
+      P.throttle = s.thr;
+      P.locked = s.lock;
+      if (this.mode === "menu") {
+        const dn2 = this.done;
+        this.done = null;
+        Game.menu();
+        dn2 && dn2();
+        return;
+      }
+      P.setHero(s.hero, true);
+      P.rebuild();
+      P.maxHp = 100 + (P.sk("c6") ? 25 : 0) + p.level * 3;
+      P.maxEn = 100 + p.level * 2;
+      P.hp = Math.min(s.hp, P.maxHp);
+      P.en = Math.min(s.en, P.maxEn);
+      P.teleport(s.pos, s.yaw);
+      P.hum.group.visible = s.vis;
+      Snd.music(s.music);
+      if (!s.hudHidden) UI.hud.classList.remove("hidden");
+      G.state = s.state;
+      if (s.state === "paused") {
+        UI.showPause(true);
+      }
+      const dn = this.done;
+      this.done = null;
+      dn && dn();
+    }
+  };
+  const Cn = {
+    hp(h = 1.2) {
+      return new V3(Player.pos.x, Player.pos.y + h, Player.pos.z);
+    },
+    heading() {
+      const v = Player.vel, l = Math.hypot(v.x, v.z);
+      return l > 2 ? new V3(v.x / l, 0, v.z / l) : new V3(-Math.sin(Player.yaw), 0, -Math.cos(Player.yaw));
+    },
+    ease: (u) => u * u * (3 - 2 * u),
+    tgt(t) {
+      return typeof t === "function" ? t() : t;
+    },
+    fixed(pos, look, o = {}) {
+      return (u, st, c) => ({ pos: Cn.tgt(pos).clone(), look: look ? Cn.tgt(look).clone() : Cn.hp(1.2), fov: lerp(o.fov0 ?? o.fov ?? 55, o.fov1 ?? o.fov ?? 55, Cn.ease(u)), roll: o.roll || 0, shake: o.shake || 0 });
+    },
+    // linear move between two points (or functions) while tracking a look target
+    dolly(p0, p1, look, o = {}) {
+      return (u) => {
+        const k = o.ease === false ? u : Cn.ease(u);
+        const a = Cn.tgt(p0), b = Cn.tgt(p1);
+        return { pos: a.clone().lerp(b, k), look: look ? Cn.tgt(look).clone() : Cn.hp(1.2), fov: lerp(o.fov0 ?? o.fov ?? 55, o.fov1 ?? o.fov ?? 55, k), roll: lerp(o.roll0 || 0, o.roll1 || 0, k), shake: o.shake || 0 };
+      };
+    },
+    orbit(target, r0, r1, h0, h1, a0, a1, o = {}) {
+      return (u) => {
+        const t = target ? Cn.tgt(target) : Cn.hp(0);
+        const k = o.ease === false ? u : Cn.ease(u);
+        const r = lerp(r0, r1, k), a = lerp(a0, a1, k), h = lerp(h0, h1, k);
+        return { pos: new V3(t.x + Math.cos(a) * r, t.y + h, t.z + Math.sin(a) * r), look: o.look ? Cn.tgt(o.look).clone() : new V3(t.x, t.y + (o.lh ?? 1.3), t.z), fov: lerp(o.fov0 ?? o.fov ?? 55, o.fov1 ?? o.fov ?? 55, k), roll: o.roll || 0, shake: o.shake || 0 };
+      };
+    },
+    // behind / beside / ahead of the hero, relative to where they are heading (smoothed so it never whips)
+    rel(back, side, h, o = {}) {
+      return (u, st, c, dt) => {
+        const hd = Cn.heading();
+        st.hd = st.hd ? st.hd.lerp(hd, 1 - Math.exp(-(o.turn ?? 3) * dt)).normalize() : hd.clone();
+        const d = st.hd;
+        const right = new V3(-d.z, 0, d.x);
+        const hp = Cn.hp(0);
+        const want = hp.clone().addScaledVector(d, -back).addScaledVector(right, side);
+        want.y = hp.y + h;
+        if (!st.p) st.p = want.clone();
+        else st.p.lerp(want, 1 - Math.exp(-(o.lag ?? 9) * dt));
+        const look = hp.clone().addScaledVector(d, o.ahead ?? 4);
+        look.y = hp.y + (o.lh ?? 1.2);
+        const k = Cn.ease(u);
+        return { pos: st.p.clone(), look, fov: lerp(o.fov0 ?? o.fov ?? 62, o.fov1 ?? o.fov ?? 62, k), roll: o.roll || 0, shake: o.shake || 0 };
+      };
+    },
+    // fixed spot that just pans to follow the hero (a locked-off camera)
+    pan(pos, o = {}) {
+      return (u, st, c, dt) => {
+        const l = Cn.hp(o.lh ?? 1.3);
+        st.l = st.l ? st.l.lerp(l, 1 - Math.exp(-(o.rate ?? 12) * dt)) : l.clone();
+        const k = Cn.ease(u);
+        return { pos: Cn.tgt(pos).clone(), look: st.l.clone(), fov: lerp(o.fov0 ?? o.fov ?? 50, o.fov1 ?? o.fov ?? 50, k), roll: o.roll || 0, shake: o.shake || 0 };
+      };
+    },
+    // midpoint framing of hero and a second subject
+    two(fn2, off, h, o = {}) {
+      return (u, st, c, dt) => {
+        const a = Cn.hp(1.1), b = Cn.tgt(fn2);
+        if (!b) return Cn.rel(5, 1, 1.5)(u, st, c, dt);
+        const mid = a.clone().add(b).multiplyScalar(0.5);
+        const d = b.clone().sub(a).setY(0);
+        const dl = Math.max(1, d.length());
+        d.divideScalar(dl);
+        const n = new V3(-d.z, 0, d.x).multiplyScalar(o.flip ? -1 : 1);
+        const want = mid.clone().addScaledVector(n, off * 0.7 + dl * 0.32);
+        want.y = mid.y + h;
+        if (!st.p) st.p = want.clone();
+        else st.p.lerp(want, 1 - Math.exp(-4 * dt));
+        st.m = st.m ? st.m.lerp(mid, 1 - Math.exp(-8 * dt)) : mid.clone();
+        return { pos: st.p.clone(), look: st.m.clone(), fov: o.fov ?? 55, roll: 0, shake: o.shake || 0 };
+      };
+    }
+  };
+  const CINE_TOWER = () => City.blds.reduce((b, o) => o.h > (b ? b.h : 0) && Math.abs(o.x - 60) < 2 && Math.abs(o.z - 180) < 2 ? o : b, null) || { x: 60, z: 180, w: 48, d: 44, h: 163, y: 9 };
+  const CINE_CROWN = () => {
+    const t = CINE_TOWER();
+    let best = null;
+    for (const b of Col.near(t.x, t.z, 4, [])) if (!best || b.y1 > best.y1) best = b;
+    return best || { x0: t.x - 14, x1: t.x + 14, z0: t.z - 13, z1: t.z + 13, y1: t.y + t.h };
+  };
+  const flashStrike = (pos, col = 12576511) => {
+    const top = pos.clone().add(new V3(rnd(-3, 3), 90, rnd(-3, 3)));
+    FX.bolt(top, pos.clone().add(new V3(0, 0.2, 0)), col, 0.5, 4);
+    FX.bolt(top, pos.clone().add(new V3(0, 0.2, 0)), 16777215, 0.3, 2);
+    FX.flashScreen(0.9);
+    FX.addShake(1.2);
+    Snd.sfx("thunder", 1);
+    Snd.sfx("zap");
+    FX.ring(pos, col, 14, 0.9, 0.2);
+    FX.spark(pos.clone().add(new V3(0, 1, 0)), col, 40, 14, 0.25, 0.9);
+  };
+  const crackle = (n = 2, col = 6741503) => {
+    const p = Player.pos;
+    for (let i = 0; i < n; i++) {
+      const a = new V3(p.x + rnd(-0.4, 0.4), p.y + rnd(0.2, 1.8), p.z + rnd(-0.4, 0.4));
+      const b = a.clone().add(new V3(rnd(-1.6, 1.6), rnd(-0.6, 1.2), rnd(-1.6, 1.6)));
+      FX.bolt(a, b, col, 0.1, 0.5);
+    }
+  };
+  Cinema.define({
+    id: "awakening",
+    title: "The Awakening",
+    desc: "The top of the world. A thunderstorm. Something answers.",
+    len: 42,
+    hour: 23.2,
+    weather: 3,
+    music: "night",
+    tier: 3,
+    stage() {
+      const k = CINE_CROWN();
+      return { x: (k.x0 + k.x1) / 2, z: k.z1 - 6, y: k.y1 + 0.1, yaw: 0 };
+    },
+    script(c) {
+      const P = Player, k = CINE_CROWN(), top = k.y1, cx = (k.x0 + k.x1) / 2, cz = (k.z0 + k.z1) / 2;
+      const roof = (x, z) => new V3(cx + x, top, cz + z);
+      c.cap(1.2, "Three months in a coma. The Meridian Engine took everything \u2014 and gave something back.", 5);
+      c.shot(0, 7.5, Cn.dolly(() => roof(-60, 70).add(new V3(0, 46, 0)), () => roof(-11, 14).add(new V3(0, 2.5, 0)), () => Cn.hp(1.5), { fov0: 72, fov1: 42, shake: 0.03 }));
+      c.at(6.3, () => {
+        flashStrike(P.pos.clone());
+        P.castT = 1.2;
+      });
+      c.span(6.3, 12.8, () => {
+        P.hum.a.mode = "cast";
+        if (Math.random() < 0.7) crackle(2);
+        if (Math.random() < 0.08) FX.bolt(Cn.hp(0.2).add(new V3(0, 90, 0)), Cn.hp(0.2), 12576511, 0.3, 3);
+      });
+      c.shot(7.5, 13, Cn.orbit(() => Cn.hp(0), 4.4, 2.8, 0.4, 1.7, 0.3, 1.9, { lh: 1.45, fov0: 38, fov1: 30, shake: 0.04 }));
+      c.at(9.8, () => {
+        FX.flashScreen(0.5);
+        Snd.sfx("thunder", 0.7);
+      });
+      c.cap(8.6, "My hands\u2026 they\u2019re shaking. No \u2014 the whole world is slowing down.", 4.2, "YOU", "#fff");
+      c.at(13, () => {
+        P.hum.a.mode = "idle";
+      });
+      c.shot(13, 16.2, Cn.rel(8, 3.2, 1.5, { fov: 58, lag: 7, ahead: 8 }));
+      c.span(13.1, 15.4, () => {
+        c.speed(0.13);
+        c.key("forward");
+        Cam.yaw = 0;
+      });
+      c.at(14.55, () => c.tap("jump"));
+      c.at(15, () => c.tap("jump"));
+      c.span(15, 22, () => {
+        Cam.yaw = 0;
+        c.key("forward");
+        c.key("sprint");
+        c.speed(0.16);
+      });
+      c.shot(16.2, 21.5, (u, st, cc, dt) => {
+        const p = P.pos;
+        st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 14, dt);
+        return { pos: new V3(p.x - 11 + u * 7, st.y + 4, p.z + 22 - u * 6), look: new V3(p.x, p.y - 1, p.z), fov: 62 + u * 14, shake: 0.05 };
+      });
+      c.cap(17.3, "Fall. Don\u2019t think. Run.", 2.8, "YOU", "#fff");
+      c.shot(21.5, 28, Cn.rel(8, 2.4, 1.8, { fov: 66, lag: 11 }));
+      const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
+      c.span(21.2, 34, () => {
+        if (P.grounded) {
+          go();
+          c.speed(Math.min(0.75, 0.16 + (Cinema.T - 21.2) * 0.07));
+        } else {
+          c.key("forward");
+          Cam.yaw = 0;
+        }
+      });
+      c.shot(28, 34, Cn.rel(-13, 3, 1.6, { fov: 74, lag: 14 }));
+      c.shot(34, 42, Cn.orbit(() => Cn.hp(0), 9, 13, 1.4, 6, 3.6, 5.6, { lh: 1.4, fov: 55 }));
+      c.cap(33.5, "Whatever I am now \u2014 Meridian is going to need it.", 4.2, "YOU", "#fff");
+      c.span(33, 42, () => {
+        c.key("brake");
+      });
+    }
+  });
+  Cinema.define({
+    id: "rush",
+    title: "Mach Rush",
+    desc: "Two and a half kilometres of Meridian Avenue at the speed of sound.",
+    len: 36,
+    hour: 17.3,
+    weather: 0,
+    music: "action",
+    tier: 4,
+    clearTraffic: 140,
+    stage() {
+      return { x: 120, z: 1090, yaw: 0 };
+    },
+    script(c) {
+      const P = Player;
+      const ramp = (t) => t < 3 ? 0.1 : Math.min(0.6, 0.1 + (t - 3) * 0.045);
+      c.span(0, 36, () => {
+        const t = Cinema.T;
+        c.speed(t < 29 ? ramp(t) : lerp(1, 0.08, clamp((t - 29) / 3, 0, 1)));
+        if (t > 2.4 && t < 30.5) {
+          c.runTo(new V3(120, 0, -1420), { sprint: true });
+        } else if (t >= 30.5) {
+          c.key("brake");
+          Cam.yaw = 0;
+        } else {
+          Cam.yaw = 0;
+        }
+      });
+      c.cap(0.8, "Mach 1 is seven hundred and sixty-seven miles an hour.", 3.2);
+      c.cap(4.5, "The city doesn\u2019t slow down. It just\u2026 falls behind.", 3.4, "YOU", "#fff");
+      c.shot(0, 3.2, Cn.dolly(() => P.pos.clone().add(new V3(1.6, 0.35, -5.5)), () => P.pos.clone().add(new V3(-0.5, 0.5, -3.2)), () => Cn.hp(1.15), { fov0: 38, fov1: 34 }));
+      c.shot(3.2, 8, Cn.rel(6.5, 0.7, 1.5, { fov0: 58, fov1: 70, lag: 8 }));
+      c.shot(8, 12.5, Cn.rel(0, 8, 1.8, { fov0: 62, fov1: 72, lag: 12, ahead: 2 }));
+      c.shot(12.5, 17, Cn.rel(-13, 1.6, 1.1, { fov0: 72, fov1: 80, lag: 18, ahead: 0, lh: 1.3, shake: 0.06 }));
+      c.shot(17, 22.5, Cn.rel(14, 0, 34, { fov: 72, lag: 10, ahead: 12, lh: 0 }));
+      c.shot(22.5, 28, Cn.orbit(() => Cn.hp(0), 10, 18, 2, 5, 0, 5.2, { ease: false, lh: 1.2, fov: 72, shake: 0.06 }));
+      c.shot(28, 31.5, Cn.rel(5, 1.8, 1.4, { fov0: 80, fov1: 55, lag: 4 }));
+      c.shot(31.5, 36, Cn.pan(() => P.pos.clone().add(new V3(-9, 1.6, -11)), { fov0: 40, fov1: 34, rate: 6 }));
+      c.cap(31.8, "Top speed. Brake \u2014 and breathe.", 3, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "wallrun",
+    title: "Vertical",
+    desc: "Run at a two-hundred-and-eighty-metre tower. Don\u2019t stop.",
+    len: 38,
+    hour: 18.2,
+    weather: 0,
+    music: "action",
+    tier: 4,
+    clearTraffic: 100,
+    stage() {
+      const t = CINE_TOWER();
+      return { x: t.x, z: t.z + t.d / 2 + 62, yaw: 0 };
+    },
+    script(c) {
+      const P = Player, t = CINE_TOWER(), k = CINE_CROWN(), topY = k.y1;
+      c.cap(0.6, "Gravity is a suggestion. Momentum is the rule.", 3.2);
+      const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
+      const js = {};
+      c.span(0, 40, () => {
+        Cam.yaw = 0;
+        if (P.pos.y > topY - 3 && P.mode !== "wallrun") {
+          c.speed(0.11);
+          c.key("forward");
+          c.key("sprint");
+          if (!js.a && P.grounded && P.pos.z < k.z0 + 4) {
+            js.a = Cinema.T;
+            c.tap("jump");
+          } else if (js.a && !js.b && Cinema.T - js.a > 0.4) {
+            js.b = 1;
+            c.tap("jump");
+          }
+          return;
+        }
+        if (js.a && P.grounded && P.pos.y < 20) {
+          go();
+          c.speed(0.3);
+          return;
+        }
+        if (js.a) {
+          c.key("forward");
+          return;
+        }
+        c.speed(0.3);
+        if (Cinema.T > 1.2) {
+          c.key("forward");
+          c.key("sprint");
+        }
+      });
+      c.shot(0, 2.1, Cn.dolly(() => P.pos.clone().add(new V3(-2.4, 0.4, -4)), () => P.pos.clone().add(new V3(-1.4, 0.5, -2.6)), () => Cn.hp(1.1), { fov: 40 }));
+      c.shot(2.1, 6.3, (u, st, cc, dt) => {
+        const p = P.pos;
+        return { pos: new V3(p.x - 16, p.y + 1.5 + u * 3, p.z + 6), look: new V3(p.x, p.y + 3, p.z - 2), fov: 58 + u * 8, shake: 0.04 };
+      });
+      c.shot(6.3, 9.5, (u, st, cc, dt) => {
+        const p = P.pos;
+        st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 10, dt);
+        return { pos: new V3(p.x + 3, st.y - 4 + u * 5, p.z + 15), look: new V3(p.x, p.y + 5, p.z - 2), fov: 66, shake: 0.05 };
+      });
+      c.cap(3.4, "Every window is a handhold at this speed.", 3.2, "YOU", "#fff");
+      c.cap(7, "Higher.", 1.6, "YOU", "#fff");
+      c.shot(9.5, 11.6, Cn.rel(9, 4, 2.4, { fov: 62, lag: 7, ahead: 5 }));
+      c.shot(11.6, 18, (u, st, cc, dt) => {
+        const p = P.pos;
+        st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 14, dt);
+        return { pos: new V3(p.x - 10 + u * 6, st.y + 5, p.z + 26), look: new V3(p.x, p.y - 1, p.z), fov: 66 + u * 10, shake: 0.05 };
+      });
+      c.cap(12.4, "And down is just another direction.", 3.2, "YOU", "#fff");
+      c.shot(18, 27, Cn.rel(8, 2.5, 1.6, { fov: 68, lag: 12 }));
+      c.shot(27, 33, Cn.rel(-12, 2.4, 1.3, { fov: 74, lag: 14 }));
+      c.shot(33, 38, Cn.orbit(() => Cn.hp(0), 8, 10, 1.4, 4, 2.2, 4.2, { fov: 52 }));
+    }
+  });
+  Cinema.define({
+    id: "waterrun",
+    title: "Across the Bay",
+    desc: "The river is just a very long, very wet road.",
+    len: 18,
+    hour: 18.4,
+    weather: 0,
+    music: "calm",
+    tier: 4,
+    stage() {
+      return { x: 770, z: 300, yaw: -Math.PI / 2 };
+    },
+    script(c) {
+      const P = Player;
+      const go = c.path([new V3(840, 0, 292), new V3(890, 0, 262), new V3(925, 0, 205), new V3(905, 0, 140), new V3(915, 0, 80), new V3(950, 0, 45), new V3(995, 0, 40)], { stop: 10 });
+      let done = false;
+      c.cap(0.8, "Run fast enough and water forgets it\u2019s a liquid.", 3.5);
+      c.span(0, 18, () => {
+        const t = Cinema.T;
+        c.speed(0.18);
+        if (t < 1.5) {
+          Cam.yaw = -Math.PI / 2;
+          c.key("forward");
+          c.key("sprint");
+        } else if (!done && t < 15) {
+          if (go()) done = true;
+          if (P.pos.x > 958) done = true;
+        } else {
+          c.key("brake");
+        }
+      });
+      c.shot(0, 3, Cn.dolly(() => P.pos.clone().add(new V3(-4, 1.2, 5)), () => P.pos.clone().add(new V3(8, 1.6, 3)), () => Cn.hp(1.2), { fov: 48 }));
+      c.shot(3, 6.5, Cn.rel(0, 11, 0.9, { fov: 62, lag: 8, ahead: 1 }));
+      c.shot(6.5, 9.2, Cn.rel(8, 1.5, 0.7, { fov0: 62, fov1: 76, lag: 10 }));
+      c.shot(9.2, 11.8, Cn.rel(-10, -2, 0.5, { fov: 70, lag: 12, ahead: 0, shake: 0.03 }));
+      c.shot(11.8, 14, Cn.rel(14, 6, 26, { fov: 60, lag: 6, ahead: 8, lh: 0 }));
+      c.shot(14, 18, Cn.orbit(() => Cn.hp(0), 7, 11, 0.9, 3.5, 1.2, 3.6, { fov: 50, lh: 1.1 }));
+      c.cap(6.6, "Don\u2019t look down. Don\u2019t slow down.", 3.2, "YOU", "#fff");
+      c.cap(13.2, "Sunset on the river. Not a bad commute.", 3.6, "YOU", "#fff");
+    }
+  });
+  const PLAZA = { x: 60, z: 60 };
+  const ring = (n, cx, cz, r, a0 = 0, arc = TAU) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (n > 1 ? i / (n - (arc >= TAU ? 0 : 1)) * arc : 0);
+      out.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+    }
+    return out;
+  };
+  Cinema.define({
+    id: "phase",
+    title: "Phase Shift",
+    desc: "Vibrate every atom at the same frequency as the wall.",
+    len: 22,
+    hour: 17.8,
+    weather: 0,
+    music: "night",
+    tier: 4,
+    clearTraffic: 100,
+    stage() {
+      const t = CINE_TOWER();
+      return { x: t.x, z: t.z + t.d / 2 + 66, yaw: 0 };
+    },
+    script(c) {
+      const P = Player, t = CINE_TOWER();
+      const st = {};
+      c.cap(0.8, "Every solid thing is mostly empty space.", 3.2);
+      c.span(0, 22, () => {
+        Cam.yaw = 0;
+        c.speed(0.17);
+        const T2 = Cinema.T;
+        if (T2 > 1.4 && T2 < 9) {
+          c.key("forward");
+          c.key("sprint");
+        } else if (T2 >= 9) c.key("brake");
+        if (!st.ph && P.pos.z < t.z + t.d / 2 + 16) {
+          st.ph = 1;
+          P.phase(P.stats());
+        }
+      });
+      c.shot(0, 1.8, Cn.dolly(() => P.pos.clone().add(new V3(2.2, 0.5, 4.4)), () => P.pos.clone().add(new V3(1.4, 0.7, 3.2)), () => Cn.hp(1.1), { fov: 40 }));
+      c.shot(1.8, 4.3, Cn.pan(() => new V3(t.x + 24, 2.6, t.z + t.d / 2 + 26), { fov: 52, rate: 10 }));
+      c.shot(4.3, 6.4, Cn.fixed(() => new V3(t.x + 7, 1.7, t.z - t.d / 2 - 10), () => new V3(t.x, 2.2, t.z - t.d / 2), { fov: 46 }));
+      c.shot(6.4, 8.8, Cn.rel(7, 2.4, 1.6, { fov: 62, lag: 8 }));
+      c.shot(8.8, 13, Cn.orbit(() => Cn.hp(0), 6, 8, 1.2, 3, 0.5, 2.6, { fov: 50 }));
+      c.shot(13, 22, Cn.orbit(() => Cn.hp(0), 9, 12, 2, 5, 2.6, 4.6, { fov: 52 }));
+      c.cap(4.8, "\u2026and for a moment, so am I.", 3, "YOU", "#fff");
+      c.cap(14, "Two seconds. That\u2019s all it lasts. Make them count.", 4, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "lightning",
+    title: "Chain Lightning",
+    desc: "Throw it. Watch it jump. Then call down the storm.",
+    len: 34,
+    hour: 20.3,
+    weather: 2,
+    music: "action",
+    tier: 3,
+    stage() {
+      return { x: PLAZA.x, z: PLAZA.z - 14, yaw: Math.PI };
+    },
+    script(c) {
+      const P = Player;
+      const T0 = Cinema.T;
+      const spots = ring(5, PLAZA.x, PLAZA.z + 14, 11, Math.PI * 0.2, Math.PI * 0.6);
+      const kinds = ["gangster", "thug", "gangster", "thug", "merc"];
+      spots.forEach((s, i) => c.foe(kinds[i], s[0], s[1], { still: true }));
+      c.foe("drone", PLAZA.x - 6, PLAZA.z + 40, { still: true });
+      const F = c.foes;
+      c.at(0.1, () => {
+        P.hum.a.mode = "idle";
+      });
+      c.cap(0.8, "Five armed men. One storm.", 3);
+      c.shot(0, 4.5, Cn.dolly(() => new V3(PLAZA.x - 38, 10, PLAZA.z - 40), () => new V3(PLAZA.x - 14, 3, PLAZA.z - 31), () => new V3(PLAZA.x, 1.6, PLAZA.z + 4), { fov0: 62, fov1: 42 }));
+      c.shot(4.5, 10, Cn.rel(2.4, 1.1, 1.7, { fov: 46, lag: 14, ahead: 12, lh: 1.5 }));
+      c.bolt(5, () => F[0]);
+      c.bolt(6.4, () => F[1]);
+      c.bolt(7.8, () => F[2]);
+      c.at(4.7, () => {
+        for (const e of F) {
+          e.still = false;
+          e.aware = true;
+          e.state = "approach";
+        }
+      });
+      c.shot(10, 15, Cn.orbit(() => Cn.hp(0), 5, 7, 0.8, 2.4, 3.8, 5.2, { fov: 48, lh: 1.5 }));
+      c.bolt(10.5, () => F[3]);
+      c.bolt(12, () => F[4]);
+      c.bolt(13.4, () => F[5]);
+      c.shot(15, 20, Cn.fixed(() => new V3(PLAZA.x + 30, 6, PLAZA.z - 12), () => Cn.hp(1.4).lerp(new V3(PLAZA.x, 2, PLAZA.z + 12), 0.4), { fov: 48 }));
+      c.at(16, () => {
+        for (const [i, s] of ring(7, PLAZA.x, PLAZA.z + 6, 14, 0, TAU).entries()) {
+          const e = c.foe(i % 2 ? "thug" : "gangster", s[0], s[1], { aware: true });
+        }
+      });
+      c.shot(20, 27, Cn.orbit(() => Cn.hp(0), 12, 6, 7, 3, 0.2, 2.6, { fov: 50, lh: 1.6 }));
+      c.at(21.5, () => {
+        P.castT = 0.8;
+        P.storm(P.stats());
+      });
+      c.at(24, () => {
+        P.castT = 0.8;
+        P.storm(P.stats());
+      });
+      c.shot(27, 34, Cn.rel(9, 3, 5, { fov: 58, lag: 6, lh: 1.4, ahead: 0 }));
+      c.cap(9, "Lightning doesn\u2019t pick sides. It picks the shortest path.", 3.6, "YOU", "#fff");
+      c.cap(21, "Storm\u2019s here.", 2.4, "YOU", "#fff");
+      c.span(16, 34, (dt) => {
+        if (!c.nearest()) return;
+        if (Cinema.T > 25.5) c.brawl(dt, { rush: true });
+      });
+    }
+  });
+  Cinema.define({
+    id: "tornado",
+    title: "Cyclone",
+    desc: "Spin fast enough and you stop being a runner. You become weather.",
+    len: 30,
+    hour: 19.2,
+    weather: 1,
+    music: "action",
+    tier: 4,
+    stage() {
+      return { x: PLAZA.x, z: PLAZA.z - 26, yaw: Math.PI };
+    },
+    script(c) {
+      const P = Player;
+      ring(9, PLAZA.x, PLAZA.z + 4, 22, 0, TAU).forEach((s, i) => c.foe(i % 3 === 0 ? "merc" : "thug", s[0], s[1], { aware: i > 4 }));
+      c.cap(0.8, "Nine against one. Fine \u2014 I brought the wind.", 3.4, "YOU", "#fff");
+      c.shot(0, 5, Cn.orbit(() => Cn.hp(0), 12, 8, 2.4, 1.6, 0.4, 2, { fov0: 62, fov1: 46, lh: 1.5 }));
+      c.at(2, () => {
+        for (const e of c.foes) {
+          e.aware = true;
+          e.state = "approach";
+        }
+      });
+      c.span(4.8, 7.2, () => {
+        P.forceMode = "tornado";
+        P.hum.a.mode = "tornado";
+      });
+      c.at(5.2, () => {
+        Cam.yaw = Math.PI;
+        P.makeTornado(P.stats());
+      });
+      c.at(7.6, () => {
+        P.forceMode = null;
+      });
+      c.shot(5, 9, Cn.fixed(() => new V3(PLAZA.x + 22, 14, PLAZA.z - 22), () => new V3(PLAZA.x, 4, PLAZA.z - 8), { fov0: 56, fov1: 46 }));
+      c.shot(9, 14, Cn.orbit(() => new V3(PLAZA.x, 0, PLAZA.z - 8), 26, 18, 9, 5, 0.6, 2.6, { fov: 52, lh: 4 }));
+      c.at(12.5, () => {
+        Cam.yaw = Math.PI * 0.8;
+        P.forceMode = "tornado";
+      });
+      c.at(13.2, () => {
+        P.makeTornado(P.stats());
+      });
+      c.at(15.2, () => {
+        P.forceMode = null;
+      });
+      c.shot(14, 20, Cn.pan(() => new V3(PLAZA.x - 26, 3.2, PLAZA.z - 36), { fov0: 52, fov1: 42, lh: 3, rate: 6 }));
+      c.span(15.5, 30, (dt) => {
+        if (c.nearest()) c.brawl(dt, { rush: true });
+      });
+      c.shot(20, 26, Cn.rel(7, 2.4, 2.2, { fov: 62, lag: 8 }));
+      c.shot(26, 30, Cn.orbit(() => Cn.hp(0), 8, 11, 1.4, 4, 1.4, 3.4, { fov: 52 }));
+      c.cap(21, "The trick is knowing when to stop spinning.", 3.4, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "clones",
+    title: "Afterimages",
+    desc: "Faster than light can carry the picture: five of him, one real.",
+    len: 30,
+    hour: 20.4,
+    weather: 0,
+    music: "action",
+    tier: 5,
+    stage() {
+      return { x: PLAZA.x, z: PLAZA.z - 26, yaw: Math.PI };
+    },
+    script(c) {
+      const P = Player;
+      ring(8, PLAZA.x, PLAZA.z + 6, 20, 0.3, TAU).forEach((s, i) => c.foe(i % 4 === 0 ? "shield" : i % 2 ? "thug" : "gangster", s[0], s[1], { aware: true }));
+      c.cap(0.8, "They can\u2019t shoot what they can\u2019t pick out.", 3.4, "YOU", "#fff");
+      c.shot(0, 5, Cn.orbit(() => Cn.hp(0), 9, 6, 2.2, 1.4, 4.2, 5.8, { fov0: 58, fov1: 44, lh: 1.5 }));
+      c.at(3.4, () => {
+        Cam.yaw = Math.PI;
+        P.castT = 0.6;
+        P.makeClones(P.stats());
+      });
+      c.shot(5, 12, Cn.fixed(() => new V3(PLAZA.x + 24, 9, PLAZA.z - 20), () => new V3(PLAZA.x, 1.6, PLAZA.z + 2), { fov: 52 }));
+      c.at(12.5, () => {
+        Cam.yaw = Math.PI;
+        P.makeClones(P.stats());
+      });
+      c.span(5.2, 30, (dt) => {
+        if (c.nearest()) c.brawl(dt, { rush: true });
+      });
+      c.shot(12, 18, Cn.rel(8, 3, 2.6, { fov: 60, lag: 8 }));
+      c.shot(18, 24, Cn.orbit(() => Cn.hp(0), 10, 6, 3, 1.6, 1, 3.6, { fov: 52 }));
+      c.at(22, () => {
+        Cam.yaw = Math.PI;
+        P.makeClones(P.stats());
+      });
+      c.shot(24, 30, Cn.rel(-9, 3.4, 2.2, { fov: 66, lag: 8 }));
+      c.cap(13, "One of them is me. Guess.", 2.8, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "rewind",
+    title: "Time Reversal",
+    desc: "Run it again. Better.",
+    len: 26,
+    hour: 18.8,
+    weather: 0,
+    music: "calm",
+    tier: 4,
+    stage() {
+      return { x: PLAZA.x - 30, z: PLAZA.z + 30, yaw: 0 };
+    },
+    script(c) {
+      const P = Player;
+      const loop = [[PLAZA.x + 30, PLAZA.z + 30], [PLAZA.x + 30, PLAZA.z - 30], [PLAZA.x - 30, PLAZA.z - 30], [PLAZA.x - 30, PLAZA.z + 30]];
+      const go = c.path(loop.concat(loop).map((q) => new V3(q[0], 0, q[1])), { stop: 9 });
+      c.cap(0.8, "Five seconds. Maybe eight, if I\u2019m rested.", 3, "YOU", "#fff");
+      c.span(0.4, 8.6, () => {
+        c.speed(0.17);
+        go();
+      });
+      c.at(8.8, () => {
+        P.startRewind();
+        Snd.sfx("rewind");
+      });
+      c.span(8.8, 26, () => {
+        if (!P.rewinding) {
+          c.key("brake");
+        }
+      });
+      c.shot(0, 4, Cn.orbit(() => new V3(PLAZA.x, 0, PLAZA.z), 62, 56, 22, 18, 0.2, 1.5, { fov: 55, lh: 2, ease: false }));
+      c.shot(4, 8.7, Cn.rel(7, 2.8, 2, { fov: 62, lag: 7 }));
+      c.shot(8.7, 12.8, Cn.orbit(() => Cn.hp(0), 5, 9, 1.8, 4, 0.5, 3.2, { fov0: 44, fov1: 60, lh: 1.4, shake: 0.03 }));
+      c.shot(12.8, 26, Cn.orbit(() => Cn.hp(0), 9, 14, 3, 7, 3.2, 5.4, { fov: 52 }));
+      c.cap(9.4, "Rewind.", 1.8, "YOU", "#fff");
+      c.cap(12.5, "The world remembers. I just remember it faster.", 4, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "vision",
+    title: "Speed Vision",
+    desc: "The world goes quiet. Bullets just hang there, waiting.",
+    len: 32,
+    hour: 21.6,
+    weather: 0,
+    music: "night",
+    tier: 4,
+    stage() {
+      return { x: PLAZA.x, z: PLAZA.z - 22, yaw: Math.PI };
+    },
+    script(c) {
+      const P = Player;
+      const gs = ring(4, PLAZA.x, PLAZA.z + 14, 18, Math.PI * 0.25, Math.PI * 0.5).map((s) => c.foe("gangster", s[0], s[1], { aware: true }));
+      c.foe("merc", PLAZA.x, PLAZA.z + 30, { aware: true });
+      const proj = () => {
+        let b = null, bd = 1e9;
+        for (const q of Proj.list) {
+          if (q.reflected) continue;
+          const d = q.pos.distanceTo(P.pos);
+          if (d < bd) {
+            bd = d;
+            b = q;
+          }
+        }
+        return b;
+      };
+      c.cap(0.8, "Muzzle flash. Now.", 2.4, "YOU", "#fff");
+      c.shot(0, 6, Cn.rel(2.2, 1, 1.6, { fov: 50, lag: 14, ahead: 12, lh: 1.5 }));
+      c.at(3.2, () => P.setVision(true));
+      c.shot(6, 13, (u, st, cc, dt) => {
+        const q = proj();
+        if (!q) return Cn.orbit(() => Cn.hp(0), 6, 8, 1.4, 3, 0.3, 2.5, { fov: 50 })(u, st, cc, dt);
+        const look = q.pos.clone();
+        const dir = q.vel.clone().normalize();
+        const pos = q.pos.clone().addScaledVector(dir, -4.5).add(new V3(2.2, 0.6, 0));
+        st.p = st.p ? st.p.lerp(pos, 1 - Math.exp(-6 * dt)) : pos;
+        return { pos: st.p.clone(), look, fov: 38 };
+      });
+      c.cap(7, "Bullets, hanging in the air like fruit. I could just\u2026 walk.", 4.2, "YOU", "#fff");
+      c.span(7, 22, (dt) => {
+        if (c.nearest()) c.brawl(dt, { range: 3.2 });
+      });
+      c.at(15, () => {
+        P.disarm(P.stats());
+      });
+      c.shot(13, 20, Cn.orbit(() => Cn.hp(0), 7, 4, 2.4, 1.2, 4, 6.4, { fov: 46, lh: 1.4 }));
+      c.at(21, () => P.setVision(false));
+      c.shot(20, 26, Cn.rel(7, 2.8, 2, { fov: 62, lag: 8 }));
+      c.shot(26, 32, Cn.orbit(() => Cn.hp(0), 8, 11, 1.5, 4, 3, 5, { fov: 52 }));
+      c.span(23, 32, (dt) => {
+        if (c.nearest()) c.brawl(dt, { rush: true });
+      });
+      c.cap(21.4, "Time catches up. They don\u2019t.", 3, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "brawl",
+    title: "Street Fight",
+    desc: "Combos, counters, dodges and a speed punch to finish.",
+    len: 42,
+    hour: 19.6,
+    weather: 2,
+    music: "action",
+    tier: 3,
+    stage() {
+      return { x: PLAZA.x, z: PLAZA.z - 18, yaw: Math.PI };
+    },
+    script(c) {
+      const P = Player;
+      let phase = 0;
+      const spawn = (n, kinds) => ring(n, PLAZA.x, PLAZA.z + 4, 17, rnd(0, 1), TAU).forEach((s, i) => c.foe(kinds[i % kinds.length], s[0], s[1], { aware: true }));
+      spawn(4, ["thug", "thug", "gangster"]);
+      c.at(10, () => spawn(3, ["shield", "merc", "thug"]));
+      c.at(21, () => spawn(3, ["thug", "enhanced", "gangster"]));
+      c.span(0.4, 42, (dt) => {
+        if (c.nearest()) c.brawl(dt, { rush: Cinema.T > 3 });
+      });
+      const cuts = [
+        [Cn.orbit(() => Cn.hp(0), 9, 6, 2.6, 1.8, 0.2, 1.6, { fov: 52, lh: 1.4 }), 0, 5],
+        [Cn.rel(6, 2.2, 2, { fov: 58, lag: 6 }), 5, 10],
+        [Cn.two(() => {
+          const e = c.nearest();
+          return e ? e.pos : null;
+        }, 4, 1.6, { fov: 52 }), 10, 16],
+        [Cn.orbit(() => Cn.hp(0), 5.5, 5.5, 1.6, 3.2, 2, 5, { fov: 50, lh: 1.3 }), 16, 21],
+        [Cn.pan(() => new V3(PLAZA.x + 22, 4, PLAZA.z - 14), { fov: 46, lh: 1.3, rate: 7 }), 21, 26],
+        [Cn.two(() => {
+          const e = c.nearest();
+          return e ? e.pos : null;
+        }, 3.6, 1.2, { fov: 54, flip: true }), 26, 32],
+        [Cn.rel(-6, 1.8, 1.6, { fov: 62, lag: 8 }), 32, 37],
+        [Cn.orbit(() => Cn.hp(0), 8, 12, 1.5, 5, 3, 5.6, { fov: 54 }), 37, 42]
+      ];
+      for (const [f, a, b] of cuts) c.shot(a, b, f);
+      c.cap(0.8, "Light, light, heavy. Move. Repeat.", 3.2, "YOU", "#fff");
+      c.cap(14, "More. Of course there\u2019s more.", 2.6, "YOU", "#fff");
+      c.cap(24, "Dodge, counter, finish.", 2.8, "YOU", "#fff");
+    }
+  });
+  const bossCine = (o) => Cinema.define({
+    id: o.id,
+    title: o.title,
+    desc: o.desc,
+    len: 44,
+    hour: o.hour,
+    weather: o.weather,
+    music: "boss",
+    tier: 4,
+    stage() {
+      return { x: PLAZA.x, z: PLAZA.z - 26, yaw: Math.PI };
+    },
+    script(c) {
+      const P = Player;
+      const e = Bosses.spawn(o.boss, new V3(PLAZA.x, groundHeight(PLAZA.x, PLAZA.z + 12), PLAZA.z + 12), { hpMul: 1 });
+      e.noXp = true;
+      e.still = true;
+      e.aware = true;
+      c.foes.push(e);
+      const B = () => e;
+      const bp = () => new V3(e.pos.x, e.pos.y, e.pos.z);
+      c.cap(0.6, o.line1, 4, o.name, o.col);
+      c.shot(0, 3.5, Cn.dolly(() => bp().add(new V3(5, 0.5, 11)), () => bp().add(new V3(1.6, 1.2, 6.5)), () => bp().add(new V3(0, 2.2, 0)), { fov0: 42, fov1: 34 }));
+      c.shot(3.5, 6.5, Cn.orbit(() => bp(), 7, 7, 1, 2.6, 0.4, 2.2, { lh: 2.4, fov: 40 }));
+      c.at(7, () => {
+        e.still = false;
+        e.state = "approach";
+      });
+      c.span(7.4, 44, (dt) => {
+        if (!e.ko) c.brawl(dt, { range: 4, close: 3 });
+        else if (c.nearest()) c.brawl(dt);
+      });
+      c.shot(6.5, 12, Cn.two(() => bp(), 6, 2.4, { fov: 54 }));
+      c.shot(12, 18, Cn.orbit(() => Cn.hp(0), 9, 7, 3, 2.2, 0.5, 2.2, { fov: 52, lh: 1.6 }));
+      c.shot(18, 24, Cn.rel(8, 3.4, 2.6, { fov: 60, lag: 6 }));
+      c.shot(24, 30, Cn.two(() => bp(), 5, 1.8, { fov: 50, flip: true }));
+      c.shot(30, 36, Cn.orbit(() => bp(), 11, 8, 4, 2.4, 3, 5.6, { lh: 2, fov: 52 }));
+      c.at(34.5, () => {
+        if (!e.ko) {
+          e.hp = Math.min(e.hp, 30);
+        }
+      });
+      c.at(37, () => {
+        if (!e.ko) {
+          c.aim(e.pos);
+          Foes.hurt(e, 99999, "speedpunch", P.pos, { knock: 14 });
+          Game.slowmo(0.2, 1.4);
+          FX.flashScreen(0.6);
+        }
+      });
+      c.shot(36, 44, Cn.orbit(() => bp(), 9, 13, 2, 6, 5.6, 8, { lh: 1.8, fov: 48 }));
+      c.cap(20, o.line2, 3.4, "YOU", "#fff");
+      c.cap(38.4, o.line3, 3.6, o.name, o.col);
+    }
+  });
+  bossCine({ id: "boss_overload", boss: "overload", title: "Overload", desc: "A living capacitor the size of a doorway. Don\u2019t touch the arcs.", hour: 19.9, weather: 2, name: "OVERLOAD", col: "#ff9a3a", line1: "You\u2019re the one they\u2019re calling the Streak? I\u2019ve been charging for three months.", line2: "He telegraphs the slam. Wait for it \u2014 then go.", line3: "Too\u2026 much\u2026 current\u2026" });
+  bossCine({ id: "boss_frostbite", boss: "frostbite", title: "Frostbite", desc: "Another speedster. This one runs cold.", hour: 6.1, weather: 1, name: "FROSTBITE", col: "#8fdcff", line1: "Everything slows down eventually. I just help it along.", line2: "Shards, then the freeze. Keep moving.", line3: "Impossible\u2026 I was faster\u2026 once\u2026" });
+  Cinema.define({
+    id: "rescue",
+    title: "Runaway",
+    desc: "A brakeless van. Three people in the crosswalk. Four seconds.",
+    len: 17,
+    hour: 17.6,
+    weather: 0,
+    music: "action",
+    tier: 4,
+    clearTraffic: 90,
+    stage() {
+      return { x: 96, z: -14, yaw: -Math.PI / 2 };
+    },
+    script(c) {
+      const P = Player;
+      const Z = -14;
+      const civs = [[118.5, Z - 3], [121, Z + 1], [123.5, Z - 2]].map(([x, z]) => {
+        const n = NPCs.civilian(new V3(x, groundHeight(x, z), z), "help", { tag: "cine" });
+        n.mesh.rotation.y = 1;
+        return n;
+      });
+      const m = Cars.make("van");
+      const car = { g: m.g, type: "van", L: m.L, W: m.W, kx: 0, kz: 0, dir: 0, prog: 0, lane: 0, speed: 30, maxSpeed: 30, pos: new V3(121, groundHeight(121, 150), 150), vel: new V3(), yaw: Math.PI, thrown: false, wreck: 0, hp: 60, spin: new V3(), target: null, honk: 0, rect: {}, persistent: true, cine: true, mode: "scripted" };
+      Cars.attach(car);
+      car.scripted = (k, dt) => {
+        k.pos.z -= 30 * dt;
+        k.pos.y = groundHeight(k.pos.x, k.pos.z);
+        if (!k.honked && k.pos.z < 60) {
+          k.honked = 1;
+          Snd.tone && Snd.tone(260, 0.5, "square", 0.07);
+        }
+      };
+      G.scene.add(car.g);
+      G.cars.push(car);
+      const st = {};
+      c.cap(0.6, "Brake lines cut. Thirty metres a second. And a crosswalk full of people.", 3.6, "YOU", "#fff");
+      c.span(0, 17, () => {
+        if (!st.go && car.pos.z < Z + 18) {
+          st.go = Cinema.T;
+        }
+        if (st.go && !car.thrown && Cinema.T - st.go < 1.4) {
+          c.speed(0.3);
+          c.runTo(new V3(121, 0, Z), { stop: 1 });
+          c.key("forward");
+        }
+        if (car.thrown && !st.hit) {
+          st.hit = Cinema.T;
+          Game.slowmo(0.2, 1.1);
+          FX.flashScreen(0.35);
+        }
+        if (st.hit && Cinema.T - st.hit < 2) c.key("brake");
+        else if (st.hit) {
+          for (const n of civs) n.mode = "cheer";
+        }
+        if (st.hit) c.key("brake");
+      });
+      c.shot(0, 3.4, Cn.dolly(() => new V3(110, 1.6, Z + 14), () => new V3(118, 2.2, Z + 8), () => new V3(121, 1.5, Z + 40), { fov0: 40, fov1: 28 }));
+      c.shot(3.4, 5.2, Cn.pan(() => new V3(98, 2.4, Z + 8), { fov: 50, lh: 1.3, rate: 14 }));
+      c.shot(5.2, 8.6, Cn.orbit(() => new V3(121, 0, Z), 12, 9, 2, 2.6, 1.6, 3.4, { fov: 50, lh: 1.4 }));
+      c.shot(8.6, 17, Cn.orbit(() => Cn.hp(0), 7, 9, 1.4, 3.2, 3.2, 5.2, { fov: 52 }));
+      c.cap(9, "Everyone alright? Good. Maybe walk the other way.", 3.6, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "drift",
+    title: "Sunrise Run",
+    desc: "First light on an empty city. Sprint the avenues, brake into the turns.",
+    len: 28,
+    hour: 6.2,
+    weather: 0,
+    music: "city",
+    tier: 3,
+    clearTraffic: 120,
+    stage() {
+      return { x: 122, z: 700, yaw: 0 };
+    },
+    script(c) {
+      const P = Player;
+      const corners = [[122, 120, 240], [0, 120, -120], [0, -120, 120]];
+      const wp = [new V3(122, 0, 360), new V3(122, 0, 12), new V3(0, 0, 0), new V3(2, 0, -400), new V3(2, 0, -520)];
+      const go = c.path(wp, { stop: 14 });
+      let slideUntil = 0;
+      c.cap(0.8, "Empty streets. Perfect light. Nowhere to be.", 3.4, "YOU", "#fff");
+      c.span(0, 28, () => {
+        const T2 = Cinema.T;
+        c.speed(T2 < 3 ? 0.14 : 0.36);
+        if (T2 < 1.6) {
+          Cam.yaw = 0;
+          c.key("forward");
+          c.key("sprint");
+          return;
+        }
+        if (T2 > 22) {
+          c.key("brake");
+          return;
+        }
+        go();
+        for (const q of [new V3(122, 0, 12), new V3(0, 0, 0)]) {
+          const d = Math.hypot(P.pos.x - q.x, P.pos.z - q.z);
+          if (d < 70 && d > 8 && P.speed > 25) c.key("brake");
+        }
+      });
+      c.shot(0, 2.4, Cn.dolly(() => P.pos.clone().add(new V3(1.8, 0.45, 4.6)), () => P.pos.clone().add(new V3(1.2, 0.55, 3.2)), () => Cn.hp(1.1), { fov: 40 }));
+      c.shot(2.4, 7, Cn.rel(8, 1.5, 1.7, { fov0: 58, fov1: 72, lag: 8 }));
+      c.shot(7, 11, Cn.pan(() => new V3(105, 3, 70), { fov: 44, lh: 1.2, rate: 8 }));
+      c.shot(11, 15, Cn.rel(0, 8, 1.2, { fov: 66, lag: 10, ahead: 3 }));
+      c.shot(15, 19, Cn.rel(-10, 1.5, 1.1, { fov: 74, lag: 12, shake: 0.04 }));
+      c.shot(19, 22.5, Cn.rel(10, 0, 22, { fov: 64, lag: 6, ahead: 10, lh: 0 }));
+      c.shot(22.5, 28, Cn.orbit(() => Cn.hp(0), 6, 10, 1.1, 3.4, 2, 5, { fov: 50 }));
+      c.cap(15.4, "Sunrise on Meridian. Nobody\u2019s even awake yet.", 3.6, "YOU", "#fff");
+    }
+  });
+  Cinema.define({
+    id: "finale",
+    title: "Velocity Master",
+    desc: "Dawn over Meridian. Sprint, climb, leap, and run on.",
+    len: 40,
+    hour: 5.9,
+    weather: 0,
+    music: "epic",
+    tier: 7,
+    clearTraffic: 140,
+    stage() {
+      const t = CINE_TOWER();
+      return { x: t.x, z: t.z + t.d / 2 + 170, yaw: 0 };
+    },
+    script(c) {
+      const P = Player, t = CINE_TOWER(), k = CINE_CROWN(), topY = k.y1, js = {};
+      const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
+      c.cap(0.8, "Three months in a coma. Three more learning to stand.", 3.4, "YOU", "#fff");
+      c.cap(4.6, "Now I outrun the sound of my own name.", 3.2, "YOU", "#fff");
+      c.span(0, 40, () => {
+        Cam.yaw = 0;
+        if (P.pos.y > topY - 3 && P.mode !== "wallrun") {
+          c.speed(0.11);
+          c.key("forward");
+          c.key("sprint");
+          if (!js.a && P.grounded && P.pos.z < k.z0 + 4) {
+            js.a = Cinema.T;
+            c.tap("jump");
+          } else if (js.a && !js.b && Cinema.T - js.a > 0.4) {
+            js.b = 1;
+            c.tap("jump");
+          }
+          return;
+        }
+        if (js.a && P.grounded && P.pos.y < 20) {
+          go();
+          c.speed(0.3);
+          return;
+        }
+        if (js.a) {
+          c.key("forward");
+          return;
+        }
+        c.speed(0.3);
+        if (Cinema.T > 1.2) {
+          c.key("forward");
+          c.key("sprint");
+        }
+      });
+      c.shot(0, 2.6, Cn.dolly(() => P.pos.clone().add(new V3(2.2, 0.6, 5)), () => P.pos.clone().add(new V3(1.2, 1.4, 3)), () => Cn.hp(1.2), { fov: 38 }));
+      c.shot(2.6, 6, Cn.rel(9, 2, 2.2, { fov0: 60, fov1: 80, lag: 8, shake: 0.03 }));
+      c.shot(6, 11, (u, st, cc, dt) => {
+        const p = P.pos;
+        st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 10, dt);
+        return { pos: new V3(p.x + 5, st.y - 3 + u * 4, p.z + 16), look: new V3(p.x, p.y + 5, p.z - 2), fov: 68, shake: 0.05 };
+      });
+      c.shot(11, 19, (u, st, cc, dt) => {
+        const p = P.pos;
+        st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 14, dt);
+        return { pos: new V3(p.x - 12 + u * 8, st.y + 6, p.z + 28), look: new V3(p.x, p.y - 1, p.z), fov: 64 + u * 10, shake: 0.05 };
+      });
+      c.shot(19, 28, Cn.rel(8, 2.5, 1.6, { fov: 70, lag: 12 }));
+      c.shot(28, 34, Cn.rel(-12, 2.4, 1.3, { fov: 76, lag: 14 }));
+      c.shot(34, 40, Cn.orbit(() => Cn.hp(0), 9, 14, 1.2, 5, 2.2, 4.6, { fov: 48 }));
+      c.cap(12, "Every wall is a road.", 2.8, "YOU", "#fff");
+      c.cap(33, "VELOCITY MASTER", 5, "", "#8ff");
+    }
+  });
   const el = (tag, cls, html, parent) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -10991,7 +12500,7 @@
       G.state = "paused";
       this.sub = null;
       const slots = [1, 2, 3];
-      const o = this.panelOpen("paused", `<div class="pbox"><h2>PAUSED</h2><div class="pbtns"><button data-a="resume">Resume</button><button data-a="skills">Skill Tree</button><button data-a="journal">Journal</button><button data-a="map">City Map</button><button data-a="save">Save Game</button><button data-a="load">Load Game</button><button data-a="suit">Costumes</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="quit">Quit to Menu</button></div></div>`, "dark");
+      const o = this.panelOpen("paused", `<div class="pbox"><h2>PAUSED</h2><div class="pbtns"><button data-a="resume">Resume</button><button data-a="skills">Skill Tree</button><button data-a="journal">Journal</button><button data-a="map">City Map</button><button data-a="save">Save Game</button><button data-a="load">Load Game</button><button data-a="suit">Costumes</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="quit">Quit to Menu</button></div></div>`, "dark");
       G.state = "paused";
       o.onclick = (e) => {
         const a = e.target.dataset.a;
@@ -11004,6 +12513,7 @@
         else if (a === "save") this.saveMenu();
         else if (a === "load") this.loadMenu(true);
         else if (a === "suit") this.openCostumes();
+        else if (a === "cine") Cinema.gallery(true);
         else if (a === "settings") this.settingsMenu(() => this.showPause(true));
         else if (a === "controls") this.controlsMenu(() => this.showPause(true));
         else if (a === "quit") Game.quitToMenu();
@@ -11340,7 +12850,7 @@
       G.state = "menu";
       const has = Prog.latestSlot() >= 0;
       this.menuEl.classList.remove("hidden");
-      this.menuEl.innerHTML = `<div class="logo"><small>A SUPER-SPEED OPEN WORLD</small><h1>VELOCITY</h1><h2>AFTER THE STRIKE</h2></div><div class="mbtns"><button class="play" data-a="play">\u25B6 PLAY GAME</button><button data-a="new">New Game</button><button data-a="cont" ${has ? "" : "disabled"}>Continue</button><button data-a="load">Load Game</button><button data-a="custom">Character Customization</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="credits">Credits</button><button data-a="quit">Quit</button></div><div class="mfoot">WASD move \xB7 Shift sprint \xB7 Space jump \xB7 Mouse look \xB7 LMB/RMB attack \xB7 full list under Controls</div>`;
+      this.menuEl.innerHTML = `<div class="logo"><small>A SUPER-SPEED OPEN WORLD</small><h1>VELOCITY</h1><h2>AFTER THE STRIKE</h2></div><div class="mbtns"><button class="play" data-a="play">\u25B6 PLAY GAME</button><button data-a="new">New Game</button><button data-a="cont" ${has ? "" : "disabled"}>Continue</button><button data-a="load">Load Game</button><button data-a="custom">Character Customization</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="credits">Credits</button><button data-a="quit">Quit</button></div><div class="mfoot">WASD move \xB7 Shift sprint \xB7 Space jump \xB7 Mouse look \xB7 LMB/RMB attack \xB7 full list under Controls</div>`;
       this.menuEl.onclick = (e) => {
         const a = e.target.dataset.a;
         if (!a || e.target.disabled) return;
@@ -11375,6 +12885,7 @@
           G.state = "menu";
         });
         else if (a === "credits") this.credits(false);
+        else if (a === "cine") Cinema.gallery(false);
         else if (a === "quit") {
           window.close();
         }
@@ -11650,16 +13161,16 @@
       const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 1053724, roughness: 0.4, metalness: 0.7 }));
       floor.rotation.x = -Math.PI / 2;
       ps.add(floor);
-      const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.01;
-      ps.add(ring);
+      const ring2 = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false }));
+      ring2.rotation.x = -Math.PI / 2;
+      ring2.position.y = 0.01;
+      ps.add(ring2);
       this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
       addEventListener("resize", () => this.resize());
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
+      window.GAME = { Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Input, Settings, FX, Cam, Interiors, Rep, News, Snd, Char, Col, T };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },
@@ -11849,7 +13360,8 @@
       const st = G.state;
       if (st === "play" || st === "cutscene") {
         Timers.update(dt, raw);
-        G.prog.playtime += raw;
+        if (!Cinema.active) G.prog.playtime += raw;
+        Cinema.update(dt, raw);
         Player.update(raw);
         Cam.update(raw, Player);
         Foes.update(dt);
@@ -11862,7 +13374,7 @@
         Train.update(dt);
         Interact.update(dt);
         Interiors.update(dt);
-        Missions.update(dt, raw);
+        if (!Cinema.active) Missions.update(dt, raw);
         Police.update && Police.update(dt);
         World.update(dt, this.camera, Player);
         FX.update(raw);

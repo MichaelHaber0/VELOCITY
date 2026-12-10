@@ -63,7 +63,7 @@ G.settings = Settings;
 
 // ---- input ------------------------------------------------------------------
 const Input = {
-  keys: {}, pressedKeys: {}, mouse: { dx: 0, dy: 0, x: 0, y: 0, l: false, r: false, lp: false, rp: false }, wheel: 0, locked: false, freelook: false,
+  keys: {}, pressedKeys: {}, virt: null, mouse: { dx: 0, dy: 0, x: 0, y: 0, l: false, r: false, lp: false, rp: false }, wheel: 0, locked: false, freelook: false,
   pad: { lx: 0, ly: 0, rx: 0, ry: 0, btn: {}, prev: {}, active: false }, rebinding: null, canvas: null,
   init(canvas) {
     this.canvas = canvas;
@@ -97,8 +97,8 @@ const Input = {
   },
   lock() { try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { this.freelook = true; }); } catch (e) { this.freelook = true; } },
   unlock() { G.suppressPause = true; try { document.exitPointerLock(); } catch (e) { } setTimeout(() => (G.suppressPause = false), 100); },
-  down(a) { const b = Settings.bind[a]; if (!b) return false; for (const c of b) if (this.keys[c]) return true; return this.padDown(a); },
-  pressed(a) { const b = Settings.bind[a]; if (!b) return false; for (const c of b) if (this.pressedKeys[c]) return true; return this.padPressed(a); },
+  down(a) { if (this.virt) return !!this.virt.down[a]; const b = Settings.bind[a]; if (!b) return false; for (const c of b) if (this.keys[c]) return true; return this.padDown(a); },
+  pressed(a) { if (this.virt) return !!this.virt.pressed[a]; const b = Settings.bind[a]; if (!b) return false; for (const c of b) if (this.pressedKeys[c]) return true; return this.padPressed(a); },
   padMap: { jump: 0, interact: 2, lightning: 3, sprint: 7, brake: 1, dodge: 5, vision: 6, phase: 4, pause: 9, map: 8, tornado: 12, clones: 13, time: 14, skills: 15 },
   padDown(a) { const i = this.padMap[a]; return i !== undefined && !!this.pad.btn[i]; },
   padPressed(a) { const i = this.padMap[a]; return i !== undefined && !!this.pad.btn[i] && !this.pad.prev[i]; },
@@ -115,7 +115,7 @@ const Input = {
     if (this.pad.btn[5] && !this.pad.prev[5]) this.mouse.lp = true;
     if (this.pad.btn[2] && !this.pad.prev[2]) { /* interact */ }
   },
-  endFrame() { this.pressedKeys = {}; this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.lp = false; this.mouse.rp = false; this.wheel = 0; },
+  endFrame() { if (this.virt) this.virt.pressed = {}; this.pressedKeys = {}; this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.lp = false; this.mouse.rp = false; this.wheel = 0; },
 };
 
 // ---- audio ------------------------------------------------------------------
@@ -247,7 +247,7 @@ const Snd = {
 };
 
 // ---- tiny event bus & timers ------------------------------------------------
-const Bus = { h: {}, on(e, f) { (this.h[e] ||= []).push(f); }, emit(e, ...a) { (this.h[e] || []).forEach((f) => f(...a)); } };
+const Bus = { h: {}, on(e, f) { (this.h[e] ||= []).push(f); }, emit(e, ...a) { if (typeof Cinema !== 'undefined' && Cinema.active && (e === 'bossDown' || e === 'bossSpawn' || e === 'bossPhase')) return; (this.h[e] || []).forEach((f) => f(...a)); } };
 const Timers = {
   list: [], after(sec, fn, real) { this.list.push({ t: sec, fn, real }); },
   update(dt, raw) { for (let i = this.list.length - 1; i >= 0; i--) { const x = this.list[i]; x.t -= x.real ? raw : dt; if (x.t <= 0) { this.list.splice(i, 1); try { x.fn(); } catch (e) { console.error(e); } } } },

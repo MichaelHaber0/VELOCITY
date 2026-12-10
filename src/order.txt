@@ -15,5 +15,7 @@ missions.js
 crimes.js
 story.js
 story2.js
+cinematics.js
+cinedefs.js
 ui.js
 game.js

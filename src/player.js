@@ -21,7 +21,7 @@ const Cam = {
       if (!this.fp && P.sprinting && P.speed > 14 && Math.abs(dx) + Math.abs(dy) < 0.0005 && P.mode !== 'wallrun') { const ty = Math.atan2(-P.vel.x, -P.vel.z); this.yaw = dampAng(this.yaw, ty, 1.1 * Math.min(1, P.speed / 60), dt); }
     }
     const sN = P.speedN, tgt = this.tgt.set(P.pos.x, P.pos.y + (P.sliding ? 0.9 : 1.5), P.pos.z);
-    this.fov = damp(this.fov, Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === 'wallrun' ? 6 : 0), 6, dt); cam.fov = this.fov; cam.updateProjectionMatrix();
+    this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === 'wallrun' ? 6 : 0), 6, dt); cam.fov = this.fov; cam.updateProjectionMatrix();
     const cy = Math.cos(this.pitch), fwd = new V3(-Math.sin(this.yaw) * cy, -Math.sin(this.pitch), -Math.cos(this.yaw) * cy);
     this.dir.copy(fwd);
     if (this.override) { cam.position.copy(this.override.pos); cam.lookAt(this.override.look); if (this.override.roll) cam.rotateZ(this.override.roll); this.pos.copy(cam.position); return; }
@@ -69,7 +69,7 @@ const Player = {
   speedLabel() { const t = TIERS[this.tier()]; const m = this.mph(); if (t.mph === 0) return { v: (m * 100).toFixed(1), u: '% c' }; if (m >= 767) return { v: (m / 767).toFixed(m / 767 < 10 ? 1 : 0), u: 'MACH' }; return { v: Math.round(m), u: 'MPH' }; },
   // ------------------------------------------------------------------
   hurt(dmg, src, kind = 'hit', opts = {}) {
-    if (this.downed || this.invuln > 0 || G.state === 'cutscene' && !opts.force) return false;
+    if (this.downed || this.invuln > 0 || G.state === 'cutscene' && (!opts.force || Cinema.active)) return false;
     if (this.dodgeT > 0) { if (this.dodgeAge < 0.26 && !opts.noPerfect) this.perfectDodge(src); return false; }
     if (this.phaseT > 0 && !opts.force) return false;
     if (this.mode === 'dash') return false;
@@ -91,7 +91,7 @@ const Player = {
   },
   // ------------------------------------------------------------------
   update(dtRaw) {
-    const dt = dtRaw * G.playerScale; const inp = G.state === 'play' && !this.downed && !this.locked; const st = this.stats(); const hero = this.hero;
+    const dt = dtRaw * G.playerScale; const inp = (G.state === 'play' || (G.state === 'cutscene' && Cinema.active)) && !this.downed && !this.locked; const st = this.stats(); const hero = this.hero;
     this.invuln = Math.max(0, this.invuln - dt); this.dodgeT = Math.max(0, this.dodgeT - dt); this.dodgeAge += dt; this.dodgeCd = Math.max(0, this.dodgeCd - dt); this.counterT = Math.max(0, this.counterT - dt); this.atkCd = Math.max(0, this.atkCd - dt); this.comboT -= dt; this.lastHurt += dt; this.stunT = Math.max(0, this.stunT - dt); this.fightT = Math.max(0, this.fightT - dt); this.suppress = Math.max(0, this.suppress - dt);
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
     if (this.comboT <= 0) this.combo = 0;

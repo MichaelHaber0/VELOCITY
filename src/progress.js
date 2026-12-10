@@ -36,7 +36,7 @@ const Prog = {
   blank() { return { v: 1, app: Object.assign({}, DEFAULT_APP), level: 1, xp: 0, sp: 0, tier: 0, skills: {}, abilities: {}, mission: 0, step: 0, done: [], rep: 0, trust: 10, stats: {}, collected: {}, newsLog: [], flags: {}, choices: {}, ending: null, postSpeed: 0, playtime: 0, hour: 19.5, ng: 0, crimesDone: 0, costumes: [], kills: 0, created: false, seen: {}, bossesDown: {}, activities: {}, bestTimes: {} }; },
   need(l) { return Math.round(90 + l * 70 + l * l * 6); },
   addXP(n, pos) {
-    const p = G.prog; if (!p || !n) return; n = Math.round(n * (1 + p.ng * 0.25)); p.xp += n; if (pos) FX.text(pos, '+' + n + ' XP', '#ffd23a', 15);
+    const p = G.prog; if (!p || !n || (typeof Cinema !== 'undefined' && Cinema.active)) return; n = Math.round(n * (1 + p.ng * 0.25)); p.xp += n; if (pos) FX.text(pos, '+' + n + ' XP', '#ffd23a', 15);
     while (p.xp >= this.need(p.level) && p.level < 60) { p.xp -= this.need(p.level); p.level++; p.sp += 1 + (p.level % 5 === 0 ? 1 : 0); Player.maxHp = 100 + (Player.sk('c6') ? 25 : 0) + p.level * 3; Player.maxEn = 100 + p.level * 2; Player.hp = Player.maxHp; Player.en = Player.maxEn; Snd.sfx('levelup'); UI.toast('LEVEL ' + p.level, 'Skill point earned — press Tab', 'good'); FX.ring(Player.pos, 0xffd23a, 10, 0.8, 0); }
     UI.xpBar && UI.xpBar();
   },

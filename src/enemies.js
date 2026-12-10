@@ -95,6 +95,7 @@ const Foes = {
     if (d.fly) { const gy = Col.groundAt(e.pos.x, e.pos.z, e.pos.y, 0.5, 40); e.pos.y = damp(e.pos.y, gy + e.hover + Math.sin(G.time * 2 + e.t) * 0.5, 2, dt); }
     if (e.stun > 0) { e.stun -= dt; if (e.stun <= 0 && e.state === 'stagger') e.state = 'approach'; return; }
     if (e.state === 'dazed') { if (e.hum) e.hum.a.mode = 'idle'; e.hum && (e.hum.a.fight = false); if (e.dazed <= 0) e.state = 'approach'; return; }
+    if (e.still) { if (e.hum) { e.hum.a.mode = 'idle'; e.hum.a.fight = true; } e.yaw = dampAng(e.yaw, Math.atan2(-toT.x, -toT.z), 8, dt); return; }
     if (e.boss) { Bosses.update(e, dt, P, tgt, tpos, toT, dT); return; }
     // awareness
     if (!e.aware) { if (dist < (d.fly ? 40 : 30) && (dist < 10 || this.los(e.pos.clone().add(new V3(0, 1.5, 0)), P.pos.clone().add(new V3(0, 1.5, 0))))) { e.aware = true; e.state = 'approach'; if (e.group) for (const o of G.enemies) if (o.group === e.group && !o.ko) o.aware = true; } else { if (e.hum) { e.hum.a.mode = e.patrol ? 'walk' : 'idle'; e.hum.a.spd = 1.5; } if (e.patrol) { e.t += 0; const a = e.t * 0.3; const tp = e.anchor.clone().add(new V3(Math.cos(a) * 4, 0, Math.sin(a) * 4)); const dd = new V3().subVectors(tp, e.pos).setY(0); if (dd.length() > 0.3) { dd.normalize(); e.pos.addScaledVector(dd, 1.4 * dt); e.yaw = dampAng(e.yaw, Math.atan2(-dd.x, -dd.z), 6, dt); } } return; } }
