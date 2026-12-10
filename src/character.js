@@ -232,8 +232,9 @@ function realBodyMat(app, skinHex, hood, civ, hairVol) {
   const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.1 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = 'attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform float uHairVol,uHeadY,uHeadZ; uniform vec3 uFM;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'attribute float aZone; attribute float aZt; flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform float uHairVol,uHeadY,uHeadZ; uniform vec3 uFM,uEyeL,uEyeR;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
  vZone=aZone; vZt=aZt; vObj=position; vNObj=normal; vHairM=0.;
+ if(aZone>8.5&&aZone<9.5){ vec3 ec=(position.x<0.)?uEyeL:uEyeR; transformed=ec+(position-ec)*1.07; }
  if((aZone<0.5||aZone>9.5)&&position.y>1.53){ float jw=smoothstep(1.64,1.56,position.y)*smoothstep(1.53,1.57,position.y); float fr=smoothstep(-0.02,0.05,position.z); transformed.x*=1.+uFM.x*jw; transformed.z+=uFM.y*jw*fr*smoothstep(0.0,0.05,abs(position.x)+0.05); transformed.x*=1.+uFM.z*exp(-pow((position.y-1.6)/0.03,2.))*0.5; }
  if(uHairVol>0.&&aZone<0.5){ float fz=smoothstep(uHeadZ-0.015,uHeadZ+0.06,position.z); float hl=mix(uHeadY-0.025,uHeadY+0.085,fz); hl=mix(hl,uHeadY+0.04,smoothstep(0.05,0.075,abs(position.x))*(1.-fz*0.6)); vHairM=smoothstep(hl-0.004,hl+0.012,position.y); transformed+=normal*uHairVol*vHairM*(0.55+0.45*smoothstep(hl,hl+0.05,position.y)); }`);
     sh.fragmentShader = `flat varying float vZone; varying float vZt; varying vec3 vObj; varying vec3 vNObj; varying float vHairM; uniform vec3 uHair; uniform vec3 uSkin,uC1,uC2,uGlove,uBoot,uLight,uEye,uEyeL,uEyeR,uShirt,uPants,uShoe,uLip,uBrowC; uniform float uDesign,uHood,uNight,uCivil,uGlowE,uFem; uniform vec4 uFA,uFB;
@@ -287,7 +288,7 @@ function realBodyMat(app, skinHex, hood, civ, hairVol) {
         float cr=smoothstep(0.0025,0.0008,abs(ep.y-(lidy+0.0075)))*step(abs(ep.x),0.022); c*=1.-0.22*cr*fr;
         float by=ey+0.029+uFA.y*0.011*(1.-pow((ax-0.04)/0.032,2.))-0.2*(ax-0.036); float bt=0.0046*uFA.x*(1.-0.55*smoothstep(0.034,0.06,ax))*(0.6+0.4*smoothstep(0.008,0.03,ax));
         float bm=smoothstep(bt,bt*0.35,abs(y-by))*smoothstep(0.009,0.017,ax)*(1.-smoothstep(0.056,0.064,ax))*fr; float bs=0.7+0.5*fcN(vec3(x*1400.,y*220.,vObj.z*1400.)); c=mix(c,uBrowC*bs,bm*0.93); gR=mix(gR,0.6,bm);
-        float lm=ey-0.088; float lx=ax/0.027; float line=lm+0.0032*lx*lx; float lw=sqrt(max(0.,1.-lx*lx)); float uh=0.0078*uFA.z*lw*(1.-0.3*exp(-pow(ax/0.0045,2.))); float lh=0.0112*uFA.z*lw;
+        float lm=ey-0.088; float lx=ax/0.027; float line=lm+0.0032*lx*lx; float lw=sqrt(max(0.,1.-lx*lx)); float uh=0.0066*uFA.z*lw*(1.-0.3*exp(-pow(ax/0.0045,2.))); float lh=0.0094*uFA.z*lw;
         float upper=smoothstep(0.0004,-0.0004,line-y)*smoothstep(0.0004,-0.0004,y-line-uh); float lower=smoothstep(0.0004,-0.0004,y-line)*smoothstep(0.0004,-0.0004,line-lh-y); float lip=max(upper,lower)*fr;
         c=mix(c,uLip*(0.92+0.16*pn),lip*0.92); c=mix(c,vec3(0.09,0.03,0.035),smoothstep(0.0011,0.0002,abs(y-line))*smoothstep(1.08,0.9,lx)*fr*(0.7+0.3*smoothstep(0.3,1.,lx)));
         c=mix(c,c*0.88,smoothstep(0.0035,0.0012,abs(y-(line-lh-0.003)))*smoothstep(1.,0.4,lx)*fr); gR=mix(gR,0.32,lower*fr); gR=mix(gR,0.45,upper*fr);
