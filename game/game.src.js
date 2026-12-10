@@ -793,7 +793,7 @@ const City = {
   r() { return this.rng(); }, rr(a, b) { return a + this.rng() * (b - a); }, rp(arr) { return arr[Math.floor(this.rng() * arr.length)]; },
   blocked(x, z, r) { const l = Col.near(x, z, r + 1, []); for (const b of l) { if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y0 < 6) return true; } return false; },
   add(o) {
-    o.y = o.y ?? 0; o.style = o.style ?? 0; o.seed = o.seed ?? this.r() * 100; o.ruinF = o.h < 14 ? 0.7 + this.r() * 0.3 : 0.35 + this.r() * 0.5;
+    o.y = o.y ?? 0; o.style = o.style ?? 0; o.seed = o.seed ?? this.r() * 100; o.ruinF = o.ruinF ?? (o.h < 14 ? 0.7 + this.r() * 0.3 : 0.35 + this.r() * 0.5);
     if (o.kind === undefined) { // material kind from the seed (no extra rng draws -> layout unchanged): 0 glass 1 stone 2 brick 3 concrete 4 siding
       const q = (o.seed * 0.7391) % 1, st = o.style;
       o.kind = st === 3 ? 4 : st === 2 ? 3 : st === 1 ? (q < 0.46 ? 0 : q < 0.78 ? 1 : q < 0.9 ? 3 : 2) : (q < 0.5 ? 2 : q < 0.82 ? 1 : 3);
@@ -952,8 +952,8 @@ const City = {
     if (tiers === 3) { cw *= 0.6; cd *= 0.6; const h3 = H - h1 - h2; this.add({ x: cx, z: cz, w: cw, d: cd, h: h3, y, color: this.rp(pal), style: 1 }); y += h3; }
     const qh = Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1, isHero = Math.abs(cx - 60) < 2 && Math.abs(cz - 180) < 2;
     if (H > 110 && !isHero) { // crown variety (hash-driven so the layout rng is untouched)
-      if (qh < 0.55) { const c1 = 0.62 + qh * 0.2; this.add({ x: cx, z: cz, w: cw * c1, d: cd * c1, h: 6 + qh * 14, y, color: 0xd9cdb4, style: 0, kind: 1 }); y += 6 + qh * 14; this.add({ x: cx, z: cz, w: cw * c1 * 0.55, d: cd * c1 * 0.55, h: 5 + qh * 6, y, color: 0xcbb99a, style: 0, kind: 1 }); y += 5 + qh * 6; }
-      else if (qh < 0.8) { this.add({ x: cx, z: cz, w: cw * 0.35, d: cd * 0.35, h: 14 + qh * 10, y, color: 0x6f7f95, style: 1, kind: 0 }); y += 14 + qh * 10; }
+      if (qh < 0.55) { const c1 = 0.62 + qh * 0.2; this.add({ x: cx, z: cz, w: cw * c1, d: cd * c1, h: 6 + qh * 14, y, color: 0xd9cdb4, style: 0, kind: 1, seed: qh * 97 + 3, ruinF: 0.6 }); y += 6 + qh * 14; this.add({ x: cx, z: cz, w: cw * c1 * 0.55, d: cd * c1 * 0.55, h: 5 + qh * 6, y, color: 0xcbb99a, style: 0, kind: 1, seed: qh * 53 + 7, ruinF: 0.6 }); y += 5 + qh * 6; }
+      else if (qh < 0.8) { this.add({ x: cx, z: cz, w: cw * 0.35, d: cd * 0.35, h: 14 + qh * 10, y, color: 0x6f7f95, style: 1, kind: 0, seed: qh * 71 + 5, ruinF: 0.6 }); y += 14 + qh * 10; }
       if (qh < 0.5) this.emBox.add(cx, y - 8, cz, cw * 0.62 + 0.4, 0.45, cd * 0.62 + 0.4, 0, 0xffe2a8);
     }
     if (H > 100) { this.pCyl.add(cx, y, cz, 0.5, this.rr(14, 34), 0.5, 0, 0x999999); this.blink(cx, y + 22, cz); }

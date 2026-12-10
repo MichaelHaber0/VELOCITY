@@ -1878,7 +1878,7 @@
       o.y = o.y ?? 0;
       o.style = o.style ?? 0;
       o.seed = o.seed ?? this.r() * 100;
-      o.ruinF = o.h < 14 ? 0.7 + this.r() * 0.3 : 0.35 + this.r() * 0.5;
+      o.ruinF = o.ruinF ?? (o.h < 14 ? 0.7 + this.r() * 0.3 : 0.35 + this.r() * 0.5);
       if (o.kind === void 0) {
         const q = o.seed * 0.7391 % 1, st = o.style;
         o.kind = st === 3 ? 4 : st === 2 ? 3 : st === 1 ? q < 0.46 ? 0 : q < 0.78 ? 1 : q < 0.9 ? 3 : 2 : q < 0.5 ? 2 : q < 0.82 ? 1 : 3;
@@ -2143,12 +2143,12 @@
       if (H > 110 && !isHero) {
         if (qh < 0.55) {
           const c1 = 0.62 + qh * 0.2;
-          this.add({ x: cx, z: cz, w: cw * c1, d: cd * c1, h: 6 + qh * 14, y, color: 14273972, style: 0, kind: 1 });
+          this.add({ x: cx, z: cz, w: cw * c1, d: cd * c1, h: 6 + qh * 14, y, color: 14273972, style: 0, kind: 1, seed: qh * 97 + 3, ruinF: 0.6 });
           y += 6 + qh * 14;
-          this.add({ x: cx, z: cz, w: cw * c1 * 0.55, d: cd * c1 * 0.55, h: 5 + qh * 6, y, color: 13351322, style: 0, kind: 1 });
+          this.add({ x: cx, z: cz, w: cw * c1 * 0.55, d: cd * c1 * 0.55, h: 5 + qh * 6, y, color: 13351322, style: 0, kind: 1, seed: qh * 53 + 7, ruinF: 0.6 });
           y += 5 + qh * 6;
         } else if (qh < 0.8) {
-          this.add({ x: cx, z: cz, w: cw * 0.35, d: cd * 0.35, h: 14 + qh * 10, y, color: 7307157, style: 1, kind: 0 });
+          this.add({ x: cx, z: cz, w: cw * 0.35, d: cd * 0.35, h: 14 + qh * 10, y, color: 7307157, style: 1, kind: 0, seed: qh * 71 + 5, ruinF: 0.6 });
           y += 14 + qh * 10;
         }
         if (qh < 0.5) this.emBox.add(cx, y - 8, cz, cw * 0.62 + 0.4, 0.45, cd * 0.62 + 0.4, 0, 16769704);
