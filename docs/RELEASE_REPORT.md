@@ -658,7 +658,7 @@ Target hardware profile (documented, never reachable from this environment): Int
 | 10 | No preventable memory leaks. | **UNVERIFIED** | not verified |
 | 11 | No sustained VRAM oversubscription. | **UNVERIFIED** | not verified |
 | 12 | Memory usage remains stable during extended sessions. | **UNVERIFIED** | not verified |
-| 13 | Repeated level transitions do not accumulate unnecessary resources. | **UNVERIFIED** | transitions.test.cjs: a leak of 11 GPU geometries per despawned figure was found and fixed (deterministic check); a small residual growth remains (40-pass interior churn: renderer geometries 607 -> 787, about +0.7 per entry, linear, from the Warehouse and ruin-lab entries; textures and JS heap flat) - NOT leveling off, root cause not found, so no soak claim |
+| 13 | Repeated level transitions do not accumulate unnecessary resources. | **UNVERIFIED** | transitions.test.cjs: two real GPU-geometry leaks were found and fixed (11 per despawned figure; then 5 per figure when several figures are alive because clone() shared the dispose flag), both with deterministic regression checks; a 100-pass interior churn is now flat within noise, but no 2-hour soak was run, so no soak claim |
 
 ## 29. Graphics Settings
 
