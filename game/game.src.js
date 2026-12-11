@@ -4417,6 +4417,10 @@ const Game = {
   init() {
     Settings.load(); const canvas = $('#gl');
     const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    // first launch: detect weak GPUs (e.g. GT 7xx/6xx, old Intel HD) and start in the lightest mode; the player can raise it in Settings
+    if (!Settings.gpuChecked) { Settings.gpuChecked = true; try { const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''; this.gpuName = name;
+      if (/GeForce\s*(GT\s*)?[0-9]{3}\b(?!.*(GTX|RTX))|GT\s*[1-7][0-9]{2}\b|GeForce\s*(8|9)\d{3}|Intel.*(HD|UHD)\s*Graphics\s*[2-6]?\d{3}\b|Radeon\s*HD|Intel.*GMA/i.test(name) && !/GTX|RTX|Iris|Arc/i.test(name)) { Object.assign(Settings, { quality: 'low', perfLight: true, scale: 0.85, mblur: 0, ao: false, bloom: false, shadows: false }); }
+      Settings.save(); } catch (e) { } }
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale); r.setSize(innerWidth, innerHeight, false); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
     const scene = this.scene = new T.Scene(); const cam = this.camera = new T.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000); scene.add(cam);
     G.scene = scene; G.camera = cam; G.renderer = r; G.settings = Settings; G.prog = Prog.blank(); G.stats = G.prog.stats;

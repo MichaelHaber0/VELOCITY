@@ -24,3 +24,6 @@ Stay on **Three.js + Electron**. Unreal/Unity/Godot would need multi-GB installs
 - The 100-point rubric was not scored, because scoring without a real-hardware playtest would be fabricated.
 - The Windows build is unsigned and has never been run on real Windows.
 - Desktop delivery is impossible from this container (no attached computer): the zip is delivered as a download.
+
+## Low-end GPU auto-preset
+On first launch the game reads the GPU name (WEBGL_debug_renderer_info). Old GeForce GT/8-9 series, Radeon HD and older Intel HD/UHD start on: low quality, light-performance mode, render scale 0.85, no AO/bloom/shadows/motion blur. Everything can be raised in Settings. Reference machine from the user: i7-2600, GeForce GT 710 (2 GB), 16 GB RAM. Real frame rate on that machine has NOT been measured; a steady 60 fps there is a target, not a verified result.
