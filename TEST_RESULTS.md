@@ -73,7 +73,7 @@ articulated figures, printed faces, hair/cowl/helmet parts) and in the street (b
 facades, studded roofs/sidewalks). At gameplay distance on a software renderer the environment
 change is subtle; the character change is the strong one. Cars, trees and street furniture now
 have toy variants (91 `toy_*` models incl. crates, bin bag, sign pole, bike rack, 37 pieces of interior furniture and base fittings, six gameplay props — shard, race gate, quest beacon, drone, metro car, anomaly orb — and nine interior structure pieces — underground/base pillars, hospital partition, warehouse core pod, metro track, lab platform, reactor cores and ring; interiors screenshot-checked: apartment, hospital, lab, base).
-**Still the old models:** interior shells (walls/floors/ceilings, partitions, platforms, pillars), the metro car, drones, boats, boss/enemy gear props, building massing (bricks come from the facade
+**Still the old models:** interior shells (walls/floors/ceilings), boats, boss/enemy gear props (`boss_*`, `gear_*`, `enemy_pistol`; toy figures use primitive gear, which looks coherent in `docs/evidence/bosses_as_toys.jpg`), `energy_generator`, `creator_stage`, `mountain_ring`, `warehouse_ext`, building massing (bricks come from the facade
 shader, not modelled bricks). See `GAME_OVERHAUL.md` for the full gap list.
 
 ## 4. Self-correction loop actually performed
