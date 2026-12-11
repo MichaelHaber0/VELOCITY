@@ -32,11 +32,14 @@ for assets we generate anyway. Cost: $0.
 | Bug found + fixed | `Player.yawTarget` undefined → NaN yaw when moving in third person (first person had hidden it) | commit `0cde354` |
 | Environment | Facade shader: brick courses with bevel highlights, saturated colour; roofs/sidewalks/parks get stud patterns (distance-faded via derivatives); GLB props get a glossier, less metallic plastic pass | `docs/evidence/brick_environment_aerial.jpg` |
 | Brick destruction | `src/bricks.js`: 420-piece pooled `InstancedMesh`, cheap physics, dust, brick "reassembly" on hero change; fed by `FX.debris`, explosions, crashes, thrown cars | `docs/evidence/brick_destruction.jpg` |
+| Vehicles | `tools/blender_toycars.py`: sedan/hatch/SUV/sport/van/police/truck as chunky beveled blocks with slope-brick cabins, 2x2 studs on roof/hood/boot, popped-out wheels, glass slabs; police light-bar objects keep their names so the flashing code works; same footprints as the old cars; old low-poly cars remain as fallback | `docs/evidence/before_after_vehicles.jpg` |
+| Trees | `tools/blender_toytrees.py`: stepped-disc balloon canopies, stacked-block canopies, tiered pines (6 types, swap 1:1 for the old trees in `City.initAssets`) | screenshots in the session; see `ART_DIRECTION.md` |
+| Street props | `tools/blender_toyprops.py`: lamp, hydrants, cone, bench, bins, bollard, meter, news box, mailbox, dumpster, planter, vending, phone booth, bus stop, barrels (18 models); the breakable-prop table and lamp field pick the `toy_` variant when `Settings.toy !== false`, otherwise the old model | `tools/blender_toyprops.py` |
 | UI | CSS toy-brick skin (plastic panels, studs, primary-colour buttons, chunky HUD) | `docs/evidence/ui_*.jpg` |
 | Audio | **In progress in a separate workstream** (procedural synthesis pipeline, engine, manifest) — see `AUDIO_DIRECTION.md` / `AUDIO_MANIFEST.json` once merged | — |
 
 ## Not implemented / known gaps (do not assume these exist)
-* Toy-brick cars, trees and large props via Blender (only a material pass on existing GLBs).
+* Remaining props not yet re-modelled as toys: crates, cardboard boxes, trash bags, bike racks, sign poles, benches in parks, boats/trains/metro car, drones, interiors' furniture (they only get the plastic material pass). Toggling `Settings.toy` rebuilds characters on the next spawn but trees/props/cars only swap on the next world load.
 * True contact shadows/SSAO changes, new AA mode, new tone-mapping — the existing post stack is unchanged.
 * IK foot placement; animation is the existing procedural pose system on rigid parts.
 * Crowd draw-call budget for toy figures not measured on real hardware (each figure ≈ 11 draw calls).
