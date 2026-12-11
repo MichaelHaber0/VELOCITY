@@ -452,8 +452,10 @@ const Char = {
     const a = h.a, c = h.cur; a.phase += dt; const T0 = {};
     const set = (k, v) => (T0[k] = v);
     const B = h.B; const mode = a.mode; let bob = 0, rootPitch = 0, rootRoll = 0, rootYaw = 0, rootY = 0, k = 16;
-    const spdN = a.spdN, freq = 2.2 + a.spd * 0.55; const ph = a.runPh = (a.runPh || 0) + dt * (mode === 'run' ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : 0) * Math.PI * 2 * 0.5;
+    const spdN = a.spdN, freq = 2.2 + a.spd * 0.55; const ph = a.runPh = (a.runPh || 0) + dt * (mode === 'run' ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : mode === 'walk' ? clamp(1.2 + a.spd * 0.7, 1.4, 4.6) : 0) * Math.PI * 2 * 0.5;
     const sw = Math.sin(ph), co = Math.cos(ph);
+    // foot strike: one per half stride (the phase crosses a multiple of PI). Owners (Player) attach h.onStep to play a surface-aware footstep in sync with the animation
+    { const k2 = Math.floor(ph / Math.PI); if (a._k2 === undefined) a._k2 = k2; if (k2 !== a._k2) { a._k2 = k2; if (h.onStep && (mode === 'run' || mode === 'walk') && !((a.swoosh || 0) > 0.4)) h.onStep(a, k2 & 1); } }
     // landing: remember the downward speed while airborne; on touchdown start a short crouch whose depth scales with that speed
     if (mode === 'air') a.vyL = a.vy || 0; else if (a._pm === 'air' && (a.vyL || 0) < -3.5 && mode !== 'ko') { a.landDur = 0.12 + clamp(-a.vyL / 40, 0.05, 0.22); a.landT = a.landDur; a.landA = clamp(-a.vyL / 16, 0.35, 1); a.vyL = 0; }
     a._pm = mode;

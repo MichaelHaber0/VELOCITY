@@ -5234,8 +5234,16 @@
       const mode = a.mode;
       let bob = 0, rootPitch = 0, rootRoll = 0, rootYaw = 0, rootY = 0, k = 16;
       const spdN = a.spdN, freq = 2.2 + a.spd * 0.55;
-      const ph = a.runPh = (a.runPh || 0) + dt * (mode === "run" ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : 0) * Math.PI * 2 * 0.5;
+      const ph = a.runPh = (a.runPh || 0) + dt * (mode === "run" ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : mode === "walk" ? clamp(1.2 + a.spd * 0.7, 1.4, 4.6) : 0) * Math.PI * 2 * 0.5;
       const sw = Math.sin(ph), co = Math.cos(ph);
+      {
+        const k2 = Math.floor(ph / Math.PI);
+        if (a._k2 === void 0) a._k2 = k2;
+        if (k2 !== a._k2) {
+          a._k2 = k2;
+          if (h.onStep && (mode === "run" || mode === "walk") && !((a.swoosh || 0) > 0.4)) h.onStep(a, k2 & 1);
+        }
+      }
       if (mode === "air") a.vyL = a.vy || 0;
       else if (a._pm === "air" && (a.vyL || 0) < -3.5 && mode !== "ko") {
         a.landDur = 0.12 + clamp(-a.vyL / 40, 0.05, 0.22);
@@ -6484,6 +6492,21 @@
       this.hum.group.visible = !Cam.fp;
       this.h = 1.8 * this.hum.scale;
       this.r = 0.42;
+      this.hum.onStep = (a, side) => this.footstep(a, side);
+    },
+    // surface under the player for footstep sounds (interiors choose their own floor via Snd.surfaceHint)
+    surfaceKind() {
+      if (this.swim) return "water";
+      if (G.interior) return typeof Snd.surfaceHint === "function" ? Snd.surfaceHint() : "tile";
+      const x = this.pos.x, z = this.pos.z;
+      if (typeof waterAt === "function" && waterAt(x, z)) return "water";
+      return x > PARK_RECT.x0 && x < PARK_RECT.x1 && z > PARK_RECT.z0 && z < PARK_RECT.z1 ? "grass" : "concrete";
+    },
+    // called by Char.animate on every foot strike of the player's figure (new audio engine only; the legacy engine keeps the timer in updateEffects)
+    footstep(a, side) {
+      if (typeof Snd.step !== "function" || !this.grounded || this.sliding || this.swim || this.downed || G.state !== "play") return;
+      const spdN = a.spdN || 0;
+      Snd.step(this.surfaceKind(), spdN > 0.55 ? "sprint" : spdN > 0.12 ? "run" : "walk", this.pos, clamp(0.35 + spdN * 0.65, 0.3, 1));
     },
     setHero(v, silent) {
       if (this.hero === v) return;
@@ -7612,7 +7635,7 @@
     updateEffects(dt, st) {
       this.updateSwoosh(dt);
       const p = this.pos, hero = this.hero, col = new C3(G.prog.app.lightning).getHex();
-      if (this.speed > 3 && this.grounded && !this.sliding && !this.swim) {
+      if (typeof Snd.step !== "function" && this.speed > 3 && this.grounded && !this.sliding && !this.swim) {
         this.stepT -= dt * Math.max(1, this.speed * 0.12);
         if (this.stepT <= 0) {
           this.stepT = 0.34;

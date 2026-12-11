@@ -23,6 +23,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     const modes = ['idle', 'run', 'walk', 'air', 'slide', 'wallrun', 'dodge', 'crash', 'cheer', 'flee', 'cast', 'talk', 'sit', 'hold']; let bad = 0, worst = 0; const h5 = mk(); h5.a.spd = 8; h5.a.spdN = 0.6;
     for (let i = 0; i < 1400; i++) { h5.a.mode = modes[(i / 20 | 0) % modes.length]; h5.a.vy = Math.sin(i * 0.1) * 8 - 2; h5.group.rotation.y += Math.sin(i * 0.05) * 0.1; Ch.animate(h5, 1 / 60);
       for (const j of [h5.lL.hp, h5.lR.hp, h5.lL.kn, h5.lR.kn, h5.aL.sh, h5.aR.sh, h5.aL.el, h5.aR.el, h5.spine, h5.head, h5.pelvis]) { const v = [j.rotation.x, j.rotation.y, j.rotation.z]; for (const x of v) { if (!Number.isFinite(x)) bad++; worst = Math.max(worst, Math.abs(x)); } } if (!Number.isFinite(h5.group.rotation.z) || !Number.isFinite(h5.pelvis.position.y)) bad++; }
+    // foot strikes: walking and running both fire h.onStep in step with the stride, idle / airborne / swooshing do not
+    { const h6 = mk(); const cnt = (mode, spd, spdN, sw, secs) => { let n = 0, sides = [0, 0]; h6.onStep = (a, side) => { n++; sides[side]++; }; const a = h6.a; a.mode = mode; a.spd = spd; a.spdN = spdN; a.swoosh = sw; a.runPh = 0; a._k2 = undefined; for (let i = 0; i < secs * 60; i++) Ch.animate(h6, 1 / 60); h6.onStep = null; return { n, sides }; };
+      out.stepWalk = cnt('walk', 2, 0.1, 0, 4); out.stepRun = cnt('run', 9, 0.4, 0, 4); out.stepSwoosh = cnt('run', 30, 1, 0.9, 4); out.stepIdle = cnt('idle', 0, 0, 0, 4); out.stepAir = cnt('air', 5, 0.3, 0, 4);
+      const ph0 = h6.a.runPh; h6.a.mode = 'walk'; h6.a.spd = 2; for (let i = 0; i < 60; i++) Ch.animate(h6, 1 / 60); out.walkMoves = h6.a.runPh - ph0; }
     out.bad = bad; out.worst = worst; return out; });
   ok(r.kneeLanded > r.kneeIdle + 0.5 && r.kneeLanded > 0.8, `hard landing bends the knees (idle ${r.kneeIdle.toFixed(2)} -> landed ${r.kneeLanded.toFixed(2)} rad)`);
   ok(r.kneeRecovered < r.kneeIdle + 0.15, `crouch recovers to the idle pose (${r.kneeRecovered.toFixed(2)} rad after 1.5 s)`);
@@ -30,6 +34,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(r.hipTurn > 0.15 && r.hipNoTurn < 0.05, `turning on the spot shuffles the feet (hip swing ${r.hipTurn.toFixed(2)} rad vs ${r.hipNoTurn.toFixed(3)} without turning)`);
   ok(r.hipAfterTurn < 0.1, `feet settle after the turn stops (${r.hipAfterTurn.toFixed(3)} rad)`);
   ok(r.leanL * r.leanR < 0 && Math.abs(r.leanL) > 0.01, `running figure leans into turns, opposite sides for opposite turns (${r.leanL.toFixed(3)} / ${r.leanR.toFixed(3)} rad)`);
+  ok(r.walkMoves > 3, `walking advances the stride phase (legs no longer freeze at walk speed: ${r.walkMoves.toFixed(1)} rad per second)`);
+  ok(r.stepWalk.n >= 8 && r.stepWalk.n <= 14 && Math.abs(r.stepWalk.sides[0] - r.stepWalk.sides[1]) <= 1, `walking fires alternating foot strikes (${r.stepWalk.n} in 4 s, left/right ${r.stepWalk.sides.join('/')})`);
+  ok(r.stepRun.n >= 20 && r.stepRun.n <= 36 && Math.abs(r.stepRun.sides[0] - r.stepRun.sides[1]) <= 1, `running fires faster alternating foot strikes (${r.stepRun.n} in 4 s)`);
+  ok(r.stepSwoosh.n === 0 && r.stepIdle.n === 0 && r.stepAir.n === 0, `no foot strikes while swooshing, idle or airborne (${r.stepSwoosh.n}/${r.stepIdle.n}/${r.stepAir.n})`);
   ok(r.bad === 0 && r.worst < 4, `all joints finite and bounded across 14 modes x 1400 frames (worst ${r.worst.toFixed(2)} rad, ${r.bad} non-finite)`);
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : '')); await b.close(); process.exit(fails ? 1 : 0);
 })();

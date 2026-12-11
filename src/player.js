@@ -72,7 +72,18 @@ const Player = {
   rebuild() {
     if (this.hum) { G.scene.remove(this.hum.group); Char.disposeFigure(this.hum.group); }
     const app = G.prog.app; this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true, civil: true }); G.scene.add(this.hum.group); this.hum.group.position.copy(this.pos); this.hum.group.visible = !Cam.fp;
-    this.h = 1.8 * this.hum.scale; this.r = 0.42;
+    this.h = 1.8 * this.hum.scale; this.r = 0.42; this.hum.onStep = (a, side) => this.footstep(a, side);
+  },
+  // surface under the player for footstep sounds (interiors choose their own floor via Snd.surfaceHint)
+  surfaceKind() {
+    if (this.swim) return 'water'; if (G.interior) return typeof Snd.surfaceHint === 'function' ? Snd.surfaceHint() : 'tile';
+    const x = this.pos.x, z = this.pos.z; if (typeof waterAt === 'function' && waterAt(x, z)) return 'water';
+    return x > PARK_RECT.x0 && x < PARK_RECT.x1 && z > PARK_RECT.z0 && z < PARK_RECT.z1 ? 'grass' : 'concrete';
+  },
+  // called by Char.animate on every foot strike of the player's figure (new audio engine only; the legacy engine keeps the timer in updateEffects)
+  footstep(a, side) {
+    if (typeof Snd.step !== 'function' || !this.grounded || this.sliding || this.swim || this.downed || G.state !== 'play') return;
+    const spdN = a.spdN || 0; Snd.step(this.surfaceKind(), spdN > 0.55 ? 'sprint' : spdN > 0.12 ? 'run' : 'walk', this.pos, clamp(0.35 + spdN * 0.65, 0.3, 1));
   },
   setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); Bricks.reassemble(this.pos, v ? G.prog.app.c1 : G.prog.app.outfitCol, 22, 0.8, 1.0); } },
   teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); },
@@ -373,7 +384,7 @@ const Player = {
   updateEffects(dt, st) {
     this.updateSwoosh(dt);
     const p = this.pos, hero = this.hero, col = new C3(G.prog.app.lightning).getHex();
-    if (this.speed > 3 && this.grounded && !this.sliding && !this.swim) { this.stepT -= dt * Math.max(1, this.speed * 0.12); if (this.stepT <= 0) { this.stepT = 0.34; Snd.sfx('step', clamp(this.speed / 20, 0.3, 0.8)); } }
+    if (typeof Snd.step !== 'function' && this.speed > 3 && this.grounded && !this.sliding && !this.swim) { this.stepT -= dt * Math.max(1, this.speed * 0.12); if (this.stepT <= 0) { this.stepT = 0.34; Snd.sfx('step', clamp(this.speed / 20, 0.3, 0.8)); } }
     if (hero) {
       const sN = this.speedN; if (sN > 0.2) { this.trailT -= dt; const rate = 0.02; while (this.trailT <= 0) { this.trailT += rate; const tr = G.prog.app.trail; FX.trail(p, this.vel, col, 0.18 + sN * 0.25, 0.3 + sN * 0.3); if (tr === 2 || tr === 3) FX.trail(p, this.vel, tr === 3 ? 0xff66ff : col, 0.2, 0.5); if (tr === 4) FX.trail(p, this.vel, 0xff8833, 0.25, 0.5); } if (sN > 0.4 && Math.random() < dt * 14 * sN) { const a = p.clone().add(new V3(rnd(-0.5, 0.5), rnd(0.2, 1.6), rnd(-0.5, 0.5))), b = a.clone().add(new V3(rnd(-1.5, 1.5), rnd(-0.8, 0.8), rnd(-1.5, 1.5))); FX.bolt(a, b, col, 0.1, 0.2); } if (G.prog.app.trail === 1 && sN > 0.35 && (this.afterT -= dt) <= 0) { this.afterT = 0.07; this.addGhost(col, 0.35); } if (this.grounded && sN > 0.3) { const fx = G.prog.app.runfx; if (fx === 0 && Math.random() < dt * 20) FX.spark(p, col, 1, 3, 0.1, 0.3); if (fx === 1 && Math.random() < dt * 4) FX.ring(p, col, 2.2, 0.35, 0.05); if (fx === 2 && Math.random() < dt * 30) FX.burst(p, 0xff7722, 1, 1, 0.25, 0.4, 1); if (fx === 3 && Math.random() < dt * 20) FX.smoke(p, 1, 0.8, 0x998866, 0.8); } }
       this.playerLight = World.playerLight; World.playerLight.color.set(col); World.playerLight.intensity = lerp(World.playerLight.intensity, sN * 120 + (this.castT > 0 ? 200 : 0), 10 * dt);
