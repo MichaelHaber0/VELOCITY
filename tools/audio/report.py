@@ -26,8 +26,40 @@ SHEETS = {
     'interact': ['interact.button.01', 'interact.switch.01', 'interact.door_open.01', 'interact.door_close.01', 'interact.lever.01', 'interact.pickup.01', 'interact.unlock.01', 'interact.puzzle.01', 'car.honk.01', 'amb.siren.01', 'amb.thunder.near.01', 'impact.shatter.01'],
     'ambience_loops': ['amb.bed.city_day.01', 'amb.bed.city_night.01', 'amb.traffic.01', 'amb.wind_low.01', 'amb.wind_high.01', 'amb.rain_light.01', 'amb.rain_heavy.01', 'amb.room_tone.01', 'amb.hum.01', 'amb.machinery.01'],
     'ambience_oneshots': ['amb.bird.01', 'amb.bird.02', 'amb.drip.01', 'amb.wind_gust.01', 'amb.helicopter_far.01', 'amb.pipe_knock.01', 'amb.door_far.01', 'amb.cricket_burst.01', 'amb.crow.01', 'amb.creak.01', 'amb.clank.01', 'amb.murmur.01'],
+    'vehicle_engines': [f'vehicle.engine.{k}.{l}.01' for k in ('car', 'heavy') for l in ('idle', 'low', 'mid', 'high')],
+    'vehicle_other': ['vehicle.tire.asphalt.01', 'vehicle.tire.gravel.01', 'vehicle.tire.wet.01', 'vehicle.brake.squeal.01', 'vehicle.crash.s.01', 'vehicle.crash.m.01', 'vehicle.crash.l.01', 'vehicle.scrape.01'],
+    'voices': [f'voice.{t}.{e}.01' for t in ('hero', 'thug', 'civ') for e in ('effort', 'hurt', 'surprise', 'success', 'defeat', 'taunt')],
+    'music_mix': [f'mix:{n}' for n in ('menu', 'explore_day', 'explore_night', 'tension', 'combat', 'boss', 'story')],
+    'music_stems_combat': [f'music.combat.{s}.01' for s in ('pad', 'bass', 'pulse', 'strings', 'brass', 'perc_light', 'perc_heavy', 'lead')],
+    'music_stingers': ['music.stinger.success.01', 'music.stinger.failure.01', 'music.stinger.mission_complete.01', 'music.stinger.level_up.01', 'music.credits.01'],
 }
-SHEET_OPTS = {'ambience_loops': dict(tmax=40.0, fmax=12000, width=640, height=120), 'ambience_oneshots': dict(tmax=9.5, fmax=12000, width=520, height=120)}
+SHEET_OPTS = {
+    'vehicle_engines': dict(tmax=3.0, fmax=8000, width=520, height=120),
+    'vehicle_other': dict(tmax=3.0, fmax=12000, width=520, height=120),
+    'voices': dict(tmax=1.6, fmax=8000, width=420, height=110, cols=3),
+    'music_mix': dict(tmax=38.0, fmax=12000, width=640, height=120),
+    'music_stems_combat': dict(tmax=38.0, fmax=12000, width=640, height=120),
+    'music_stingers': dict(tmax=125.0, fmax=12000, width=640, height=120),
+}
+SHEET_OPTS.update({'ambience_loops': dict(tmax=40.0, fmax=12000, width=640, height=120), 'ambience_oneshots': dict(tmax=9.5, fmax=12000, width=520, height=120)})
+
+
+def mix_piece(state):
+    """All stems of one music piece summed at unity gain (the shipped stems are already level-balanced per stem class) -
+    a worst-case 'everything on' view for inspection; the engine never plays all eight at unity."""
+    from scipy.signal import resample_poly
+    d = json.loads((ROOT / 'AUDIO_MANIFEST.json').read_text())
+    P = (d.get('music') or {}).get('pieces', {}).get(state)
+    if not P:
+        return None
+    acc = None
+    for stem, ev in P['stems'].items():
+        vid = d['events'][ev]['variations'][0]
+        x, fs = sf.read(str(OGG / f'{vid}.ogg'))
+        x = (x if x.ndim == 1 else x.mean(1))[:d['files'][vid]['body_samples']]
+        x = resample_poly(x, 44044, fs) if fs != 44044 else x
+        acc = x.copy() if acc is None else acc[:len(x)] + x[:len(acc)]
+    return acc, 44044
 
 
 def sheets(only=None):
@@ -37,6 +69,11 @@ def sheets(only=None):
             continue
         items = []
         for i in ids:
+            if i.startswith('mix:'):
+                m = mix_piece(i[4:])
+                if m is not None:
+                    items.append((i, m[0], m[1]))
+                continue
             p = OGG / f'{i}.ogg'
             if not p.exists():
                 continue

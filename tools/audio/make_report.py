@@ -47,8 +47,11 @@ def main(argv):
     if R:
         w('## In-engine test (`tools/audio/gameplay_audio_test.js`, headless Chromium, real engine and packs)\n')
         w(f'Result of the last recorded run: **{"PASS" if R.get("pass") else "FAIL"}**, {len(R.get("failures", []))} failures, {len(R.get("warnings", []))} warnings.\n')
+        ho = R.get('host') or {}
+        if ho:
+            w(f'Host during the run: {ho.get("cpus")} CPUs, load average {ho.get("loadavgAtStart")} at start and {ho.get("loadavgAtEnd")} at the end (shared container, software GL: all timings below are wall-clock and inflated by other processes).\n')
         ld = R.get('load', {})
-        w(f'* Load: menu reached in {ld.get("menuMs")} ms; all {ld.get("loaded")}/{ld.get("total")} samples decoded {ld.get("decodeAfterMenuMs")} ms after the menu (headless software GL; decodeAudioData has ~1 s fixed latency but runs in parallel); failed decodes {len(ld.get("failed", []))}; decoded length checks {ld.get("lengthChecked")}, mismatches {ld.get("lengthMismatches")}; main-thread cost of the decode pump {ld.get("pumpMs")} ms total, worst single step {ld.get("pumpMaxMs")} ms; AudioContext {ld.get("ctxSampleRate")} Hz, baseLatency {ld.get("baseLatencyMs")} ms, outputLatency {ld.get("outputLatencyMs")} ms (browser-reported; headless, not real hardware).')
+        w(f'* Load: menu reached in {ld.get("menuMs")} ms; essential samples ready {ld.get("essentialReadyAfterMenuMs")} ms and ambience {ld.get("ambienceReadyAfterMenuMs")} ms after the menu, all {ld.get("loaded")}/{ld.get("total")} samples decoded {ld.get("decodeAfterMenuMs")} ms after the menu (headless software GL on a shared 4-core container, so slower than real hardware would be; decodeAudioData has ~1 s fixed latency but runs in parallel); failed decodes {len(ld.get("failed", []))}; decoded length checks {ld.get("lengthChecked")}, mismatches {ld.get("lengthMismatches")}; main-thread cost of the decode pump {ld.get("pumpMs")} ms total, worst single step {ld.get("pumpMaxMs")} ms; AudioContext {ld.get("ctxSampleRate")} Hz, baseLatency {ld.get("baseLatencyMs")} ms, outputLatency {ld.get("outputLatencyMs")} ms (browser-reported; headless, not real hardware).')
         sw = R.get('sweep', {})
         if sw.get('latencyMs'):
             lt = sw['latencyMs']
@@ -80,11 +83,46 @@ def main(argv):
                 w(f'| {k} | {v["rmsDb"]} | {v["peakDb"]} | {", ".join(f"{a} {b}" for a, b in v["active"].items() if b > 0.05)} |')
         mu = R.get('music', {})
         if mu.get('states'):
-            w('\nMusic states (3 s after `Snd.music.set(state, 0.7)`):\n')
-            w('| state | peak dBFS | stems | start latency ms |')
-            w('|---|---|---|---|')
+            w('\nMusic pieces (requested with `Snd.music.set(state, 0.7)`; the engine plays the old generative music until the stems are decoded, then switches; levels over 2.6 s of steady state at default sliders):\n')
+            w('| piece | stems | request to active ms | legacy music covered the decode | rms dBFS | peak dBFS | worst 50 ms dip vs median dB |')
+            w('|---|---|---|---|---|---|---|')
             for k, v in mu['states'].items():
-                w(f'| {k} | {v["peakDb"]} | {v["stems"]} | {v["latencyMs"]} |')
+                w(f'| {k} | {v["stems"]} | {v["decodeWaitMs"]} | {"yes" if v["legacyFallbackWhileDecoding"] else "no (already decoded)"} | {v["rmsDb"]} | {v["peakDb"]} | {v["dropDb"]} |')
+            if mu.get('rmsSpreadDb') is not None:
+                w(f'\nLoudness spread between pieces at intensity 0.7: {mu["rmsSpreadDb"]} dB.')
+        if mu.get('transitions'):
+            w('\nPiece transitions (captured across the cross-fade):\n')
+            w('| change | new piece starts after (ms) | bars after the old start | on a bar line | worst dip dB | peak dBFS | clipped |')
+            w('|---|---|---|---|---|---|---|')
+            for k, v in mu['transitions'].items():
+                w(f'| {k} | {v["startsAfterMs"]} | {v["barsFromOldStart"]} | {v["onBarLine"]} | {v["dropDb"]} | {v["peakDb"]} | {v["clips"]} |')
+        if mu.get('intensity'):
+            w('\nIntensity layering on the combat piece (stem gains read from the audio graph; the capture levels are taken at different loop positions and are information only, the offline check is in `tests/audio`):\n')
+            w('| intensity | audible stems | capture rms dBFS | stem gains |')
+            w('|---|---|---|---|')
+            for k, v in mu['intensity'].items():
+                w(f'| {k} | {v["audibleStems"]} | {v["rmsDb"]} | {", ".join(f"{a} {b}" for a, b in (v["stemGains"] or {}).items())} |')
+        if mu.get('stingers'):
+            w('\nStingers over the music bed: ' + '; '.join(f'{k} peak {v["peakDb"]} dBFS, music duck gain {v["duckGainAt350ms"]}' for k, v in mu['stingers'].items()) + '.')
+        if mu.get('worstCase'):
+            w(f'\nWorst-case headroom (full-intensity music + stinger + finisher hit + large explosion + large scatter at once): peak {mu["worstCase"]["peakDb"]} dBFS, {mu["worstCase"]["clips"]} clipped samples.')
+        if mu.get('memory'):
+            w(f'\nDecoded music kept in memory after the housekeeping timer: {mu["memory"]["decodedPieces"]} (about {mu["memory"]["mb"]} MB).')
+        ve = R.get('vehicles', {})
+        if ve.get('engines'):
+            w('\nVehicles (`Snd.engine` driven directly; rpm swept idle to redline over 4.6 s):\n')
+            w('| engine | rpm layers | layers dominant during the sweep | 20-800 Hz spectral centroid (Hz) at the middle of each fifth of the capture | peak dBFS | worst dip dB |')
+            w('|---|---|---|---|---|---|')
+            for k, v in ve['engines'].items():
+                w(f'| {k} | {v["layers"]} | {v["dominantLayersSeen"]} | {v["lowBandCentroidHzPerFifth"]} | {v["peakDb"]} | {v["dropDb"]} |')
+            ld2, br, li = ve.get('load', {}), ve.get('brake', {}), ve.get('limits', {})
+            w(f'\nThrottle load 5% / 95% at the same rpm: {ld2.get("lowDb")} / {ld2.get("highDb")} dBFS. Tyre loops at speed (rms dBFS): ' + ', '.join(f'{k} {v["rmsDb"]}' for k, v in ve.get('surfaces', {}).items()) + f'. Brake squeal gain under hard braking: {br.get("squealGain")}. 9 engines requested -> {li.get("simultaneous")} running (cap {li.get("max")}); an engine not refreshed for 700 ms is released ({li.get("autoStop")}); with the SFX slider at 0 `Snd.engine` returns {li.get("sfxZero", {}).get("r")}.')
+            tp = (gp.get('traffic_passby') or {}).get('engine')
+            if tp:
+                w(f'\nScripted traffic car passing the player at about {tp.get("minDistM")} m through the real game loop: engine voice present in {tp.get("withEngine")}/{tp.get("samples")} samples, at most {tp.get("maxEngines")} engines at once, Doppler factor {tp.get("dopplerMin")}..{tp.get("dopplerMax")}, rpm {tp.get("rpmStart")} -> {tp.get("rpmMax")}.')
+        vo = R.get('voice', {})
+        if vo.get('events'):
+            w(f'\nVoices: {len(vo.get("types", []))} types x {len(vo.get("expressions", []))} expressions = {vo["events"]} events, at least {vo.get("variationsPerEvent")} variations each (every event is triggered in the sweep); 1 s rms with nothing triggered {vo.get("slider", {}).get("backgroundRmsDb")} dBFS, Voice slider 0 -> {vo.get("slider", {}).get("voiceZeroRmsDb")} dBFS, 0.9 -> {vo.get("slider", {}).get("voiceOnRmsDb")} dBFS. Captions exist in the manifest but are not shown in the game.')
         w(f'\nConsole/page errors during the run: {len(R.get("consoleErrors", []))}. Console warnings: {"; ".join(R.get("consoleWarnings", [])) or "none"}.')
         if R.get('failures'):
             w('\nFailures of that run:\n')
@@ -97,7 +135,7 @@ def main(argv):
     w('\n## Known limits\n')
     w('* Subjective quality (does it sound like toy plastic, is the music good, are the voices acceptable) is **UNVERIFIED**; only numbers and spectrogram images were checked.')
     w('* Real output latency, device/driver behaviour, Windows/Electron playback and long-session memory were not measured (headless Chromium only).')
-    w('* Chromium drops up to ~128 samples at the end of an Ogg Vorbis stream in `decodeAudioData`; the encoder pads every file (`ENC_PAD`) and loops use `loopEnd`.')
+    w('* Chromium drops up to one short Vorbis block-hop at the end of an Ogg Vorbis stream in `decodeAudioData` (measured 0..129 samples at 32-48 kHz, 0..257 at 24 kHz); the encoder pads every file (`encode.enc_pad`: 160 samples, 320 below 30 kHz) and loops use `loopEnd`.')
     OUT.write_text('\n'.join(L) + '\n')
     print('wrote', OUT)
 

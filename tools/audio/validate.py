@@ -116,16 +116,18 @@ def validate(verbose=False, skip_measure=False):
                     errs.append(f'{vid}: duration {dur:.2f}s out of range')
                 lm = analyze.lufs_momentary_max(mono, fs) if kind == 'm' else analyze.lufs_integrated(mono, fs)
             else:
-                if e['pack'] == 'audio' and dur < 20:
-                    errs.append(f'{vid}: loop shorter than 20 s ({dur:.1f})')
+                if e['group'] == 'ambience' and dur < 20:
+                    errs.append(f'{vid}: ambience loop shorter than 20 s ({dur:.1f})')
                 if dur > 200:
                     errs.append(f'{vid}: loop longer than 200 s')
                 jump, sdb = analyze.loop_seam(mono, fs)
-                # music stems are rhythmic (a kick on the downbeat makes the first 20 ms louder than the last 20 ms by design): only the waveform jump applies there
-                # level step at the seam must not be more abrupt than the material's own 20 ms fluctuation (p95 of adjacent windows inside the loop), nor above SEAM_DB_MAX if the loop is steady
-                lim = max(SEAM_DB_MAX, analyze.loop_seam_ctx(mono, fs)) if e['pack'] == 'audio' else None
-                if jump > SEAM_JUMP_MAX or (lim is not None and abs(sdb) > lim):
-                    errs.append(f'{vid}: loop seam jump={jump:.2f} step-units, level delta={sdb:.2f} dB (limit {lim})')
+                # the seam is judged against the material itself: not sharper than 4 mean steps or the sharpest step inside the loop (a percussive stem may start on a hit),
+                # and for non-rhythmic (audio pack) loops no bigger a level step than 95% of the loop's own 100 ms window pairs (or SEAM_DB_MAX if steadier)
+                jmax_ctx, lvl_ctx = analyze.loop_seam_ctx(mono, fs)
+                jlim = max(SEAM_JUMP_MAX, jmax_ctx)
+                llim = max(SEAM_DB_MAX, lvl_ctx) if e['pack'] == 'audio' else None
+                if jump > jlim or (llim is not None and abs(sdb) > llim):
+                    errs.append(f'{vid}: loop seam jump={jump:.2f} step-units (limit {jlim:.1f}), level delta={sdb:.2f} dB (limit {llim})')
                 lm = analyze.lufs_integrated(mono, fs)
             lo, hi = tgt + process.WINDOW[0], tgt + process.WINDOW[1]
             if kind == 'i':

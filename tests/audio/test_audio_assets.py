@@ -96,20 +96,64 @@ def test_loops_are_loops():
             continue
         for vid in e['variations']:
             f = FILES[vid]
-            assert f['body_samples'] / f['sr'] >= (20 if e['pack'] == 'audio' else 10), vid
-            assert f['seam_jump'] <= validate.SEAM_JUMP_MAX, vid
-            if e['pack'] == 'audio':
-                x, fs = sf.read(str(OGG / f'{vid}.ogg'))
-                x = (x if x.ndim == 1 else x.mean(axis=1))[:f['body_samples']]
-                # the level step at the seam may not exceed the material's own adjacent-window fluctuation (p95) or SEAM_DB_MAX, whichever is larger
-                assert abs(f['seam_db']) <= max(validate.SEAM_DB_MAX, analyze.loop_seam_ctx(x, fs)), vid
+            sec = f['body_samples'] / f['sr']
+            assert sec >= {'ambience': 20, 'music': 10}.get(e['group'], 1.5), vid
+            x, fs = sf.read(str(OGG / f'{vid}.ogg'))
+            x = (x if x.ndim == 1 else x.mean(axis=1))[:f['body_samples']]
+            jmax_ctx, lvl_ctx = analyze.loop_seam_ctx(x, fs)
+            # the seam is judged against the loop's own material (see validate.py): not sharper than 4 mean steps / the sharpest natural step ...
+            assert f['seam_jump'] <= max(validate.SEAM_JUMP_MAX, jmax_ctx), vid
+            if e['pack'] == 'audio':      # ... and, for non-rhythmic loops, no bigger a 100 ms level step than 95% of the loop's own window pairs
+                assert abs(f['seam_db']) <= max(validate.SEAM_DB_MAX, lvl_ctx), vid
 
 
 def test_music_stems_are_lockstep_when_present():
+    """All stems of a piece must have exactly the same DURATION (they start at one context time and loop together).
+    Stems use different sample rates (multiples of 13), so counts differ; the duration must be an exact integer
+    sample count at each stem's rate: 16 bars at 104 BPM = 3840/104 s = 480*sr/13 samples (credits: 56 bars = 1680*sr/13)."""
     pieces = (MANIFEST.get('music') or {}).get('pieces') or {}
     for state, P in pieces.items():
-        lens = {FILES[EVENTS[ev]['variations'][0]]['body_samples'] for ev in P['stems'].values()}
-        assert len(lens) == 1, f'{state}: stems differ in length {lens}'
+        bars = P['bars']
+        assert bars in (16, 56), (state, bars)
+        want = {}
+        for stem, ev in P['stems'].items():
+            f = FILES[EVENTS[ev]['variations'][0]]
+            sr, body = f['sr'], f['body_samples']
+            assert sr % 13 == 0, (state, stem, sr)
+            assert body * 13 == 30 * bars * sr, f'{state}/{stem}: body {body} @ {sr} Hz is not {bars} bars at 104 BPM'
+            want[stem] = body / sr
+        assert max(want.values()) - min(want.values()) < 1e-9, f'{state}: stem durations differ {want}'
+
+
+def test_music_intensity_builds_the_mix():
+    """Offline, deterministic check of the adaptive layering (the browser test cannot compare levels at one loop position):
+    mixing each 16-bar piece over a whole loop with the manifest's stem thresholds, the level must rise with intensity
+    (lowest = pad only, 0.5 = core layers, 0.95 = everything) by at least 1 dB per step and 5 dB end to end."""
+    import numpy as np
+    from scipy.signal import resample_poly
+    pieces = (MANIFEST.get('music') or {}).get('pieces') or {}
+
+    def gain(th, i):
+        lo, hi = th
+        u = min(1.0, max(0.0, (i - lo) / max(0.01, hi - lo)))
+        return u * u * (3 - 2 * u)
+
+    for state, P in pieces.items():
+        if P['bars'] != 16:
+            continue
+        assert set(P['thresholds']) == set(P['stems']), state
+        sig = {}
+        for stem, ev in P['stems'].items():
+            vid = EVENTS[ev]['variations'][0]
+            x, fs = sf.read(str(OGG / f'{vid}.ogg'))
+            x = x[:FILES[vid]['body_samples']]
+            sig[stem] = resample_poly(x, 44044, fs) if fs != 44044 else x
+        n = min(len(v) for v in sig.values())
+        lv = []
+        for i in (0.05, 0.5, 0.95):
+            mix = sum(gain(P['thresholds'][s], i) * sig[s][:n] for s in sig)
+            lv.append(20 * np.log10(float(np.sqrt(np.mean(mix ** 2))) + 1e-12))
+        assert lv[1] - lv[0] >= 1.0 and lv[2] - lv[1] >= 1.0 and lv[2] - lv[0] >= 5.0, (state, [round(v, 1) for v in lv])
 
 
 def test_pack_budgets():

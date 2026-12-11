@@ -83,6 +83,23 @@ def trim_head(y, thr_db=-40.0, win_ms=8.0):
     return y[int(i[0]):] if len(i) else y
 
 
+def best_rotation(y, win_ms=100.0, step_ms=100.0):
+    """A circularly synthesised loop is seamless at EVERY rotation, so the loop point is a free choice: pick the join whose level just before and
+    just after (win_ms windows) match best, i.e. where the wrap does not coincide with a swell, a gust or a car pass. Deterministic, lossless."""
+    n = len(y)
+    w = max(1, int(win_ms * 0.001 * dsp.SR))
+    ext = np.concatenate([y, y]) ** 2
+    cs = np.concatenate([[0.0], np.cumsum(ext)])
+    best, best_off = None, 0
+    for off in range(w, n, max(1, int(step_ms * 0.001 * dsp.SR))):
+        a = (cs[off] - cs[off - w]) / w
+        b = (cs[off + w] - cs[off]) / w
+        sc = abs(10 * np.log10((a + 1e-18) / (b + 1e-18)))
+        if best is None or sc < best:
+            best, best_off = sc, off
+    return np.roll(y, -best_off)
+
+
 def norm_rms(x, rms=0.1):
     return x * (rms / (np.sqrt(np.mean(x ** 2)) + 1e-12))
 
@@ -423,7 +440,7 @@ def register(add):
     from . import catalog
     layers = {}
     for key, name, fn, cat, trig in LAYERS:
-        add(name, cat, 1, fn, trig, 'environment', spatial=('2d', 1, 20, 1), limit=1, prio=2, cd=0, gain=(1.0, 1.0), cents=(0, 0), loop=True, q=1, sr=LAYER_SR, group='ambience')
+        add(name, cat, 1, (lambda f: lambda rng, i: best_rotation(f(rng, i)))(fn), trig, 'environment', spatial=('2d', 1, 20, 1), limit=1, prio=2, cd=0, gain=(1.0, 1.0), cents=(0, 0), loop=True, q=1, sr=LAYER_SR, group='ambience')
         layers[key] = catalog.var_id(name, 0)
     catalog.SECTIONS['ambience'] = dict(layers=layers, note='looping layers; the engine crossfades gains from game state (indoor/night/rain/speed/machinery)')
     sp = lambda mx: ('3d', 8, mx, 1.0)  # noqa: E731

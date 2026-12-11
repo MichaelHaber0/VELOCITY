@@ -8,7 +8,7 @@
 //   Snd.step(surface, kind, pos, weight)  Snd.impact({kind,size,strength,pos})  Snd.debris(count,pos,size)  Snd.hit(kind,pos,dmg)
 //   Snd.setSpace('street'|'interior'|'tunnel'|'hall')  Snd.setContext({indoor,night,space,machinery})  Snd.ambience(speedN,rainN,cityN)
 //   Snd.music(legacyName) | Snd.music.set(state, intensity) | Snd.music.stinger(name) | Snd.music.stop(fade)   states: menu explore_day explore_night tension combat boss story credits
-//   Snd.engine(id,rpmN,loadN,surface) Snd.engineStop(id)   Snd.voice(type, expr, pos)   Snd.stats   Snd.capture(seconds)
+//   Snd.engine(id,rpmN,loadN,surface,{pos,kind:'car'|'heavy',speedN,brake}) Snd.engineStop(id,fade)   Snd.voice(type, expr, pos, o)   Snd.stats   Snd.capture(seconds)
 // ============================================================================================
 const Snd = {
   ctx: null, started: false, buses: {}, M: null, buf: {}, packs: null, failed: {}, vid: {}, q: [], qActive: 0, loaded: 0, total: 0, ready: { essential: false, ambience: false, music: false },
@@ -85,23 +85,30 @@ const Snd = {
     this._pump();
   },
   _decode(item, done) {
-    const pk = this.packs[item.pack], b64 = pk && pk[item.id], raw = this.raw[item.id]; if (!b64 && !raw) { this.failed[item.id] = 1; done(); return; }
-    const t0 = performance.now(); let u8; try { if (raw) u8 = raw; else { const bin = atob(b64); u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); } } catch (e) { this.failed[item.id] = 1; done(); return; }
-    if (item.pack === 'music') this.raw[item.id] = u8; // compressed bytes (~0.3 MB/stem) stay so evicted pieces can be decoded again
-    if (b64) delete pk[item.id]; // free the base64 string
-    const fin = (b) => { if (b) this.buf[item.id] = b; else this.failed[item.id] = 1; this.stats.decodeMs += performance.now() - t0; this.loaded++; done(); };
-    try { const p = this.ctx.decodeAudioData(u8.buffer.slice(0), fin, () => fin(null)); if (p && p.catch) p.catch(() => { }); } catch (e) { fin(null); }
+    if (this.buf[item.id]) { if (item.g) this.loaded++; done(); return; } /* already decoded on demand by ensure() */ const pk = this.packs[item.pack], b64 = pk && pk[item.id], raw = this.raw[item.id]; if (!b64 && !raw) { this.failed[item.id] = 1; done(); return; }
+    const t0 = performance.now();
+    // base64 -> bytes: small files inline; big ones (ambience loops, music stems: 0.2-0.4 MB, 1-6 ms of JS each) through fetch(data: URL) so the conversion runs off the main thread
+    const sync = (str) => { const bin = atob(str), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    const run = (u8) => {
+      if (item.pack === 'music') this.raw[item.id] = u8; // compressed bytes (~0.3 MB/stem) stay so evicted pieces can be decoded again
+      if (b64) delete pk[item.id]; // free the base64 string
+      const fin = (b) => { if (b) this.buf[item.id] = b; else this.failed[item.id] = 1; this.stats.decodeMs += performance.now() - t0; if (item.g) this.loaded++; /* progress counts the startup queue only (on-demand music decodes must not fill the bar early) */ done(); };
+      try { const p = this.ctx.decodeAudioData(u8.buffer.slice(0), fin, () => fin(null)); if (p && p.catch) p.catch(() => { }); } catch (e) { fin(null); }
+    };
+    if (raw) { run(raw); return; }
+    const inline = () => { let u; try { u = sync(b64); } catch (e) { this.failed[item.id] = 1; done(); return; } run(u); };
+    if (b64.length > 40000 && typeof fetch === 'function') { try { fetch('data:application/octet-stream;base64,' + b64).then((r) => r.arrayBuffer()).then((ab) => run(new Uint8Array(ab)), inline); } catch (e) { inline(); } } else inline();
   },
   _pump() {
     if (this._pumping) return; this._pumping = true;
-    // decodeAudioData is latency-bound (not CPU-bound) and parallel: keep many in flight, but only spend ~6 ms/step converting base64 so frames never stall
+    // decodeAudioData is latency-bound (not CPU-bound) and parallel: keep many in flight, but only spend ~3 ms/step handing files over (big ones are converted off-thread) so frames never stall
     const step = () => {
-      const t0 = performance.now();
-      while (this.qActive < 96 && this.q.length && performance.now() - t0 < 6) {
-        const it = this.q.shift(); this.qActive++;
+      const t0 = performance.now(); let nItems = 0, bigId = null;
+      while (this.qActive < 96 && this.q.length && performance.now() - t0 < 3) {
+        const it = this.q.shift(); this.qActive++; nItems++; bigId = it.id;
         this._decode(it, () => { this.qActive--; if (it.g === 'e' && ++this._doneE >= this._ess) this.ready.essential = true; if (it.g === 'a' && ++this._doneA >= this._ambN) { this.ready.ambience = true; this._onReady(); } if (!this._ambN && this._doneE >= this._ess) this._onReady(); });
       }
-      const dt = performance.now() - t0; this.stats.pumpMs += dt; if (dt > this.stats.pumpMaxMs) this.stats.pumpMaxMs = dt;
+      const dt = performance.now() - t0; this.stats.pumpMs += dt; this.stats.pumpSteps = (this.stats.pumpSteps || 0) + 1; if (dt > this.stats.pumpMaxMs) { this.stats.pumpMaxMs = dt; this.stats.pumpWorst = { ms: +dt.toFixed(1), items: nItems, step: this.stats.pumpSteps, lastId: bigId }; }
       if (this.q.length || this.qActive) setTimeout(step, this.q.length ? 6 : 40); else this._pumping = false;
     };
     step();
@@ -315,7 +322,7 @@ const Snd = {
     if (vol <= 0.001) { this._musicStop(0.3); return; }
     if (!P) { this._legacyMusic(state); return; }
     const ids = this._stemIds(P);
-    if (!ids.every((id) => this.buf[id])) { if (!m.cur) this._legacyMusic(state); this.ensure(ids, () => { if (m.state === state) this._musicSet(state, m.intensity); }); return; }
+    if (!ids.every((id) => this.buf[id])) { if (!m.cur) this._legacyMusic(state); if (!this.ready.essential) { clearTimeout(this._mw); this._mw = setTimeout(() => { if (m.state === state) this._musicSet(state, m.intensity); }, 600); return; } /* sound effects first: stems decode after the essential queue */ this.ensure(ids, () => { if (m.state === state) this._musicSet(state, m.intensity); }); return; }
     if (m.legacy) { SndLegacy.stopMusic(); m.legacy = null; }
     if (m.cur && m.cur.name === state) { this._applyStems(m.cur, inten); return; }
     this._musicSwitch(state, P, inten);
@@ -331,7 +338,7 @@ const Snd = {
     }
     mix.gain.setValueAtTime(0, when); mix.gain.linearRampToValueAtTime(1, when + 0.08);
     const cur = { name, P, t0: when, len, mix, stems }; this._mus.cur = cur; for (const s in stems) stems[s].g.gain.setValueAtTime(this._stemGain(P, s, inten), when);
-    if (old) { old.mix.gain.cancelScheduledValues(now); old.mix.gain.setValueAtTime(1, Math.max(now, when - 0.01)); old.mix.gain.linearRampToValueAtTime(0, when + 0.5); const stop = when + 0.6; for (const s in old.stems) { try { old.stems[s].src.stop(stop); } catch (e) { } } setTimeout(() => { try { old.mix.disconnect(); } catch (e) { } }, (stop - now) * 1000 + 300); }
+    if (old) { old.mix.gain.cancelScheduledValues(now); old.mix.gain.setValueAtTime(1, Math.max(now, when - 0.01)); old.mix.gain.linearRampToValueAtTime(0, when + 0.5); const stop = when + 0.6; for (const s in old.stems) { try { old.stems[s].src.stop(stop); } catch (e) { } } const fd = this._mus.fading || (this._mus.fading = []); fd.push(old); setTimeout(() => { try { old.mix.disconnect(); } catch (e) { } const i = fd.indexOf(old); if (i >= 0) fd.splice(i, 1); }, (stop - now) * 1000 + 300); }
     this.stats.musicSwitches = (this.stats.musicSwitches || 0) + 1; this.stats.musicPiece = name; this._musicHousekeeping(name);
   },
   // decoded music is ~50 MB per piece: keep the playing piece and the most likely next one, free the rest (compressed bytes stay in this.raw)
@@ -339,12 +346,13 @@ const Snd = {
   _musicHousekeeping(name) {
     const keep = new Set([name, this._likelyNext[name]]); clearTimeout(this._hk);
     this._hk = setTimeout(() => {
+      if (this.loaded < this.total) { this._musicHousekeeping(name); return; } // never compete with the startup decode queue
       const pcs = (this.M && this.M.music && this.M.music.pieces) || {};
       for (const pn in pcs) if (!keep.has(pn)) for (const evn of Object.values(pcs[pn].stems)) { const id = this.M.events[evn].variations[0]; if (this.buf[id] && !(this._mus.cur && this._mus.cur.name === pn)) delete this.buf[id]; }
       const nx = this._likelyNext[name], P = nx && pcs[nx]; if (P) this.ensure(this._stemIds(P));
     }, 4000);
   },
-  _musicStop(fade) { const m = this._mus, c = this.ctx; if (m.legacy) { SndLegacy.stopMusic(); m.legacy = null; } const old = m.cur; if (!old || !c) return; m.cur = null; const t = c.currentTime; old.mix.gain.cancelScheduledValues(t); old.mix.gain.setTargetAtTime(0, t, (fade || 0.5) / 3); for (const s in old.stems) { try { old.stems[s].src.stop(t + (fade || 0.5) + 0.2); } catch (e) { } } },
+  _musicStop(fade) { const m = this._mus, c = this.ctx; if (m.legacy) { SndLegacy.stopMusic(); m.legacy = null; } const old = m.cur; if (!c) return; m.cur = null; const t = c.currentTime; /* the playing piece and any piece still cross-fading out */ for (const x of [old].concat(m.fading || [])) { if (!x) continue; x.mix.gain.cancelScheduledValues(t); x.mix.gain.setTargetAtTime(0, t, (fade || 0.5) / 3); for (const s in x.stems) { try { x.stems[s].src.stop(t + (fade || 0.5) + 0.2); } catch (e) { } } } },
   _musicRefresh() { const m = this._mus; if (!m.state) return; if ((this._volMusic ?? 1) <= 0.001) this._musicStop(0.3); else this._musicSet(m.state, m.intensity); },
   _legacyMusic(state) {
     const m = this._mus; if ((this._volMusic ?? 1) <= 0.001) return; const inv = { menu: 'menu', explore_day: 'city', explore_night: 'night', tension: 'ruin', combat: 'action', boss: 'boss', story: 'calm', credits: 'triumph' }[state] || 'city';

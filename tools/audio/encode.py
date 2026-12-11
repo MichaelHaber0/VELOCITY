@@ -4,10 +4,16 @@ import numpy as np
 import soundfile as sf
 
 DECODED_PEAK_LIMIT_DB = -1.0
-# Chromium's decodeAudioData (ffmpeg Vorbis) drops up to ~128 samples at the very end of a stream (measured: decoded buffer is
-# shorter than the file by 0..128 samples, start aligned to 1e-8). So every file carries ENC_PAD extra samples: zeros for one-shots,
-# the first ENC_PAD samples of the loop (wrap-around continuation) for loops. The engine sets loopEnd to the true loop length.
+# Chromium's decodeAudioData (ffmpeg Vorbis) drops up to one short Vorbis block-hop at the very end of a stream: measured on the whole
+# library in headless Chromium, the decoded buffer is shorter than the file by 0..129 samples at 32/44.1/48 kHz and by 0..257 samples at
+# 24 kHz (libvorbis uses larger blocks at low rates); start aligned to 1e-8. So every file carries extra samples (enc_pad): zeros for
+# one-shots, the first samples of the loop (wrap-around continuation) for loops. The engine sets loopEnd to the true loop length, and
+# the manifest records pad_samples / body_samples per file. tests/audio + tools/audio/gameplay_audio_test.js verify the decoded length.
 ENC_PAD = 160
+
+
+def enc_pad(sr):
+    return ENC_PAD if sr >= 30000 else 2 * ENC_PAD   # 24 kHz voices lose up to 257 samples; 22 kHz music stems were measured at 0 but get the same margin
 
 
 def _enc(wav, ogg, sr, ch, q):
@@ -24,9 +30,10 @@ def pad_tail(y, loop=False, pad=ENC_PAD):
     return np.concatenate([y, ext], axis=0)
 
 
-def encode_verified(x, sr, q, wav_path, ogg_path, max_iter=4, loop=False, pad=ENC_PAD):
+def encode_verified(x, sr, q, wav_path, ogg_path, max_iter=4, loop=False, pad=None):
     """x: float array (n,) or (n, ch). Writes master wav + ogg; scales x down if the decoded ogg overshoots. Returns (x_final, info)."""
     ch = 1 if x.ndim == 1 else x.shape[1]
+    pad = enc_pad(sr) if pad is None else pad
     scale = 1.0
     for it in range(max_iter):
         y = x * scale

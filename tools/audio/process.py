@@ -32,8 +32,9 @@ CATS = {
     'interact': (-26.0, 'm'), 'interact_chime': (-24.0, 'm'),
     'honk': (-19.0, 'm'), 'siren': (-21.0, 'm'), 'siren_far': (-27.0, 'm'), 'creak': (-30.0, 'm'), 'clank': (-26.0, 'm'), 'murmur': (-32.0, 'm'),
     'bird': (-33.0, 'm'), 'drip': (-33.0, 'm'), 'gust': (-33.0, 'm'), 'heli': (-32.0, 'm'), 'knock': (-30.0, 'm'), 'doorfar': (-31.0, 'm'), 'cricket': (-37.0, 'm'), 'crow': (-31.0, 'm'),
-    'mus_pad': (-31.0, 'i'), 'mus_bass': (-30.0, 'i'), 'mus_pulse': (-33.0, 'i'), 'mus_strings': (-31.0, 'i'), 'mus_brass': (-32.0, 'i'), 'mus_perc_light': (-37.0, 'i'),
-    'mus_perc_heavy': (-31.0, 'i'), 'mus_lead': (-31.0, 'i'), 'mus_credits': (-22.0, 'i'), 'mus_sting': (-19.0, 'm'), 'mus_sting_l': (-17.0, 'm'),
+    # music stems: foundation layers (pad, bass, strings, pulse) at about -31 LUFS-I; the climax layers (brass, heavy percussion, lead) sit 1.5 dB above so the top of the intensity range adds measurable energy (tests/audio checks this offline)
+    'mus_pad': (-31.0, 'i'), 'mus_bass': (-30.0, 'i'), 'mus_pulse': (-33.0, 'i'), 'mus_strings': (-31.0, 'i'), 'mus_brass': (-30.5, 'i'), 'mus_perc_light': (-37.0, 'i'),
+    'mus_perc_heavy': (-29.5, 'i'), 'mus_lead': (-29.5, 'i'), 'mus_credits': (-22.0, 'i'), 'mus_sting': (-19.0, 'm'), 'mus_sting_l': (-17.0, 'm'),
     'veh_engine': (-30.0, 'i'), 'veh_tire': (-34.0, 'i'), 'veh_squeal': (-33.0, 'i'), 'veh_crash_s': (-22.0, 'm'), 'veh_crash_m': (-19.0, 'm'), 'veh_crash_l': (-16.0, 'm'), 'veh_scrape': (-27.0, 'm'),
     'voice': (-24.0, 'm'),
     'amb_bed': (-33.0, 'i'), 'amb_layer': (-36.0, 'i'),

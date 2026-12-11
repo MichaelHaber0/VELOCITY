@@ -48,7 +48,7 @@ const T = {
 
 let chromium; try { ({ chromium } = require('playwright')); } catch (e) { console.error('playwright not installed (npm ci): ' + e.message); process.exit(2); }
 
-const R = { schema: 1, root: GAMEROOT, out: OUT, startedAt: new Date().toISOString(), failures: [], warnings: [], notes: [] };
+const R = { schema: 1, root: GAMEROOT, out: OUT, startedAt: new Date().toISOString(), failures: [], warnings: [], notes: [], host: { cpus: os.cpus().length, loadavgAtStart: os.loadavg().map((v) => +v.toFixed(2)), note: 'timings are wall-clock in a shared container with software GL; other processes on the host inflate them' } };
 const fail = (m) => { R.failures.push(m); console.log('  FAIL ' + m); };
 const warn = (m) => { R.warnings.push(m); console.log('  warn ' + m); };
 const log = (m) => console.log(m);
@@ -63,6 +63,9 @@ function wavFloat32(ch, sr) {
 const db = (x) => 20 * Math.log10(Math.max(x, 1e-9));
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
+// continuity of a 50 ms RMS envelope: how far the quietest window (outside `head`/`tail` windows) falls below the median window. A gap / dropout shows up as a large negative number.
+const envDrop = (env, head = 4, tail = 2) => { const e = env.slice(head, Math.max(head + 1, env.length - tail)), med = pct(e, 0.5), mn = Math.min(...e); return { medDb: +db(med).toFixed(1), minDb: +db(mn).toFixed(1), dropDb: +(db(mn) - db(med)).toFixed(1) }; };
+const meanDb = (env, a, b) => { const e = env.slice(a, b); return db(Math.sqrt(e.reduce((q, x) => q + x * x, 0) / Math.max(1, e.length))); };
 
 (async () => {
   fs.mkdirSync(path.join(OUT, 'events'), { recursive: true }); fs.mkdirSync(path.join(OUT, 'scenarios'), { recursive: true });
@@ -82,13 +85,14 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
   log(`menu after ${tMenu} ms; ctx ${pre.state} @ ${pre.sr} Hz; ${pre.events} events, ${pre.total} samples queued`);
   if (!pre.ctx) fail('Snd.ctx missing (AudioContext not created)');
   if (!pre.manifest) fail('AUDIO_MANIFEST not present in the game bundle');
+  const tReady = {}; for (const k of ['essential', 'ambience']) { await page.waitForFunction((k) => GAME.Snd.ready[k], k, { timeout: T.loadSeconds * 1000 }).then(() => { tReady[k] = Date.now() - t0 - tMenu; }).catch(() => fail(`${k} samples not decoded within ${T.loadSeconds}s`)); }
   await page.waitForFunction(() => GAME.Snd.loaded >= GAME.Snd.total, null, { timeout: T.loadSeconds * 1000 }).catch(() => fail(`samples not all decoded within ${T.loadSeconds}s`));
   const tAll = Date.now() - t0;
   const ld = await page.evaluate(() => { const S = GAME.Snd; const sr = S.ctx.sampleRate; const len = {}; for (const id in S.buf) len[id] = S.buf[id].length; return { loaded: S.loaded, total: S.total, failed: Object.keys(S.failed), len, sr, pumpMs: S.stats.pumpMs, pumpMaxMs: S.stats.pumpMaxMs, decodeMs: S.stats.decodeMs, rem: Object.keys(window.AUDIO_PACK || {}).length, baseLatency: S.ctx.baseLatency, outputLatency: S.ctx.outputLatency }; });
   const lenBad = []; let lenChecked = 0;
   for (const id in ld.len) { const f = M.files[id]; if (!f) continue; lenChecked++; const k = ld.sr / f.sr, body = (f.body_samples || f.dur_s * f.sr) * k, full = f.dur_s * f.sr * k; /* decoder may drop the last <=128 samples of the file, which is the encoder's zero/wrap pad: the body must survive */ if (ld.len[id] < body - 2 || ld.len[id] > full + 3) lenBad.push(`${id}: decoded ${ld.len[id]} samples, body ${body.toFixed(1)}, file ${full.toFixed(1)}`); }
-  R.load = { menuMs: tMenu, allDecodedMs: tAll, decodeAfterMenuMs: tAll - tMenu, loaded: ld.loaded, total: ld.total, failed: ld.failed, lengthChecked: lenChecked, lengthMismatches: lenBad.length, pumpMs: Math.round(ld.pumpMs), pumpMaxMs: +ld.pumpMaxMs.toFixed(2), packBase64Left: ld.rem, ctxSampleRate: ld.sr, baseLatencyMs: ld.baseLatency != null ? +(ld.baseLatency * 1000).toFixed(2) : null, outputLatencyMs: ld.outputLatency != null ? +(ld.outputLatency * 1000).toFixed(2) : null };
-  log(`decoded ${ld.loaded}/${ld.total} in ${tAll - tMenu} ms after menu; failed ${ld.failed.length}; pump total ${Math.round(ld.pumpMs)} ms max step ${ld.pumpMaxMs.toFixed(1)} ms; length mismatches ${lenBad.length}`);
+  R.load = { menuMs: tMenu, essentialReadyAfterMenuMs: tReady.essential, ambienceReadyAfterMenuMs: tReady.ambience, allDecodedMs: tAll, decodeAfterMenuMs: tAll - tMenu, loaded: ld.loaded, total: ld.total, failed: ld.failed, lengthChecked: lenChecked, lengthMismatches: lenBad.length, pumpMs: Math.round(ld.pumpMs), pumpMaxMs: +ld.pumpMaxMs.toFixed(2), packBase64Left: ld.rem, ctxSampleRate: ld.sr, baseLatencyMs: ld.baseLatency != null ? +(ld.baseLatency * 1000).toFixed(2) : null, outputLatencyMs: ld.outputLatency != null ? +(ld.outputLatency * 1000).toFixed(2) : null };
+  log(`decoded ${ld.loaded}/${ld.total} in ${tAll - tMenu} ms after menu (essential ready after ${tReady.essential} ms, ambience after ${tReady.ambience} ms); failed ${ld.failed.length}; pump total ${Math.round(ld.pumpMs)} ms max step ${ld.pumpMaxMs.toFixed(1)} ms; length mismatches ${lenBad.length}`);
   if (ld.failed.length) fail(`${ld.failed.length} samples failed to decode: ${ld.failed.slice(0, 5).join(', ')}`);
   if (lenBad.length) fail(`${lenBad.length} decoded buffers differ from the manifest length: ${lenBad.slice(0, 3).join('; ')}`);
   if (ld.pumpMaxMs > T.pumpMaxMs) fail(`decode pump step took ${ld.pumpMaxMs.toFixed(1)} ms on the main thread (> ${T.pumpMaxMs} ms)`);
@@ -108,8 +112,13 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
         let first = -1; const thr = Math.max(1e-4, pk * Math.pow(10, -40 / 20)); for (let i = 0; i < n; i++) { if (Math.abs(L[i]) > thr || Math.abs(Rr[i]) > thr) { first = i; break; } }
         let preK = 0; for (let i = 0; i < Math.min(n, 1024); i++) preK = Math.max(preK, Math.abs(L[i]), Math.abs(Rr[i]));
         let rms = 0; for (let i = 0; i < n; i++) rms += L[i] * L[i] + Rr[i] * Rr[i]; rms = Math.sqrt(rms / (2 * n));
+        // spectral centroid of the 20..800 Hz band at the middle of each fifth of the capture (16384-point Hann FFT): the pitch trend of engines, robust against broadband noise (zero-crossing counts are not)
+        const fft = (re, im) => { const N = re.length; for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let k = 0; k < len / 2; k++) { const wr = Math.cos(a * k), wi = Math.sin(a * k), ur = re[i + k], ui = im[i + k], vr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi, vi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr; re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi; } } };
+        const lfc = []; if (n >= 16384 * 1.2) for (let g = 0; g < 5; g++) { const c0 = Math.floor(n * (g + 0.5) / 5) - 8192, re = new Float64Array(16384), im = new Float64Array(16384); for (let k = 0; k < 16384; k++) re[k] = L[c0 + k] * (0.5 - 0.5 * Math.cos(2 * Math.PI * k / 16383)); fft(re, im); let sw = 0, sp = 0; for (let k = 1; k < 8192; k++) { const f = k * c.sampleRate / 16384; if (f < 20 || f > 800) continue; const pw = re[k] * re[k] + im[k] * im[k]; sw += f * pw; sp += pw; } lfc.push(sp > 0 ? Math.round(sw / sp) : 0); }
         const both = new Float32Array(2 * n); both.set(L, 0); both.set(Rr, n);
-        return { sr: c.sampleRate, n, pk, clips, rms, preRoll: preK, first, latencyMs: first < 0 ? null : (c.startTime + first / c.sampleRate - tcall) * 1000, ret, data: o.noData ? null : b64(both) };
+        const W = Math.round(c.sampleRate * 0.05), env = []; for (let i = 0; i + W <= n; i += W) { let q = 0; for (let k = i; k < i + W; k++) q += L[k] * L[k] + Rr[k] * Rr[k]; env.push(+Math.sqrt(q / (2 * W)).toFixed(6)); }   // 50 ms RMS envelope (dropout / continuity checks)
+        const zcr = []; for (let g = 0; g < 5; g++) { const a = Math.floor(n * g / 5), b = Math.floor(n * (g + 1) / 5); let z = 0; for (let k = a + 1; k < b; k++) if ((L[k - 1] < 0) !== (L[k] < 0)) z++; zcr.push(Math.round(z / ((b - a) / c.sampleRate))); }   // zero crossings per second in five equal segments (crude pitch trend)
+        return { sr: c.sampleRate, n, pk, clips, rms, preRoll: preK, first, latencyMs: first < 0 ? null : (c.startTime + first / c.sampleRate - tcall) * 1000, ret, env, zcr, lfc, data: o.noData ? null : b64(both) };
       },
       // capture-clock bias: schedule a 32-sample pulse straight into the tap at a known context time and see where Snd.capture reports it
       async calib(n) {
@@ -150,18 +159,25 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
   R.sweep = { tested: 0, events: {} };
   if (!arg('--no-sweep', false)) {
     log(`event sweep: ${oneShots.length} one-shot events`);
-    const lat = [];
+    const lat = []; let ambOn = false, floorDb = -180;
+    // ambience one-shots (thunder, sirens, birds, creaks ...) ride the environment bus = the Ambience slider, which the test keeps at 0 so the always-on beds do not contaminate the other measurements:
+    // sweep them last with the slider up, the beds forced off (Snd.ambience(0,0,0)), and judge them against the measured floor of that state
+    oneShots.sort((a, b) => (M.events[a].bus === 'environment') - (M.events[b].bus === 'environment'));
     for (const name of oneShots) {
-      const e = M.events[name]; const dur = Math.max(...e.variations.map((id) => (M.files[id] || { dur_s: 0.5 }).dur_s));
+      const e = M.events[name]; const wantAmb = e.bus === 'environment';
+      if (wantAmb !== ambOn) { ambOn = wantAmb; await evalp((v) => { GAME.Settings.amb = v; GAME.Snd.applyVolumes(); GAME.Snd.ambience(0, 0, 0); }, wantAmb ? 0.8 : 0); await page.waitForTimeout(wantAmb ? 4000 : 300); if (wantAmb) { const fl = await cap(0.8, () => true, null); floorDb = db(fl.pk); R.sweep.environmentFloorDb = +floorDb.toFixed(1); log(`  ambience slider up for the environment-bus events; background floor ${R.sweep.environmentFloorDb} dBFS`); } }
+      const dur = Math.max(...e.variations.map((id) => (M.files[id] || { dur_s: 0.5 }).dur_s));
       const sec = Math.min(8, dur * 1.12 + 0.55);
       const r = await cap(sec, (S, a) => { const h = S.play(a, { noCooldown: true, variation: 0 }); return h ? { id: h.id } : h === false ? 'dropped' : 'null'; }, name, 'events/' + slug(name) + '.wav');
       const rec = { id: r.ret && r.ret.id || null, peakDb: +db(r.pk).toFixed(1), rmsDb: +db(r.rms).toFixed(1), clips: r.clips, latencyMs: r.latencyMs == null ? null : +(r.latencyMs - BIAS).toFixed(1), preRollDb: +db(r.preRoll).toFixed(1), seconds: +(r.n / r.sr).toFixed(2) };
       R.sweep.events[name] = rec; R.sweep.tested++;
       if (!r.ret || typeof r.ret === 'string') { fail(`${name}: Snd.play did not start a voice (${r.ret})`); continue; }
-      if (db(r.pk) < T.minPeakDb) fail(`${name}: silent at output (peak ${rec.peakDb} dBFS)`);
+      if (db(r.pk) < Math.max(T.minPeakDb, ambOn ? floorDb + 6 : -999)) fail(`${name}: silent at output (peak ${rec.peakDb} dBFS${ambOn ? ', floor ' + floorDb.toFixed(1) : ''})`);
       if (r.clips > T.maxClipped) fail(`${name}: ${r.clips} clipped output samples`);
+      if (r.latencyMs != null && ambOn && floorDb > -70) { rec.latencyMs = null; r.latencyMs = null; }   // the first-sample detector needs a silent background; ambient one-shots over a floor are not latency-tested
       if (r.latencyMs != null) { r.latencyMs -= BIAS; lat.push(r.latencyMs); if (r.latencyMs > T.maxLatencyMs) fail(`${name}: trigger->audible latency ${rec.latencyMs} ms (> ${T.maxLatencyMs})`); }
     }
+    if (ambOn) await evalp(() => { GAME.Settings.amb = 0; GAME.Snd.applyVolumes(); GAME.Snd.ambience(0, 0, 0); }); await page.waitForTimeout(600);
     R.sweep.latencyMs = { n: lat.length, min: +Math.min(...lat).toFixed(1), p50: +pct(lat, 0.5).toFixed(1), p95: +pct(lat, 0.95).toFixed(1), max: +Math.max(...lat).toFixed(1) };
     log(`sweep done: ${R.sweep.tested} events; latency ms min/p50/p95/max ${R.sweep.latencyMs.min}/${R.sweep.latencyMs.p50}/${R.sweep.latencyMs.p95}/${R.sweep.latencyMs.max}`);
   }
@@ -271,13 +287,52 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
     await scenario('melee_hits_and_ko', 3.4, true, () => {
       const P = g.Player, V = g.T.Vector3; const e = g.Foes.spawn('thug', new V(P.pos.x, P.pos.y, P.pos.z - 3), {}); e.hp = 400; e.still = true;
       setTimeout(() => g.Foes.hurt(e, 12, 'light', P.pos, {}), 100); setTimeout(() => g.Foes.hurt(e, 30, 'heavy', P.pos, { knock: 6 }), 700); setTimeout(() => g.Foes.hurt(e, 999, 'heavy', P.pos, {}), 1500);
-    }, [['^combat\\.hit\\.(light|heavy|finisher)', 2], ['^combat\\.enemy_ko', 1]]);
-    await scenario('player_hurt', 1.6, true, () => { const P = g.Player; P.invuln = 0; P.dodgeT = 0; P.phaseT = 0; P.hurt(18, P.pos.clone().add(new g.T.Vector3(2, 0, 0)), 'hit', { force: true }); }, [['^combat\\.player_hurt', 1]]);
+    }, [['^combat\\.hit\\.(light|heavy|finisher)', 2], ['^combat\\.enemy_ko', 1], ...(M.events['voice.thug.defeat'] ? [['^voice\\.thug\\.defeat', 1]] : [])]);
+    await scenario('player_hurt', 1.6, true, () => { const P = g.Player; P.invuln = 0; P.dodgeT = 0; P.phaseT = 0; P.hurt(18, P.pos.clone().add(new g.T.Vector3(2, 0, 0)), 'hit', { force: true }); }, [['^combat\\.player_hurt', 1], ...(M.events['voice.hero.hurt'] ? [['^voice\\.hero\\.hurt', 1]] : [])]);
     await scenario('powers_and_dash', 2.6, true, () => { S.sfx('dash'); setTimeout(() => S.sfx('zap'), 300); setTimeout(() => S.sfx('boom'), 700); setTimeout(() => S.sfx('freeze'), 1100); setTimeout(() => S.sfx('phase'), 1500); }, [['^power\\.', 4]]);
     await scenario('crash_and_debris', 2.4, true, () => { const p = g.Player.pos; S.sfx('crash', 1, p.clone ? p.clone().add(new g.T.Vector3(0, 0, -6)) : p); S.debris(60, { x: p.x, y: p.y, z: p.z - 6 }, 0.5); S.sfx('glass', 0.9); }, [['^(impact|plastic)\\.', 2]]);
     await scenario('explosion', 3.4, true, () => { const p = g.Player.pos; S.sfx('explosion', 1, new g.T.Vector3(p.x, p.y, p.z - 14)); }, [['^world\\.explosion', 1]]);
-    await scenario('stingers', 4.0, true, () => { S.music.stinger('success'); setTimeout(() => S.music.stinger('failure'), 1700); }, M.events['music.stinger.success'] ? [['^music\\.stinger\\.', 2]] : [], !M.events['music.stinger.success']);
+    await scenario('stingers', 4.0, true, () => { S.music.stinger('success'); setTimeout(() => S.music.stinger('failure'), 1700); }, M.events['music.stinger.success'] ? [['^music\\.stinger\\.', 2], ...(M.events['voice.hero.success'] ? [['^voice\\.hero\\.success', 1], ['^voice\\.hero\\.defeat', 1]] : [])] : [], !M.events['music.stinger.success']);
     await scenario('pickup_and_interact', 1.8, true, () => { S.sfx('pickup', 1, g.Player.pos); setTimeout(() => S.play('interact.unlock', { noCooldown: true }), 400); }, [['^interact\\.', 1]]);
+    // vehicles and voices inside the real game loop (Game.tick drives Snd.update -> _vehicles / _characters)
+    if (M.vehicles && M.vehicles.engines) {
+      log('traffic and voices in the real game loop');
+      await scenario('traffic_passby', 4.6, true, () => {
+        const P = g.Player; let c = null; for (let i = 0; i < 300 && !c; i++) c = g.Cars.spawn(null, 'car');
+        window.__veh = { ok: !!c, samples: [] }; if (!c) return;
+        c.mode = 'scripted'; c.persistent = true; c.speed = 0; let s = 0;
+        c.scripted = (k, dt) => { k.speed = Math.min(26, k.speed + 7 * dt); s += k.speed * dt; k.pos.set(P.pos.x + 9, P.pos.y, P.pos.z - 35 + s); k.yaw = 0; };
+        const iv = setInterval(() => { const V = c._au && S._eng[c._au.id]; window.__veh.samples.push({ n: Object.keys(S._eng).length, has: !!V, dop: V ? +V.dop.toFixed(4) : null, rpm: c._au ? +c._au.rpm.toFixed(3) : null, spd: +c.speed.toFixed(1), d: +c.pos.distanceTo(P.pos).toFixed(1) }); }, 100);
+        setTimeout(() => { clearInterval(iv); c.removed = true; }, 4400);
+      }, []);
+      const vs = await evalp(() => window.__veh || { ok: false, samples: [] });
+      const dops = vs.samples.filter((x) => x.dop != null).map((x) => x.dop), rpms = vs.samples.filter((x) => x.rpm != null).map((x) => x.rpm);
+      R.gameplay.traffic_passby.engine = { carSpawned: vs.ok, samples: vs.samples.length, withEngine: vs.samples.filter((x) => x.has).length, maxEngines: Math.max(0, ...vs.samples.map((x) => x.n)), dopplerMin: dops.length ? Math.min(...dops) : null, dopplerMax: dops.length ? Math.max(...dops) : null, rpmStart: rpms[0], rpmMax: rpms.length ? Math.max(...rpms) : null, minDistM: Math.min(...vs.samples.map((x) => x.d)) };
+      const te = R.gameplay.traffic_passby.engine; log('  passby engine: ' + JSON.stringify(te));
+      if (!te.carSpawned) fail('traffic_passby: could not spawn a test car'); else {
+        if (te.withEngine < te.samples * 0.5) fail(`traffic_passby: engine voice present in only ${te.withEngine}/${te.samples} samples`);
+        if (te.maxEngines > 5) fail(`traffic_passby: ${te.maxEngines} simultaneous engines (limit 5)`);
+        if (!(te.dopplerMax > 1.005 && te.dopplerMin < 0.995)) fail(`traffic_passby: no audible Doppler shift (${te.dopplerMin}..${te.dopplerMax})`);
+        if (!(te.rpmMax > te.rpmStart + 0.2)) fail(`traffic_passby: engine rpm did not follow the car's acceleration (${te.rpmStart} -> ${te.rpmMax})`);
+      }
+      await scenario('car_thrown_crash', 3.0, true, () => {
+        const P = g.Player; let c = null; for (let i = 0; i < 300 && !c; i++) c = g.Cars.spawn(null, 'car'); if (!c) { console.error('no car spawned'); return; }
+        c.mode = 'scripted'; c.persistent = true; c.scripted = (k) => { k.pos.set(P.pos.x - 8, P.pos.y, P.pos.z - 8); };
+        setTimeout(() => { c.mode = 'normal'; c.pos.set(P.pos.x - 8, P.pos.y + 1, P.pos.z - 8); c.thrown = true; c.vel.set(0, 12, 0); }, 300);
+        setTimeout(() => { c.removed = true; }, 2700);
+      }, [['^vehicle\\.crash\\.', 1]]);
+    }
+    if (M.events['voice.civ.surprise']) {
+      await scenario('civilian_flee_voice', 2.2, true, () => {
+        const P = g.Player; const n = g.NPCs.spawnPed(); if (!n) { console.error('no pedestrian spawned'); return; } n.pos.set(P.pos.x + 8, P.pos.y, P.pos.z + 8); n.mesh.position.copy(n.pos);
+        S._lastCiv = 0; const R0 = Math.random; Math.random = () => 0.1; setTimeout(() => { Math.random = R0; }, 900);   // the hook is probabilistic (70%) and throttled: pin the dice so the test is deterministic
+        n.startle(P.pos);
+      }, [['^voice\\.civ\\.(surprise|hurt)', 1]]);
+      await scenario('enemy_taunt_voice', 2.0, true, () => {
+        const P = g.Player, V = g.T.Vector3; const e = g.Foes.spawn('thug', new V(P.pos.x, P.pos.y, P.pos.z - 6), {}); e.still = true; S._lastTaunt = 0;
+        const R0 = Math.random; Math.random = () => 0.1; setTimeout(() => { Math.random = R0; }, 900); e.aware = true;
+      }, [['^voice\\.thug\\.taunt', 1]]);
+    }
     // indoor/outdoor context: the outdoor ambience low-pass must close indoors
     await evalp(() => { GAME.Settings.amb = 0.8; GAME.Snd.applyVolumes(); GAME.Snd.ambience(0.1, 0, 1); }); await page.waitForTimeout(1500); // ambience back on: the occlusion filter only reports a live value while layers feed it
     const ctxT = await evalp(async () => { const S = GAME.Snd; S.setContext({ indoor: false }); await new Promise((r) => setTimeout(r, 600)); const out = S.occ ? S.occ.frequency.value : null; S.setContext({ indoor: true }); await new Promise((r) => setTimeout(r, 900)); const inn = S.occ ? S.occ.frequency.value : null; S.setContext({ indoor: false }); return { outdoorHz: out, indoorHz: inn, space: S.space }; });
@@ -286,7 +341,7 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
   }
 
   // ---------------------------------------------------------------- 5. ambience / music / vehicles / voices (when present in the manifest)
-  R.ambience = { present: !!(M.ambience && M.ambience.layers) }; R.music = { present: !!(M.music && M.music.pieces) }; R.vehicles = { present: Object.keys(M.events).some((n) => n.startsWith('car.engine') || n.startsWith('veh.')) }; R.voice = { present: Object.keys(M.events).some((n) => n.startsWith('voice.')) };
+  R.ambience = { present: !!(M.ambience && M.ambience.layers) }; R.music = { present: !!(M.music && M.music.pieces) }; R.vehicles = Object.assign(R.vehicles || {}, { present: !!(M.vehicles && M.vehicles.engines) }); R.voice = { present: Object.keys(M.events).some((n) => n.startsWith('voice.')) };
   await evalp(() => { GAME.Settings.amb = 0.8; GAME.Snd.applyVolumes(); });   // ambience slider was 0 for the idle/stress/sweep measurements
   if (R.ambience.present) {
     log('ambience layers (engine mix states)');
@@ -314,18 +369,149 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
     await evalp(() => { const S = GAME.Snd; S.setContext({ indoor: false, night: false, machinery: false }); S.ambience(0, 0, 0); });
     for (const lay of Object.keys(layerIds)) { const f = M.files[layerIds[lay]]; R.ambience.layers[lay] = { id: layerIds[lay], seconds: +(f.body_samples / f.sr).toFixed(2), lufsI: f.lufs_i && +f.lufs_i.toFixed(1), seamJump: f.seam_jump, seamDb: f.seam_db }; }
   } else warn('manifest has no ambience section yet');
+  if (R.vehicles.present) {
+    log('vehicles (Snd.engine driven directly)'); await page.waitForTimeout(4000);   // let the rain / indoor layers of the ambience states drain (1.2 s time constant)
+    const Mv = M.vehicles; R.vehicles.engines = {}; R.vehicles.limits = {};
+    await evalp(() => { window.__savedCars = GAME.G.cars.splice(0); });   // real traffic would add its own engines to the counts below
+    // engines left running by the traffic scenario are released by Snd.update (not running here): flush them so the measurements below start clean
+    R.vehicles.leftover = await evalp(async () => { await new Promise((r) => setTimeout(r, 500)); const S = GAME.Snd, n0 = Object.keys(S._eng).length; S._vehicles(0.016); await new Promise((r) => setTimeout(r, 600)); return { before: n0, after: Object.keys(S._eng).length }; });
+    log(`  engines left from the traffic scenario: ${R.vehicles.leftover.before} -> ${R.vehicles.leftover.after} after one update (stale ones are released)`); if (R.vehicles.leftover.after !== 0) fail(`stale traffic engines not released by Snd.update (${R.vehicles.leftover.before} -> ${R.vehicles.leftover.after})`);
+    const vids = [...Object.values(Mv.engines).flatMap((k) => k.layers.map((l) => M.events[l.event].variations[0])), ...Object.values(Mv.tire).map((e) => M.events[e].variations[0]), M.events[Mv.brake].variations[0]];
+    const undec = await evalp((ids) => ids.filter((id) => !GAME.Snd.buf[id]), vids); if (undec.length) fail(`vehicle samples not decoded: ${undec.join(', ')}`);
+    for (const kind of Object.keys(Mv.engines)) {
+      const K = Mv.engines[kind];
+      const r = await cap(5.4, (S, a) => {
+        const id = 'sweep_' + a.kind, t0 = performance.now(); window.__sw = [];
+        const iv = setInterval(() => { const t = (performance.now() - t0) / 1000, rn = Math.min(1, t / 4.6); S.engine(id, rn, 0.6, 'asphalt', { kind: a.kind, speedN: rn * 0.8 }); const V = S._eng[id]; if (V) window.__sw.push([+t.toFixed(2), +rn.toFixed(3), ...V.lay.map((l, j) => +(V.gt['g' + j] ?? 0).toFixed(3))]); }, 25);
+        setTimeout(() => { clearInterval(iv); S.engineStop(id, 0.2); }, 5000); return true;
+      }, { kind }, 'scenarios/engine_sweep_' + kind + '.wav');
+      const sw = await evalp(() => window.__sw), dom = sw.map((x) => { const w = x.slice(2); return w.indexOf(Math.max(...w)); });
+      const distinct = [...new Set(dom)];
+      const ed = envDrop(r.env, 6, 12);
+      R.vehicles.engines[kind] = { layers: K.layers.length, dominantLayersSeen: distinct, peakDb: +db(r.pk).toFixed(1), clips: r.clips, lowBandCentroidHzPerFifth: r.lfc, zcrPerFifth: r.zcr, dropDb: ed.dropDb, samples: sw.length };
+      log(`  ${kind}: ${K.layers.length} rpm layers, dominant layers seen ${JSON.stringify(distinct)}, 20-800 Hz spectral centroid per fifth ${JSON.stringify(r.lfc)} Hz, peak ${db(r.pk).toFixed(1)} dBFS, env drop ${ed.dropDb} dB`);
+      if (db(r.pk) < T.minPeakDb) fail(`engine ${kind}: silent`); if (r.clips) fail(`engine ${kind}: clipped`);
+      if (distinct.length < 3) fail(`engine ${kind}: rpm sweep used only ${distinct.length} layers (${JSON.stringify(distinct)})`);
+      if (!(r.lfc.length === 5 && r.lfc[4] > r.lfc[0] * 1.25)) fail(`engine ${kind}: pitch does not rise with rpm (low-band centroid ${JSON.stringify(r.lfc)} Hz)`);
+      if (ed.dropDb < -12) fail(`engine ${kind}: level dropout during the sweep (${ed.dropDb} dB)`);
+    }
+    // throttle load: more load = louder / brighter
+    const ld = {}; for (const load of [0.05, 0.95]) { const r = await cap(1.8, (S, a) => { const iv = setInterval(() => S.engine('ld', 0.5, a, 'asphalt', { kind: 'car', speedN: 0.4 }), 25); setTimeout(() => { clearInterval(iv); S.engineStop('ld', 0.1); }, 1600); return true; }, load, 'scenarios/engine_load_' + Math.round(load * 100) + '.wav'); ld[load] = meanDb(r.env, 14, 30); }
+    R.vehicles.load = { lowDb: +ld[0.05].toFixed(1), highDb: +ld[0.95].toFixed(1) }; log(`  load 5% / 95%: ${ld[0.05].toFixed(1)} / ${ld[0.95].toFixed(1)} dBFS`); if (!(ld[0.95] > ld[0.05] + 2)) fail(`engine load barely changes the level (${ld[0.05].toFixed(1)} -> ${ld[0.95].toFixed(1)} dBFS)`);
+    // tyre surfaces and brake squeal
+    R.vehicles.surfaces = {};
+    for (const sf of Object.keys(Mv.tire)) {
+      const r = await cap(1.6, (S, a) => { const iv = setInterval(() => S.engine('sf', 0.05, 0.05, a, { kind: 'car', speedN: 1 }), 25); setTimeout(() => { const V = S._eng.sf; window.__surf = V ? { has: !!V.tire[a], g: V.gt['t' + a] } : null; }, 1100); setTimeout(() => { clearInterval(iv); S.engineStop('sf', 0.1); }, 1500); return true; }, sf, 'scenarios/tyre_' + sf + '.wav');
+      const o = await evalp(() => window.__surf); R.vehicles.surfaces[sf] = { rmsDb: +meanDb(r.env, 12, 28).toFixed(1), layerActive: !!(o && o.has), gain: o && +o.g.toFixed(2) };
+      log(`  tyre ${sf}: rms ${R.vehicles.surfaces[sf].rmsDb} dBFS, layer ${o && o.has ? 'active' : 'MISSING'} gain ${o && o.g.toFixed(2)}`); if (!o || !o.has || !(o.g > 0.4)) fail(`tyre surface ${sf}: loop not engaged at speed (${JSON.stringify(o)})`);
+    }
+    const bq = await cap(1.6, (S) => { const iv = setInterval(() => S.engine('bq', 0.15, 0.05, 'asphalt', { kind: 'car', speedN: 0.8, brake: 1 }), 25); setTimeout(() => { const V = S._eng.bq; window.__sq = V ? V.gt.sq : null; }, 1100); setTimeout(() => { clearInterval(iv); S.engineStop('bq', 0.1); }, 1500); return true; }, null, 'scenarios/brake_squeal.wav'); const sq = await evalp(() => window.__sq);
+    R.vehicles.brake = { squealGain: sq != null ? +sq.toFixed(2) : null, peakDb: +db(bq.pk).toFixed(1) }; log(`  brake squeal gain ${sq}`); if (!(sq > 0.3)) fail(`hard braking does not bring in the brake squeal (gain ${sq})`);
+    // engine limit, automatic stop, sfx slider
+    const lim = await evalp(() => { const S = GAME.Snd; for (let i = 0; i < 9; i++) S.engine('m' + i, 0.3, 0.5, 'asphalt', { kind: i % 2 ? 'heavy' : 'car' }); const n = Object.keys(S._eng).length, st = S.stats.engines; for (let i = 0; i < 9; i++) S.engineStop('m' + i, 0.05); return { n, max: S.MAXENG, statsEngines: st }; });
+    const auto = await evalp(async () => { const S = GAME.Snd; S.engine('au', 0.3, 0.5, 'asphalt', { kind: 'car' }); const before = Object.keys(S._eng).length; await new Promise((r) => setTimeout(r, 700)); S._vehicles(0.016); return { before, after: Object.keys(S._eng).length }; });
+    const zero = await evalp(() => { const S = GAME.Snd, old = GAME.Settings.sfx; GAME.Settings.sfx = 0; S.applyVolumes(); const r = S.engine('z', 0.5, 0.5, 'asphalt', { kind: 'car' }); const n = Object.keys(S._eng).length; GAME.Settings.sfx = old === undefined ? 0.85 : old; S.applyVolumes(); return { r, n }; });
+    R.vehicles.limits = { simultaneous: lim.n, max: lim.max, autoStop: auto, sfxZero: zero }; log(`  engines: 9 requested -> ${lim.n} (max ${lim.max}); not refreshed for 700 ms: ${auto.before} -> ${auto.after}; sfx slider 0: engine ${zero.r === null ? 'refused' : 'STARTED'}`);
+    if (lim.n > lim.max) fail(`engine limit violated: ${lim.n} > ${lim.max}`); if (auto.before !== 1 || auto.after !== 0) fail(`engine not released when its owner stops refreshing it (${auto.before} -> ${auto.after})`); if (zero.r !== null || zero.n !== 0) fail('engine runs with the sfx slider at 0');
+    await evalp(() => { for (const k of GAME.G.cars.slice()) GAME.G.scene.remove(k.g); GAME.G.cars.length = 0; GAME.G.cars.push(...(window.__savedCars || [])); });
+  } else warn('manifest has no vehicles section yet');
   if (R.music.present) {
-    log('music states');
-    R.music.states = {};
-    for (const st of Object.keys(M.music.pieces)) {
-      await page.waitForTimeout(200);
-      const r = await cap(3.0, (S, a) => { S.music.set(a, 0.7); return true; }, st, 'scenarios/music_' + slug(st) + '.wav');
-      const info = await evalp((a) => { const m = GAME.Snd._mus; return { stems: m.cur ? Object.keys(m.cur.stems).length : 0, state: m.state }; }, st);
-      R.music.states[st] = { peakDb: +db(r.pk).toFixed(1), clips: r.clips, latencyMs: r.latencyMs && +(r.latencyMs - BIAS).toFixed(1), ...info };
+    log('music (adaptive stems, real lazy decode path)');
+    R.music.states = {}; R.music.transitions = {}; R.music.intensity = {}; const MP = M.music.pieces;
+    await evalp(() => { GAME.Settings.music = 0.55; GAME.Snd.applyVolumes(); GAME.Snd.music.stop(0); }); await page.waitForTimeout(700);
+    for (const st of Object.keys(MP)) {
+      // the real path: Snd.music.set() requests the piece, plays the legacy generative music until every stem is decoded, then switches on the next bar line
+      const sw = await evalp(async (a) => {
+        const S = GAME.Snd, m = S._mus, t0 = performance.now(); const had = S._stemIds(S._musicPiece(a)).every((id) => !!S.buf[id]); S.music.set(a, 0.7); const legacyAtCall = m.legacy;
+        const stats0 = S.stats.musicSwitches || 0; while ((!m.cur || m.cur.name !== a) && performance.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 50));
+        const cur = m.cur; return { ok: !!cur && cur.name === a, waitMs: Math.round(performance.now() - t0), hadDecoded: had, legacyAtCall: legacyAtCall || null, legacyAfter: m.legacy || null, stems: cur ? Object.keys(cur.stems).length : 0, loopEnds: cur ? Object.fromEntries(Object.entries(cur.stems).map(([k, v]) => [k, v.src.loopEnd])) : {}, switches: (S.stats.musicSwitches || 0) - stats0 };
+      }, st);
+      const P = MP[st], nst = Object.keys(P.stems).length;
+      if (!sw.ok) { fail(`music ${st}: adaptive piece never became active (waited ${sw.waitMs} ms)`); continue; }
+      if (sw.stems !== nst) fail(`music ${st}: ${sw.stems} stems playing, manifest has ${nst}`);
+      for (const [k, le] of Object.entries(sw.loopEnds)) { const ev = M.events[P.stems[k]]; if (Math.abs(le - ev.loopLen) > 0.001) fail(`music ${st}/${k}: loopEnd ${le} != manifest loopLen ${ev.loopLen}`); }
+      if (sw.legacyAfter) fail(`music ${st}: legacy generative music still running after the switch`);
+      await page.waitForTimeout(3300);   // old piece finishes its bar, 0.5 s cross-fade, new piece settles
+      const r = await cap(2.6, () => true, null, 'scenarios/music_' + slug(st) + '.wav');
+      const ed = envDrop(r.env, 2, 1), lvl = meanDb(r.env, 4, r.env.length - 1);
+      R.music.states[st] = { peakDb: +db(r.pk).toFixed(1), rmsDb: +lvl.toFixed(1), clips: r.clips, stems: sw.stems, decodeWaitMs: sw.waitMs, wasDecodedBefore: sw.hadDecoded, legacyFallbackWhileDecoding: !!sw.legacyAtCall, dropDb: ed.dropDb };
+      log(`  ${st}: ${sw.stems} stems, request->active ${sw.waitMs} ms${sw.legacyAtCall ? ' (legacy music covered the decode)' : ''}, rms ${lvl.toFixed(1)} dBFS, peak ${db(r.pk).toFixed(1)}, env drop ${ed.dropDb} dB`);
       if (db(r.pk) < T.minPeakDb) fail(`music ${st}: silent`); if (r.clips) fail(`music ${st}: clipped`);
+      if (ed.dropDb < -9) fail(`music ${st}: level dropout inside the loop (${ed.dropDb} dB below median)`);
+    }
+    // loudness spread of the pieces at the same intensity (information + a loose guard)
+    const rms = Object.values(R.music.states).map((x) => x.rmsDb); if (rms.length) { R.music.rmsSpreadDb = +(Math.max(...rms) - Math.min(...rms)).toFixed(1); log(`  piece loudness spread ${R.music.rmsSpreadDb} dB (rms ${Math.min(...rms).toFixed(1)}..${Math.max(...rms).toFixed(1)})`); if (R.music.rmsSpreadDb > 12) warn(`music pieces differ by ${R.music.rmsSpreadDb} dB in level`); }
+    // piece transitions: bar-line start, no dropout across the cross-fade
+    for (const [from, to] of [['explore_day', 'combat'], ['combat', 'explore_day']]) {
+      if (!MP[from] || !MP[to]) continue;
+      await evalp((a) => GAME.Snd.music.set(a, 0.6), from); await page.waitForTimeout(7500);   // 3.3 s for the cross-fade + the engine's 4 s prefetch of the likely next piece
+      const pre = await evalp(() => { const S = GAME.Snd, c = S._mus.cur; return { name: c && c.name, t0: c && c.t0, len: c && c.len, bars: c && c.P.bars, decoded: S._stemIds(S._musicPiece('combat')).concat(S._stemIds(S._musicPiece('explore_day'))).every((id) => !!S.buf[id]) }; });
+      const r = await cap(6.0, (S, a) => { const old = S._mus.cur, call = S.ctx.currentTime; S.music.set(a, 0.6); const cur = S._mus.cur; return { call, oldT0: old && old.t0, oldBar: old && old.len / old.P.bars, newT0: cur && cur.t0, name: cur && cur.name, legacy: S._mus.legacy || null }; }, to, 'scenarios/music_transition_' + from + '_to_' + to + '.wav');
+      const x = r.ret, ed = envDrop(r.env, 4, 2), k = x.oldBar ? (x.newT0 - x.oldT0) / x.oldBar : NaN;
+      R.music.transitions[from + '->' + to] = { startsAfterMs: +((x.newT0 - x.call) * 1000).toFixed(0), barsFromOldStart: +k.toFixed(6), onBarLine: Math.abs(k - Math.round(k)) < 1e-6, dropDb: ed.dropDb, peakDb: +db(r.pk).toFixed(1), clips: r.clips, legacy: x.legacy, decodedBefore: pre.decoded };
+      log(`  ${from} -> ${to}: new piece starts ${R.music.transitions[from + '->' + to].startsAfterMs} ms after the call (${k.toFixed(4)} bars after the old start), env drop ${ed.dropDb} dB, peak ${db(r.pk).toFixed(1)}`);
+      if (!pre.decoded) fail(`transition ${from}->${to}: the likely next piece was not prefetched 7 s after the switch`);
+      if (x.name !== to) fail(`transition ${from}->${to}: adaptive piece not active at call time (${x.name}, legacy ${x.legacy}, pre-decoded ${pre.decoded})`);
+      else { if (!(Math.abs(k - Math.round(k)) < 1e-6)) fail(`transition ${from}->${to}: starts ${k} bars after the old piece, not on a bar line`); if (!(x.newT0 >= x.call)) fail(`transition ${from}->${to}: scheduled in the past`); if ((x.newT0 - x.call) > x.oldBar + 0.3) fail(`transition ${from}->${to}: waited longer than one bar`); }
+      if (ed.dropDb < -9) fail(`transition ${from}->${to}: level dropout ${ed.dropDb} dB`); if (r.clips) fail(`transition ${from}->${to}: clipped`);
+    }
+    // intensity layering on the combat piece: more stems = louder, and the lowest intensity leaves only the pad
+    await evalp(() => GAME.Snd.music.set('combat', 0.6)); await page.waitForTimeout(3300);
+    for (const inten of [0.05, 0.5, 0.95]) {
+      await evalp((v) => GAME.Snd.music.intensity(v), inten); await page.waitForTimeout(2300);
+      const g = await evalp(() => { const c = GAME.Snd._mus.cur; return c ? Object.fromEntries(Object.entries(c.stems).map(([k, v]) => [k, +v.g.gain.value.toFixed(3)])) : null; });
+      const r = await cap(1.4, () => true, null, 'scenarios/music_combat_i' + Math.round(inten * 100) + '.wav'); const lvl = meanDb(r.env, 2, r.env.length - 1);
+      R.music.intensity[inten] = { rmsDb: +lvl.toFixed(1), peakDb: +db(r.pk).toFixed(1), stemGains: g, audibleStems: g ? Object.values(g).filter((v) => v > 0.05).length : 0 };
+      log(`  combat @ intensity ${inten}: rms ${lvl.toFixed(1)} dBFS, audible stems ${R.music.intensity[inten].audibleStems}`);
+    }
+    // the stem gains the engine applies must follow the manifest thresholds (the capture levels above sit at different loop positions, so they are information only; the level build-up is verified offline in tests/audio)
+    const smooth = (th, v) => { const u = Math.min(1, Math.max(0, (v - th[0]) / Math.max(0.01, th[1] - th[0]))); return u * u * (3 - 2 * u); };
+    for (const inten of Object.keys(R.music.intensity)) { const g = R.music.intensity[inten].stemGains; for (const [k, th] of Object.entries(MP.combat.thresholds || {})) { const want = smooth(th, +inten); if (!g || Math.abs(g[k] - want) > 0.03) fail(`combat @ ${inten}: stem ${k} gain ${g && g[k]} != expected ${want.toFixed(3)} from the manifest thresholds`); } }
+    const I = R.music.intensity; if (!(I[0.05].audibleStems < I[0.5].audibleStems && I[0.5].audibleStems < I[0.95].audibleStems)) fail(`audible stem count does not grow with intensity (${I[0.05].audibleStems} / ${I[0.5].audibleStems} / ${I[0.95].audibleStems})`);
+    if (I[0.05].audibleStems > 1) fail(`lowest intensity leaves ${I[0.05].audibleStems} stems audible (expected the pad only)`); if (I[0.95].audibleStems !== Object.keys(MP.combat.stems).length) fail(`highest intensity leaves only ${I[0.95].audibleStems} stems audible`);
+    if (!(I[0.5].rmsDb > I[0.05].rmsDb + 3)) fail(`mid intensity is not clearly louder than the pad-only mix (${I[0.05].rmsDb} -> ${I[0.5].rmsDb} dBFS)`);
+    // worst-case headroom: full music + stinger + heavy SFX + explosion at once
+    const wc = await cap(3.2, (S) => { S.music.intensity(1); S.music.stinger('mission_complete'); S.play('combat.hit.finisher', { noCooldown: true }); S.play('world.explosion.l', { noCooldown: true }); S.play('plastic.scatter.l', { noCooldown: true }); return true; }, null, 'scenarios/music_worst_case.wav');
+    R.music.worstCase = { peakDb: +db(wc.pk).toFixed(1), clips: wc.clips }; log(`  worst case (full music + stinger + hit + explosion): peak ${db(wc.pk).toFixed(1)} dBFS, ${wc.clips} clipped`); if (wc.clips) fail('music + stinger + SFX worst case clips');
+    // stingers over the music: audible, duck the music bed
+    R.music.stingers = {};
+    for (const name of ['success', 'failure', 'mission_complete', 'level_up']) {
+      if (!M.events['music.stinger.' + name]) continue; await page.waitForTimeout(1500);
+      const r = await cap(5.2, (S, a) => { window.__duck = null; setTimeout(() => { window.__duck = S.duckG.gain.value; }, 350); return S.music.stinger(a); }, name, 'scenarios/stinger_' + name + '.wav'); const duck = await evalp(() => window.__duck);
+      R.music.stingers[name] = { returned: r.ret, peakDb: +db(r.pk).toFixed(1), clips: r.clips, duckGainAt350ms: duck != null ? +duck.toFixed(2) : null };
+      log(`  stinger ${name}: peak ${db(r.pk).toFixed(1)} dBFS, music duck gain ${duck != null ? duck.toFixed(2) : '?'}`);
+      if (r.ret !== true) fail(`stinger ${name}: Snd.music.stinger returned ${r.ret}`); if (r.clips) fail(`stinger ${name}: clipped`); if (duck != null && !(duck < 0.7)) fail(`stinger ${name}: music not ducked (gain ${duck})`);
+    }
+    // decoded-memory housekeeping: only the playing piece and the likely next one stay decoded (4 s timer), everything else is released and can be re-decoded from Snd.raw
+    await evalp(() => GAME.Snd.music.set('story', 0.5)); await page.waitForTimeout(9000);
+    const mem = await evalp(() => { const S = GAME.Snd, P = S.M.music.pieces; const dec = {}; let frames = 0; for (const pn in P) { const ids = S._stemIds(P[pn]); const n = ids.filter((id) => S.buf[id]).length; if (n) dec[pn] = n; for (const id of ids) if (S.buf[id]) frames += S.buf[id].length; } return { decodedPieces: dec, mb: Math.round(frames * 4 / 1048576) }; });
+    R.music.memory = mem; log(`  decoded music after housekeeping: ${JSON.stringify(mem.decodedPieces)} ~${mem.mb} MB`); if (Object.keys(mem.decodedPieces).length > 2) fail(`music housekeeping keeps ${Object.keys(mem.decodedPieces).length} pieces decoded (limit 2)`);
+    // credits screen: the UI hook starts the credits piece and the back button returns to the menu music
+    if (MP.credits) {
+      const cr = await evalp(async () => { const S = GAME.Snd, t0 = performance.now(); GAME.UI.credits(false); while ((!S._mus.cur || S._mus.cur.name !== 'credits') && performance.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 50)); const c = S._mus.cur; return { ok: !!c && c.name === 'credits', waitMs: Math.round(performance.now() - t0), loopSeconds: c ? +c.len.toFixed(2) : null }; });
+      const rc = await cap(2.0, () => true, null, 'scenarios/credits_screen.wav');
+      const back = await evalp(async () => { const b = document.querySelector('.credits button[data-a=back]'); if (b) b.click(); const S = GAME.Snd, t0 = performance.now(); while ((!S._mus.cur || S._mus.cur.name !== 'menu') && performance.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 50)); return { clicked: !!b, name: S._mus.cur && S._mus.cur.name, base: S._mus.base, waitMs: Math.round(performance.now() - t0) }; });
+      R.music.credits = { started: cr.ok, startMs: cr.waitMs, loopSeconds: cr.loopSeconds, peakDb: +db(rc.pk).toFixed(1), backToMenu: back }; log(`  credits screen: piece ${cr.ok ? 'started' : 'NOT started'} after ${cr.waitMs} ms (${cr.loopSeconds} s long), peak ${db(rc.pk).toFixed(1)} dBFS; back button -> ${back.name} after ${back.waitMs} ms`);
+      if (!cr.ok) fail('credits screen does not start the credits piece'); if (db(rc.pk) < T.minPeakDb) fail('credits piece silent'); if (!back.clicked || back.name !== 'menu') fail(`leaving the credits does not restore the menu music (${JSON.stringify(back)})`);
     }
     await evalp(() => GAME.Snd.music.stop(0.1));
   } else warn('manifest has no music section yet');
+  if (R.voice.present) {
+    const vn = Object.keys(M.events).filter((n) => n.startsWith('voice.')); const types = [...new Set(vn.map((n) => n.split('.')[1]))], exprs = [...new Set(vn.map((n) => n.split('.')[2]))];
+    R.voice.types = types; R.voice.expressions = exprs; R.voice.events = vn.length; R.voice.variationsPerEvent = Math.min(...vn.map((n) => M.events[n].variations.length));
+    R.voice.captions = !!(M.voice && M.voice.captions); log(`voices: ${types.length} types x ${exprs.length} expressions = ${vn.length} events, >= ${R.voice.variationsPerEvent} variations each (every event is also triggered in the sweep above)`);
+    if (types.length < 3 || exprs.length < 6) fail(`voice set incomplete: ${types.join(',')} / ${exprs.join(',')}`);
+    // voices honour the voice slider, not the sfx slider
+    await evalp(() => { GAME.Settings.voice = 0; GAME.Snd.applyVolumes(); }); await page.waitForTimeout(3000);   // bus ramp and any tails drain first
+    const base = await cap(1.0, () => true, null);   // same conditions, nothing triggered: whatever else is audible (ambience beds, tails); measured first so it is the loudest floor of the three
+    const vs0 = await cap(1.0, (S) => { S.voice('hero', 'hurt', null, { noCooldown: true }); return true; }, null);
+    await evalp(() => { GAME.Settings.voice = 0.9; GAME.Snd.applyVolumes(); }); await page.waitForTimeout(400);
+    const vs1 = await cap(1.0, (S) => { S.voice('hero', 'hurt', null, { noCooldown: true }); return true; }, null);
+    R.voice.slider = { backgroundRmsDb: +db(base.rms).toFixed(1), voiceZeroRmsDb: +db(vs0.rms).toFixed(1), voiceOnRmsDb: +db(vs1.rms).toFixed(1), voiceZeroPeakDb: +db(vs0.pk).toFixed(1), voiceOnPeakDb: +db(vs1.pk).toFixed(1) };
+    log(`  voice slider (rms over 1 s): background ${R.voice.slider.backgroundRmsDb}, slider 0 -> ${R.voice.slider.voiceZeroRmsDb}, slider 0.9 -> ${R.voice.slider.voiceOnRmsDb} dBFS`);
+    if (!(vs0.rms <= base.rms * 1.2)) fail(`voice slider at 0 still lets the voice through (rms ${R.voice.slider.voiceZeroRmsDb} dBFS vs ${R.voice.slider.backgroundRmsDb} dBFS background)`); if (!(vs1.rms > base.rms * 3)) fail('voice does not rise above the background with the slider on');
+    await evalp(() => { GAME.Settings.voice = 0.9; GAME.Snd.applyVolumes(); });
+  } else warn('manifest has no voice events yet');
 
   // ---------------------------------------------------------------- 6. errors
   R.consoleErrors = [...new Set(consoleErrors)]; R.consoleWarnings = [...new Set(consoleWarnings)].slice(0, 20);
@@ -344,6 +530,7 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
     if (R.analysis.over0dBTP) warn(`${R.analysis.over0dBTP} captures exceed 0 dBTP (inter-sample peaks)`);
   } else warn('analyze.py failed: ' + (pr.stderr || '').slice(0, 300));
 
+  R.host.loadavgAtEnd = os.loadavg().map((v) => +v.toFixed(2));
   R.finishedAt = new Date().toISOString(); R.pass = R.failures.length === 0;
   fs.writeFileSync(JSON_OUT, JSON.stringify(R, null, 1));
   log(`\n${R.pass ? 'PASS' : 'FAIL'}: ${R.failures.length} failures, ${R.warnings.length} warnings. Results: ${JSON_OUT}`);
