@@ -12,7 +12,7 @@
     "test": "node --test test/updater.test.mjs",
     "test:audio": "python3 -m pytest -q tests/audio",
     "dist:win": "node tools/build.mjs && electron-builder --win --x64",
-    "test:browser": "node test/browser/assets.test.cjs && node test/browser/save.test.cjs && node test/browser/interiors.test.cjs && node test/browser/input.test.cjs && node test/browser/padnav.test.cjs && node test/browser/limiter.test.cjs && node test/browser/anim.test.cjs && node test/browser/freeze.test.cjs && node test/browser/blob.test.cjs && node test/browser/access.test.cjs && node test/browser/bench.test.cjs && node test/browser/transitions.test.cjs && S0=0 S1=25 node test/browser/missions.test.cjs"
+    "test:browser": "node test/browser/assets.test.cjs && node test/browser/save.test.cjs && node test/browser/interiors.test.cjs && node test/browser/input.test.cjs && node test/browser/padnav.test.cjs && node test/browser/limiter.test.cjs && node test/browser/anim.test.cjs && node test/browser/footsteps.test.cjs && node test/browser/freeze.test.cjs && node test/browser/blob.test.cjs && node test/browser/access.test.cjs && node test/browser/bench.test.cjs && node test/browser/transitions.test.cjs && S0=0 S1=25 node test/browser/missions.test.cjs"
   },
   "build": {
     "appId": "com.velocity.afterthestrike",
