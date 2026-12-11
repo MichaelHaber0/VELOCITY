@@ -119,7 +119,7 @@ STATUS = {
  15: {'default': (U, 'pre-existing; not verified'), 'items': {
      1: (NA, 'the player has no drivable vehicles; cars are traffic and set pieces'), 2: (NA, 'same'), 3: (NA, 'same'), 7: (NA, 'same'), 8: (NA, 'same')}},
  22: {'default': (U, 'inspected in screenshots only (docs/evidence/ui_*.jpg)'), 'items': {
-     3: (P, 'one plastic skin across menu/HUD/panels'), 11: (F, 'no gamepad menu navigation')}},
+     3: (P, 'one plastic skin across menu/HUD/panels'), 11: (U, 'src/padnav.js: D-pad / left stick moves a focus ring, A activates, B backs out, left/right adjusts sliders; automated test with a synthetic gamepad only (padnav.test.cjs), never used with a real controller')}},
  23: {'default': (U, 'not verified'), 'items': {
      13: (U, 'particle cap + pooled bricks; software run only'), 14: (P, 'Settings > Reduce effects (drops 2/3 of particles and all brick debris)'),
      15: (P, 'Settings > Screen flashes, Screen shake')}},
