@@ -8437,6 +8437,11 @@
         return m;
       };
       I.box = box;
+      I.hbox = (...a) => {
+        const m = box(...a);
+        m.visible = false;
+        return m;
+      };
       box(W, 0.4, D, 0, -0.4, 0, fm, true);
       box(W + 2, 1, D + 2, 0, H, 0, wm, true);
       const wh = H + 1;
@@ -8459,7 +8464,7 @@
       I.pts.exit = new V3(O.x + ex, 0.5, O.z + (ez >= 0 ? D / 2 - 1.6 : -D / 2 + 1.6));
       if (name === "underground") I.pts.exit = new V3(O.x - W / 2 + 2, 0.5, O.z);
       box(3.2, 3, 0.1, ex, 0, name === "underground" ? 0 : ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1, am, false);
-      if (this["dress_" + name]) this["dress_" + name](I, box, am, wm, O, W, D, H);
+      if (this["dress_" + name]) this["dress_" + name](I, box, am, wm, O, W, D, H, I.hbox);
       this.furnish(I, name);
       if (s.ruin) {
         g.traverse((m) => {
@@ -8486,31 +8491,31 @@
     furnish(I, name) {
       const PI = Math.PI, S2 = { solid: true };
       const L = {
-        apartment: [["sofa_03", -2.6, 2, 0, S2], ["coffee_table_round_01", -2.6, 3.7, 0, S2], ["ArmChair_01", -6.3, 3.3, 0.75, S2], ["side_table_01", -4.7, 4.9, 0, S2], ["wooden_bookshelf_worn", -8.45, 5, PI / 2, S2], ["dining_table", 6.3, 3.3, 0, S2], ["dining_chair_02", 5.6, 4.6, PI, S2], ["dining_chair_02", 7, 4.6, PI, S2], ["dining_chair_02", 5.6, 2, 0, S2], ["electric_stove", 8.55, 0.2, -PI / 2, S2], ["desk_lamp_arm_01", 5.3, 0.4, 0.5, { y: 0.8 }], ["drawer_cabinet", -8.5, -0.2, PI / 2, S2]],
-        hospital: [["plastic_monobloc_chair_01", -14, 8.6, PI, S2], ["plastic_monobloc_chair_01", -12.6, 8.6, PI, S2], ["plastic_monobloc_chair_01", -11.2, 8.6, PI, S2], ["plastic_monobloc_chair_01", -9.8, 8.6, PI, S2], ["wheelchair_01", -5.6, 7.2, 0.4, S2], ["drawer_cabinet", 16.3, -4, -PI / 2, S2], ["drawer_cabinet", 16.3, 2, -PI / 2, S2], ["metal_office_desk", 11.5, 7.8, PI, S2], ["plastic_monobloc_chair_01", 11.5, 6.3, 0, S2], ["hand_truck", 15.5, 9.6, 2.4, S2], ["side_table_01", -15.5, -9.8, 0, S2]],
-        lab: [["tool_cart", -13, -9, 0.3, S2], ["industrial_storage_cart", 13, -9, -0.2, S2], ["portable_welding_cart", -16, 3, 1.2, S2], ["portable_generator", 16, 5, -PI / 2, S2], ["metal_office_desk", -9, 12.2, PI, S2], ["plastic_monobloc_chair_01", -9, 10.7, 0.2, S2], ["metal_office_desk", 9, 12.2, PI, S2], ["desk_lamp_arm_01", 9.6, 12.2, 3.6, { y: 0.8 }], ["modern_wooden_cabinet", 0, 14.35, PI, S2], ["hand_truck", 18.6, -3, 0.5, S2], ["portable_searchlight", -17.5, -11.5, 0.7, { y: 0 }]],
+        apartment: [["int_apartment", 0, 0, 0, {}], ["apt_bed", -6, -3.6, 0, {}], ["apt_wardrobe", 6.8, -5.2, 0, {}], ["apt_tv", 2, 4.6, 0, {}], ["apt_desk", 4.5, 0.5, 0, {}], ["sofa_03", -2.6, 2, 0, S2], ["coffee_table_round_01", -2.6, 3.7, 0, S2], ["ArmChair_01", -6.3, 3.3, 0.75, S2], ["side_table_01", -4.7, 4.9, 0, S2], ["wooden_bookshelf_worn", -8.45, 5, PI / 2, S2], ["dining_table", 6.3, 3.3, 0, S2], ["dining_chair_02", 5.6, 4.6, PI, S2], ["dining_chair_02", 7, 4.6, PI, S2], ["dining_chair_02", 5.6, 2, 0, S2], ["electric_stove", 8.55, 0.2, -PI / 2, S2], ["desk_lamp_arm_01", 5.3, 0.4, 0.5, { y: 0.8 }], ["drawer_cabinet", -8.5, -0.2, PI / 2, S2]],
+        hospital: [["int_hospital", 0, 0, 0, {}], ["hosp_bed", -12, -8.5, 0, {}], ["hosp_bed", -4, -8.5, 0, {}], ["hosp_bed", 4, -8.5, 0, {}], ["hosp_bed", 12, -8.5, 0, {}], ["hosp_desk", 6, 2, 0, {}], ["hosp_partition", 2, -2, 0, {}], ["plastic_monobloc_chair_01", -14, 8.6, PI, S2], ["plastic_monobloc_chair_01", -12.6, 8.6, PI, S2], ["plastic_monobloc_chair_01", -11.2, 8.6, PI, S2], ["plastic_monobloc_chair_01", -9.8, 8.6, PI, S2], ["wheelchair_01", -5.6, 7.2, 0.4, S2], ["drawer_cabinet", 16.3, -4, -PI / 2, S2], ["drawer_cabinet", 16.3, 2, -PI / 2, S2], ["metal_office_desk", 11.5, 7.8, PI, S2], ["plastic_monobloc_chair_01", 11.5, 6.3, 0, S2], ["hand_truck", 15.5, 9.6, 2.4, S2], ["side_table_01", -15.5, -9.8, 0, S2]],
+        lab: [["int_lab", 0, 0, 0, {}], ["lab_platform", 0, -2, 0, {}], ["lab_console", -12, -8, 0, {}], ["lab_console", -12, -3, 0, {}], ["lab_console", -12, 2, 0, {}], ["lab_console", 12, -8, 0, {}], ["lab_console", 12, -3, 0, {}], ["lab_console", 12, 2, 0, {}], ["tool_cart", -13, -9, 0.3, S2], ["industrial_storage_cart", 13, -9, -0.2, S2], ["portable_welding_cart", -16, 3, 1.2, S2], ["portable_generator", 16, 5, -PI / 2, S2], ["metal_office_desk", -9, 12.2, PI, S2], ["plastic_monobloc_chair_01", -9, 10.7, 0.2, S2], ["metal_office_desk", 9, 12.2, PI, S2], ["desk_lamp_arm_01", 9.6, 12.2, 3.6, { y: 0.8 }], ["modern_wooden_cabinet", 0, 14.35, PI, S2], ["hand_truck", 18.6, -3, 0.5, S2], ["portable_searchlight", -17.5, -11.5, 0.7, { y: 0 }]],
         nexus: [["wh_shell", 0, 0, 0, {}], ["sofa_03", 17, 9, PI, S2], ["coffee_table_round_01", 15, 8, 0, S2], ["ArmChair_01", 10.5, 11.2, PI - 0.6, S2], ["wh_console", -21.45, 0, PI / 2, S2], ["wh_chair", -18.9, 0, -PI / 2, {}], ["wh_bench", 21.2, -3, -PI / 2, S2], ["wh_lockers", 17, 15.9, PI, S2], ["wh_suitstand", -17, -12.4, 0.3, {}], ["modern_wooden_cabinet", 21.2, 7, -PI / 2, S2], ["wh_lamp", -12, -8, 0, { y: 7.9 }], ["wh_lamp", 0, -8, 0, { y: 7.9 }], ["wh_lamp", 12, -8, 0, { y: 7.9 }], ["wh_lamp", -12, 8, 0, { y: 7.9 }], ["wh_lamp", 0, 8, 0, { y: 7.9 }], ["wh_lamp", 12, 8, 0, { y: 7.9 }], ["metal_office_desk", 0, 15.6, PI, S2]],
-        underground: [["barrel_stove", -26, -8.2, 0, S2], ["barrel_03", -24.6, -8.6, 0, S2], ["barrel_03", -25.5, -7.4, 0, S2], ["wooden_military_crate", -14, 8.4, 0.1, S2], ["wooden_military_crate", -14, 8.4, 0.1, { y: 0.46 }], ["wooden_crate_01", 0, 8.6, 0.3, S2], ["portable_generator", 12, -8.2, 3.14, S2], ["hand_truck", 28, 8.4, 0.6, S2], ["wooden_military_crate", 30, -8.4, -0.2, S2], ["Barrel_01", 31, -7.6, 0, S2], ["tool_cart", 4, -8.4, 0, S2]],
-        base: [["wooden_military_crate", -16, 11, 0.2, S2], ["wooden_military_crate", -16, 11, 0.2, { y: 0.46 }], ["wooden_military_crate", -13.7, 12, -0.1, S2], ["Barrel_01", 16, 11.5, 0, S2], ["Barrel_01", 17.2, 12, 0, S2], ["barrel_03", 15.4, 12.4, 0, S2], ["tool_cart", 18.5, 8, -PI / 2, S2], ["portable_generator", -18.5, 4, PI / 2, S2], ["portable_searchlight", -16, 11, 0.4, { y: 0.92 }], ["industrial_storage_cart", 18.5, -4, -PI / 2, S2], ["hand_truck", -19.5, -9, 0.6, S2]]
+        ruinlab: [["int_ruinlab", 0, 0, 0, {}]],
+        underground: [["int_underground", 0, 0, 0, {}], ["ug_track", 0, 0, 0, {}], ["ug_pillar", -28, -6.5, 0, {}], ["ug_pillar", -21, -6.5, 0, {}], ["ug_pillar", -14, -6.5, 0, {}], ["ug_pillar", -7, -6.5, 0, {}], ["ug_pillar", 0, -6.5, 0, {}], ["ug_pillar", 7, -6.5, 0, {}], ["ug_pillar", 14, -6.5, 0, {}], ["ug_pillar", 21, -6.5, 0, {}], ["ug_pillar", 28, -6.5, 0, {}], ["barrel_stove", -26, -8.2, 0, S2], ["barrel_03", -24.6, -8.6, 0, S2], ["barrel_03", -25.5, -7.4, 0, S2], ["wooden_military_crate", -14, 8.4, 0.1, S2], ["wooden_military_crate", -14, 8.4, 0.1, { y: 0.46 }], ["wooden_crate_01", 0, 8.6, 0.3, S2], ["portable_generator", 12, -8.2, 3.14, S2], ["hand_truck", 28, 8.4, 0.6, S2], ["wooden_military_crate", 30, -8.4, -0.2, S2], ["Barrel_01", 31, -7.6, 0, S2], ["tool_cart", 4, -8.4, 0, S2]],
+        base: [["int_base", 0, 0, 0, {}], ["base_pillar", 10, -2, 0, {}], ["base_pillar", 5, 4.928, 0, {}], ["base_pillar", -5, 4.928, 0, {}], ["base_pillar", -10, -2, 0, {}], ["base_pillar", -5, -8.928, 0, {}], ["base_pillar", 5, -8.928, 0, {}], ["wooden_military_crate", -16, 11, 0.2, S2], ["wooden_military_crate", -16, 11, 0.2, { y: 0.46 }], ["wooden_military_crate", -13.7, 12, -0.1, S2], ["Barrel_01", 16, 11.5, 0, S2], ["Barrel_01", 17.2, 12, 0, S2], ["barrel_03", 15.4, 12.4, 0, S2], ["tool_cart", 18.5, 8, -PI / 2, S2], ["portable_generator", -18.5, 4, PI / 2, S2], ["portable_searchlight", -16, 11, 0.4, { y: 0.92 }], ["industrial_storage_cart", 18.5, -4, -PI / 2, S2], ["hand_truck", -19.5, -9, 0.6, S2]]
       }[name] || [];
       for (const [n, x, z, ry, o] of L) this.deco(I, n, x, z, ry, o);
     },
     desk(I, x, z, w, mat) {
       return I.box(w, 0.9, 1.6, x, 0, z, mat);
     },
-    dress_apartment(I, box, am, wm, O, W, D) {
+    dress_apartment(I, box, am, wm, O, W, D, H, hb) {
       const wood = IM("#6a4a2e"), cloth = IM("#3a4a6a"), grey = IM("#2e2e34");
-      box(4, 0.7, 2.2, -6, 0, -3.6, cloth);
-      box(4, 0.2, 2.2, -6, 0.7, -3.6, IM("#d8d0c0"));
-      box(1, 0.4, 0.8, -8.6, 0.7, -3.6, IM("#f0f0f0"), false);
+      hb(4, 0.7, 2.2, -6, 0, -3.6, cloth);
+      hb(4, 0.2, 2.2, -6, 0.7, -3.6, IM("#d8d0c0"), false);
+      hb(1, 0.4, 0.8, -8.6, 0.7, -3.6, IM("#f0f0f0"), false);
       I.pts.bed = new V3(O.x - 6, 0.5, O.z - 1.8);
-      box(2.2, 2.6, 0.9, 6.8, 0, -5.2, wood);
+      hb(2.2, 2.6, 0.9, 6.8, 0, -5.2, wood);
       I.pts.wardrobe = new V3(O.x + 6.8, 0.5, O.z - 4);
-      box(5, 0.9, 1.8, 2, 0, 4.6, grey);
-      box(3.6, 0.7, 0.12, 2, 1.1, 5.3, new T.MeshBasicMaterial({ color: new C3(0.6, 0.8, 1).multiplyScalar(1.8), toneMapped: false }), false);
+      hb(5, 0.9, 1.8, 2, 0, 4.6, grey);
+      hb(3.6, 0.7, 0.12, 2, 1.1, 5.3, grey, false);
       I.pts.tv = new V3(O.x + 2, 0.5, O.z + 3.2);
-      box(2.4, 0.8, 1.2, 4.5, 0, 0.5, wood);
-      box(1.6, 0.05, 0.8, -1, 0.8, 0.5, IM("#2a2a30"), false);
+      hb(2.4, 0.8, 1.2, 4.5, 0, 0.5, wood);
       I.pts.desk = new V3(O.x + 4.5, 0.5, O.z + 1.8);
       const win = new T.Mesh(new T.PlaneGeometry(6, 2.4), new T.MeshBasicMaterial({ color: new C3(0.12, 0.2, 0.4).multiplyScalar(1.4), toneMapped: false }));
       win.position.set(-8.9, 2, 1);
@@ -8518,11 +8523,11 @@
       I.g.add(win);
       I.pts.window = new V3(O.x - 7.4, 0.5, O.z + 1);
     },
-    dress_nexus(I, box, am, wm, O, W, D, H) {
+    dress_nexus(I, box, am, wm, O, W, D, H, hb) {
       const m = IM("#3a4350", 0.4, 0.6), gl = new T.MeshBasicMaterial({ color: new C3(0.2, 0.7, 1).multiplyScalar(2), toneMapped: false });
       const st = (k, x, z, label) => {
-        box(3.2, 1, 1.6, x, 0, z, m);
-        box(3, 1.8, 0.1, x, 1, z - 0.6, gl, false);
+        hb(3.2, 1, 1.6, x, 0, z, m);
+        this.deco(I, "wh_station", x, z, 0, {});
         I.pts[k] = new V3(O.x + x, 0.5, O.z + z + 2.2);
       };
       st("suit", -14, -12);
@@ -8531,7 +8536,8 @@
       st("archive", 14, -12);
       st("sim", -16, 4);
       st("news", 16, 4);
-      box(4, 5, 4, 0, 0, 0, IM("#10242e", 0.2, 0.8), true);
+      hb(4, 5, 4, 0, 0, 0, IM("#10242e", 0.2, 0.8), true);
+      this.deco(I, "wh_corepod", 0, 0, 0, {});
       const core = new T.Mesh(new T.IcosahedronGeometry(1.2, 1), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(3), toneMapped: false }));
       core.position.set(0, 5.8, 0);
       I.g.add(core);
@@ -8540,23 +8546,23 @@
       box(0.4, 2, 0.4, -17, 0, 12, m);
       box(14, 0.15, 0.4, 0, 3.5, -16.6, gl, false);
     },
-    dress_hospital(I, box, am, wm, O) {
+    dress_hospital(I, box, am, wm, O, W, D, H, hb) {
       const bm = IM("#e8eef0"), cm = IM("#3a8a9a");
       for (let i = 0; i < 4; i++) {
-        box(2.2, 0.7, 1.1, -12 + i * 8, 0, -8.5, bm);
-        box(2.2, 0.15, 1.1, -12 + i * 8, 0.7, -8.5, cm);
-        box(0.4, 1.4, 0.3, -12 + i * 8 + 1.4, 0, -8.5, IM("#999aa4", 0.4, 0.6), false);
+        hb(2.2, 0.7, 1.1, -12 + i * 8, 0, -8.5, bm);
+        hb(2.2, 0.15, 1.1, -12 + i * 8, 0.7, -8.5, cm, false);
+        hb(0.4, 1.4, 0.3, -12 + i * 8 + 1.4, 0, -8.5, bm, false);
       }
       I.pts.bed = new V3(O.x - 12, 0.5, O.z - 6.8);
-      box(6, 1, 1.4, 6, 0, 2, IM("#6a7a80"));
+      hb(6, 1, 1.4, 6, 0, 2, IM("#6a7a80"));
       I.pts.desk = new V3(O.x + 6, 0.5, O.z + 3.8);
-      box(0.15, 3, 12, 2, 0, -2, IM("#aab8bc"), false);
+      hb(0.15, 3, 12, 2, 0, -2, IM("#aab8bc"), false);
       I.pts.window = new V3(O.x + 14, 0.5, O.z - 2);
       I.pts.cross = new V3(O.x - 7.5, 0.5, O.z - 6.5);
     },
-    dress_lab(I, box, am, wm, O) {
+    dress_lab(I, box, am, wm, O, W, D, H, hb) {
       const m = IM("#9aa4ac", 0.4, 0.5), gl = new T.MeshBasicMaterial({ color: new C3(0.2, 0.55, 1).multiplyScalar(2), toneMapped: false });
-      box(10, 1, 10, 0, 0, -2, IM("#dde2e6", 0.5, 0.2));
+      hb(10, 1, 10, 0, 0, -2, IM("#dde2e6", 0.5, 0.2));
       const ring2 = new T.Mesh(new T.TorusGeometry(3.4, 0.35, 12, 40), gl);
       ring2.position.set(0, 4, -2);
       I.g.add(ring2);
@@ -8566,7 +8572,7 @@
       I.g.add(core);
       I.core = core;
       I.pts.engine = new V3(O.x, 1.4, O.z + 4);
-      for (let i = -1; i <= 1; i += 2) for (let j = 0; j < 3; j++) box(2.4, 1, 1.4, i * 12, 0, -8 + j * 5, m);
+      for (let i = -1; i <= 1; i += 2) for (let j = 0; j < 3; j++) hb(2.4, 1, 1.4, i * 12, 0, -8 + j * 5, m);
       I.pts.console = new V3(O.x + 12, 0.5, O.z - 3);
       I.pts.elena = new V3(O.x - 6, 0.5, O.z + 4);
       I.pts.marcus = new V3(O.x + 6, 0.5, O.z + 4);
@@ -8581,24 +8587,23 @@
       for (let i = 0; i < 8; i++) box(0.6, rnd(2, 6), 0.6, rnd(-22, 22), 0, rnd(-14, 6), IM("#2a2a2e", 1), true);
       I.pts.arena = new V3(O.x, 0.5, O.z - 4);
     },
-    dress_underground(I, box, am, wm, O, W, D) {
+    dress_underground(I, box, am, wm, O, W, D, H, hb) {
       const rail = IM("#6a5a4a", 0.5, 0.6);
-      box(W - 2, 0.15, 0.2, 0, 0, -2, rail, false);
-      box(W - 2, 0.15, 0.2, 0, 0, 2, rail, false);
-      for (let i = 0; i < 9; i++) box(0.8, 5.6, 0.8, -28 + i * 7, 0, -6.5, IM("#5a5a64"), true);
+      hb(W - 2, 0.15, 0.2, 0, 0, -2, rail, false);
+      hb(W - 2, 0.15, 0.2, 0, 0, 2, rail, false);
+      for (let i = 0; i < 9; i++) hb(0.8, 5.6, 0.8, -28 + i * 7, 0, -6.5, IM("#5a5a64"), true);
       I.pts.hub = new V3(O.x + 22, 0.5, O.z + 6);
       box(5, 1, 2, 22, 0, 8, IM("#2a3040", 0.4, 0.5));
       I.pts.market = new V3(O.x + 10, 0.5, O.z + 6);
       box(3, 1.2, 1.5, 10, 0, 8, IM("#4a3a2a"));
       I.pts.arena = new V3(O.x, 0.5, O.z);
     },
-    dress_base(I, box, am, wm, O) {
+    dress_base(I, box, am, wm, O, W, D, H, hb) {
       const m = IM("#262b32", 0.5, 0.5), gl = new T.MeshBasicMaterial({ color: new C3(0.2, 1, 0.8).multiplyScalar(2), toneMapped: false });
       for (let i = 0; i < 6; i++) {
         const a = i / 6 * TAU;
         const x = Math.cos(a) * 10, z = Math.sin(a) * 8 - 2;
-        box(1.2, 4, 1.2, x, 0, z, m);
-        box(0.2, 3.4, 0.2, x, 0.3, z + 0.65, gl, false);
+        hb(1.2, 4, 1.2, x, 0, z, m);
       }
       I.pts.arena = new V3(O.x, 0.5, O.z - 2);
       I.pts.deadlock = new V3(O.x, 0.5, O.z - 10);
