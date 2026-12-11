@@ -68,7 +68,7 @@ const Foes = {
     if (def.adapt && !e.boss || (e.boss && e.boss.adapt)) { const a = e.adapt; if (kind === a.last) a.n++; else { a.last = kind; a.n = 1; } if (a.res[kind] > 0) { mul *= 0.35; FX.text(e.pos.clone().add(new V3(0, 2.6, 0)), 'RESISTED', '#c9a', 15); } else if (a.n >= 3) { a.res[kind] = 9; a.n = 0; FX.text(e.pos.clone().add(new V3(0, 2.6, 0)), 'ADAPTED: ' + kind.toUpperCase(), '#f8a', 17); } }
     if (def.armor && (kind === 'light' || kind === 'mirage')) mul *= 1 - def.armor; if (def.mech && (kind === 'lightning' || kind === 'storm')) mul *= 3; if (e.type === 'enhanced' && kind === 'lightning') mul *= 0.6;
     if (e.dazed > 0) mul *= 1.4; dmg *= mul; e.hp -= dmg; e.flash = 0.15; Snd.sfx(kind === 'heavy' || kind === 'speedpunch' || kind === 'counter' ? 'heavy' : 'punch', 0.8); e.aggro = true; e.aware = true; P.fightT = 1.5; G.combatT = 6;
-    const hp = e.pos.clone().add(new V3(0, 1.3 * (e.def.scale || 1), 0)); FX.spark(hp, kind === 'lightning' || kind === 'storm' ? 0x66ccff : 0xffeeaa, 8, 6, 0.14, 0.35); FX.text(hp.clone().add(new V3(0, 0.6, 0)), String(Math.round(dmg)), kind === 'speedpunch' || kind === 'counter' ? '#ffd23a' : '#fff', clamp(14 + dmg * 0.25, 14, 30));
+    const hp = e.pos.clone().add(new V3(0, 1.3 * (e.def.scale || 1), 0)); if (!e.def.mech) Gore.hit(hp, from, dmg, kind); FX.spark(hp, kind === 'lightning' || kind === 'storm' ? 0x66ccff : 0xffeeaa, 8, 6, 0.14, 0.35); FX.text(hp.clone().add(new V3(0, 0.6, 0)), String(Math.round(dmg)), kind === 'speedpunch' || kind === 'counter' ? '#ffd23a' : '#fff', clamp(14 + dmg * 0.25, 14, 30));
     if (from && o.knock !== 0) { const k = new V3().subVectors(e.pos, from).setY(0); if (k.lengthSq() < 0.01) k.set(rnd(-1, 1), 0, rnd(-1, 1)); k.normalize().multiplyScalar((o.knock ?? 3) * (e.def.scale > 1.2 ? 0.5 : 1) * (e.boss ? 0.4 : 1)); e.vel.x += k.x; e.vel.z += k.z; if (o.knock > 9 && !e.boss) e.vel.y = 6; }
     if (o.stun && !e.boss) { e.stun = Math.max(e.stun, o.stun * (e.def.scale > 1.2 ? 0.6 : 1)); e.state = 'stagger'; e.hum && (e.hum.a.hit = 0.3); if (e.state === 'windup') e.charge = null; } else if (e.hum) e.hum.a.hit = 0.2;
     if (e.hp <= 0) { this.ko(e, kind); return true; }
@@ -78,7 +78,7 @@ const Foes = {
   },
   ko(e, kind, silent) {
     e.ko = true; e.state = 'ko'; e.koT = 0; if (e.hum) e.hum.a.mode = 'ko'; G.stats.kos = (G.stats.kos || 0) + 1; e.hp = 0;
-    if (!silent) { if (!e.noXp) Prog.addXP(e.xp || 20, e.pos.clone().add(new V3(0, 2, 0))); }
+    if (!silent) Gore.kill(e, kind, Player.pos); if (!silent) { if (!e.noXp) Prog.addXP(e.xp || 20, e.pos.clone().add(new V3(0, 2, 0))); }
     if (e.def.mech) { FX.explosion(e.pos, 0.35); e.mesh.visible = false; e.vel.set(0, 0, 0); } else { FX.burst(e.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 8, 3, 0.12, 0.4); }
     Bus.emit('foeKO', e); if (!e.boss && Math.random() < 0.25 && !silent) Pickups.drop(e.pos, Math.random() < 0.6 ? 'health' : 'energy');
   },

@@ -86,7 +86,7 @@ const Player = {
     if (this.mode === 'dash') return false;
     const d = Settings.difficulty, mul = d === 'easy' ? 0.6 : d === 'hard' ? 1.4 : 1; dmg *= mul * (this.sk('c6') ? 0.9 : 1);
     if (opts.cap) dmg = Math.min(dmg, Math.max(0, this.hp - this.maxHp * 0.1)); // environmental hits can't kill
-    this.hp -= dmg; this.lastHurt = 0; this.noDmgT = 0; this.hum.a.hit = 0.25; FX.addShake(clamp(dmg / 25, 0.15, 0.7)); FX.flashScreen(0.1); Snd.sfx('hit'); G.hurtFlash = 1; Bus.emit('hurt', dmg);
+    this.hp -= dmg; this.lastHurt = 0; this.noDmgT = 0; this.hum.a.hit = 0.25; FX.addShake(clamp(dmg / 25, 0.15, 0.7)); FX.flashScreen(0.1); Snd.sfx('hit'); G.hurtFlash = 1; Bus.emit('hurt', dmg); Gore.playerHurt(dmg);
     if (src && kind !== 'fall') { const k = new V3().subVectors(this.pos, src).setY(0).normalize().multiplyScalar(opts.knock || 4); this.vel.x += k.x; this.vel.z += k.z; }
     if (this.hp <= 0) { this.hp = 0; this.down(); }
     return true;

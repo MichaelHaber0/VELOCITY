@@ -27,3 +27,6 @@ Stay on **Three.js + Electron**. Unreal/Unity/Godot would need multi-GB installs
 
 ## Low-end GPU auto-preset
 On first launch the game reads the GPU name (WEBGL_debug_renderer_info). Old GeForce GT/8-9 series, Radeon HD and older Intel HD/UHD start on: low quality, light-performance mode, render scale 0.85, no AO/bloom/shadows/motion blur. Everything can be raised in Settings. Reference machine from the user: i7-2600, GeForce GT 710 (2 GB), 16 GB RAM. Real frame rate on that machine has NOT been measured; a steady 60 fps there is a target, not a verified result.
+
+## Gore
+`src/gore.js`: blood spray droplets, persistent splatter decals (ground and walls), pools that spread under bodies, bleeding wounds, gibs and bone chunks on powerful finishers (speed punch, counter, storm, boom, lightning, heavy, dash, vortex, ~18% of others), screen blood when the player is hit. Pooled and instanced (one draw call each for decals and particles); halved on weak GPUs. Toggle in Settings ("Gore"). Not applied to robots/drones. Verified in headless Chromium screenshots only; not playtested on real hardware.

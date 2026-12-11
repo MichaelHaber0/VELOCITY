@@ -56,7 +56,7 @@ const BIND_LABELS = {
 };
 const Settings = {
   quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
-  difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, scale: 1,
+  difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, gore: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },
 };
@@ -385,6 +385,108 @@ const FX = {
       g.beginPath(); g.moveTo(cx + Math.cos(a) * d * r0, cy + Math.sin(a) * d * r0); g.lineTo(cx + Math.cos(a) * d * r1, cy + Math.sin(a) * d * r1); g.stroke();
     }
   },
+};
+
+
+// ===== gore.js =====
+// ---- Gore: blood spray, persistent splatter decals, pooling, gibs. Pooled/instanced; scales down on weak GPUs; toggle: Settings.gore ----
+const Gore = {
+  inited: false, parts: [], nP: 0, decals: [], dHead: 0, dCap: 160, pCap: 220, bleeders: [], vig: null, vigA: 0,
+  init(scene) {
+    if (this.inited) return; this.inited = true; this.scene = scene;
+    const lo = () => Game.perfLight || Settings.perfLight || Settings.quality === 'low'; this.lo = lo;
+    // splat texture: irregular blob + satellite droplets + streak flecks
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.clearRect(0, 0, 256, 256);
+    const blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(110,0,6,${a})`); gr.addColorStop(0.6, `rgba(80,0,4,${a})`); gr.addColorStop(1, 'rgba(60,0,3,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); };
+    let sd = 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 26; i++) { const a = R() * 6.28, d = R() * 52; blob(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 16 + R() * 34, 0.95); }
+    for (let i = 0; i < 34; i++) { const a = R() * 6.28, d = 60 + R() * 62; blob(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 2 + R() * 7, 0.95); }
+    for (let i = 0; i < 9; i++) { const a = R() * 6.28, L = 60 + R() * 60; g.strokeStyle = 'rgba(85,0,5,0.9)'; g.lineCap = 'round'; g.lineWidth = 2 + R() * 5; g.beginPath(); g.moveTo(128 + Math.cos(a) * 30, 128 + Math.sin(a) * 30); g.lineTo(128 + Math.cos(a) * (30 + L), 128 + Math.sin(a) * (30 + L)); g.stroke(); }
+    g.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(170,10,16,0.35)'; g.beginPath(); g.arc(90 + R() * 76, 90 + R() * 76, 2 + R() * 7, 0, 6.28); g.fill(); } // wet highlights
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+    this.dCap = lo() ? 70 : 170; const pg = new T.PlaneGeometry(1, 1);
+    this.dMat = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4, fog: true });
+    this.dMesh = new T.InstancedMesh(pg, this.dMat, this.dCap); this.dMesh.count = 0; this.dMesh.frustumCulled = false; this.dMesh.renderOrder = 2; scene.add(this.dMesh);
+    // droplets + gibs share one lit instanced mesh
+    this.pCap = lo() ? 110 : 240; const sg = new T.IcosahedronGeometry(1, 0);
+    this.pMesh = new T.InstancedMesh(sg, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.05 }), this.pCap); this.pMesh.count = 0; this.pMesh.frustumCulled = false; this.pMesh.castShadow = false; scene.add(this.pMesh);
+    this.pMesh.setColorAt(0, new T.Color(1, 0, 0)); this.dummy = new T.Object3D(); this.q = new T.Quaternion(); this.qa = new T.Quaternion(); this.zz = new T.Vector3(0, 0, 1); this.m4 = new T.Matrix4(); this.tc = new T.Color();
+    // screen blood (player damage)
+    const v = document.createElement('div'); v.id = 'bloodvig'; v.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(120,0,6,.35) 85%,rgba(60,0,3,.7) 100%);mix-blend-mode:normal;transition:none'; document.body.appendChild(v); this.vig = v;
+  },
+  on() { return Settings.gore !== false; },
+  k() { return Game.perfLight || Settings.perfLight || Settings.quality === 'low' ? 0.5 : 1; },
+  // place a decal. n = surface normal (unit); size in metres
+  decal(p, n, size, grow = 0, shade = 1) {
+    if (!this.inited || !this.dMesh) return; const i = this.dHead; this.dHead = (this.dHead + 1) % this.dCap; if (this.dMesh.count < this.dCap) this.dMesh.count = Math.max(this.dMesh.count, i + 1);
+    const d = this.decals[i] = { p: p.clone().addScaledVector(n, 0.025), n: n.clone(), s: size, g: grow, t: grow > 0 ? 0 : 1, rot: Math.random() * 6.283, sh: shade };
+    this.place(i, d, 1); this.tc.setRGB(shade, shade, shade); this.dMesh.setColorAt(i, this.tc); this.dMesh.instanceColor.needsUpdate = true; if (grow > 0) this.growing = true;
+  },
+  place(i, d, f) {
+    this.q.setFromUnitVectors(this.zz, d.n); this.qa.setFromAxisAngle(this.zz, d.rot); this.q.multiply(this.qa);
+    const s = d.s * (d.t >= 1 ? 1 : 0.25 + 0.75 * (1 - Math.pow(1 - d.t, 3))); this.dummy.position.copy(d.p); this.dummy.quaternion.copy(this.q); this.dummy.scale.set(s, s, s); this.dummy.updateMatrix(); this.dMesh.setMatrixAt(i, this.dummy.matrix); this.dMesh.instanceMatrix.needsUpdate = true;
+  },
+  groundDecal(x, y, z, size, grow, shade) { this.decal(new V3(x, y, z), new V3(0, 1, 0), size, grow, shade == null ? 0.6 + Math.random() * 0.4 : shade); },
+  // spray: n droplets from p, mostly along dir
+  spray(p, dir, n, spd, floorY, gibs) {
+    if (!this.inited) return; for (let i = 0; i < n && this.nP < this.pCap; i++) {
+      const a = Math.random() * 6.283, sp = spd * (0.3 + Math.random() * 0.9), cone = 0.55 + Math.random() * 0.6;
+      const vx = (dir ? dir.x * (1 - cone * 0.5) : 0) * sp + Math.cos(a) * sp * cone * 0.5, vy = (dir ? dir.y : 0.3) * sp + Math.random() * sp * 0.55 + 1, vz = (dir ? dir.z * (1 - cone * 0.5) : 0) * sp + Math.sin(a) * sp * cone * 0.5;
+      const big = gibs && Math.random() < 0.55; const r = big ? 0.07 + Math.random() * 0.12 : 0.018 + Math.random() * 0.038;
+      const o = { p: p.clone(), v: new V3(vx, vy, vz), r, sx: big ? 0.6 + Math.random() * 0.9 : 1, sz: big ? 0.6 + Math.random() * 0.9 : 1, gib: big, fy: floorY, t: 0, rest: 0, col: big ? (Math.random() < 0.22 ? [0.82, 0.78, 0.68] : Math.random() < 0.5 ? [0.38, 0.015, 0.02] : [0.55, 0.07, 0.08]) : [0.32 + Math.random() * 0.12, 0.0, 0.01], rx: Math.random() * 6, ry: Math.random() * 6, spin: big ? (Math.random() - 0.5) * 14 : 0 };
+      this.parts.push(o); this.nP++;
+    }
+  },
+  wallSplat(p, dir, size) { // blood on a wall behind a hit
+    if (typeof Col === 'undefined' || !Col.ray) return; const t = Col.ray(p.x, p.y, p.z, dir.x, 0, dir.z, 5); if (t > 0 && t < 5) { const hp = new V3(p.x + dir.x * t, p.y + (Math.random() - 0.5) * 0.8, p.z + dir.z * t); this.decal(hp, new V3(-dir.x, 0, -dir.z).normalize(), size * (0.7 + Math.random() * 0.8), 0.25, 0.65 + Math.random() * 0.35); }
+  },
+  hit(pos, from, dmg, kind) { // called on every connecting hit
+    if (!this.on() || !this.inited) return; const k = this.k(), dir = new V3().subVectors(pos, from || pos).setY(0); if (dir.lengthSq() < 0.001) dir.set(Math.random() - 0.5, 0, Math.random() - 0.5); dir.normalize(); const heavy = dmg > 30 || kind === 'heavy' || kind === 'speedpunch' || kind === 'counter';
+    this.spray(pos, dir.clone().setY(0.25), Math.round((heavy ? 26 : 12) * k), heavy ? 8.5 : 5.5, pos.y - 1.3, false);
+    FX.burst(pos, 0x7a0008, Math.round(5 * k), 2.2, 0.16, 0.3); // quick mist
+    if (Math.random() < (heavy ? 0.9 : 0.5)) this.wallSplat(pos, dir, heavy ? 1.7 : 1.1);
+    this.groundDecal(pos.x + dir.x * (0.6 + Math.random()), pos.y - 1.28, pos.z + dir.z * (0.6 + Math.random()), (heavy ? 1.3 : 0.7) * (0.7 + Math.random() * 0.6), 0.2);
+    if (heavy) this.bleeders.push({ pos: pos.clone(), fy: pos.y - 1.3, t: 0.7 * k, e: null });
+  },
+  kill(e, kind, from) { // enemy killed: arterial spray, pool, and gibs on powerful finishers
+    if (!this.on() || !this.inited || !e || (e.def && e.def.mech)) return; const k = this.k(), sc = (e.def && e.def.scale) || 1, base = e.pos.clone(), fy = base.y;
+    const chest = base.clone().add(new V3(0, 1.2 * sc, 0)), dir = new V3().subVectors(e.pos, from || e.pos).setY(0); if (dir.lengthSq() < 0.01) dir.set(1, 0, 0); dir.normalize();
+    const brutal = ['speedpunch', 'counter', 'storm', 'boom', 'lightning', 'heavy', 'dash', 'vortex'].includes(kind) || Math.random() < 0.18;
+    this.spray(chest, dir.clone().setY(0.35), Math.round((brutal ? 54 : 28) * k), brutal ? 11 : 7, fy, false);
+    if (brutal) { this.spray(chest, dir.clone().setY(0.6), Math.round(16 * k), 9, fy, true); e.gibbed = true; if (e.mesh) e.mesh.scale.setScalar(0.001); FX.burst(chest, 0x8a0008, Math.round(18 * k), 5, 0.3, 0.55, 1); FX.addShake && FX.addShake(0.25, chest); }
+    this.wallSplat(chest, dir, 2.2);
+    for (let i = 0; i < Math.round(5 * k); i++) this.groundDecal(base.x + (Math.random() - 0.5) * 3.4, fy + 0.01, base.z + (Math.random() - 0.5) * 3.4, 0.8 + Math.random() * 1.1, 0.3);
+    this.groundDecal(base.x, fy + 0.012, base.z, (brutal ? 3.6 : 2.7) * sc, 4.5, 0.55); // pool that spreads under the body
+    this.bleeders.push({ pos: chest, fy, t: 2.4 * k, e });
+  },
+  playerHurt(dmg) { if (!this.on() || !this.inited) return; this.vigA = Math.min(1, this.vigA + 0.15 + dmg * 0.008); const P = Player; if (P && P.pos && Cam && !Cam.fp) this.spray(P.pos.clone().add(new V3(0, 1.3, 0)), null, Math.round(10 * this.k()), 5, P.pos.y, false); },
+  update(dt) {
+    if (!this.inited) return;
+    const day = 1 - (UNI.uNight.value || 0) * 0.65; this.dMat.color.setRGB(day, day, day); this.pMesh.material.color.setRGB(1, 1, 1);
+    // growth of fresh decals
+    if (this.growing) { let any = false; for (let i = 0; i < this.decals.length; i++) { const d = this.decals[i]; if (d && d.t < 1) { d.t = Math.min(1, d.t + dt / Math.max(0.1, d.g)); this.place(i, d, d.t); any = true; } } this.growing = any; }
+    // bleeding wounds drip
+    for (let i = this.bleeders.length - 1; i >= 0; i--) { const b = this.bleeders[i]; b.t -= dt; if (b.e && b.e.pos) { b.pos.x = b.e.pos.x; b.pos.z = b.e.pos.z; } if (b.t <= 0) { this.bleeders.splice(i, 1); continue; } if (Math.random() < dt * 22 * this.k()) this.spray(b.pos, null, 1, 1.6, b.fy, false); if (b.e && Math.random() < dt * 3) this.groundDecal(b.pos.x + (Math.random() - 0.5) * 1.6, b.fy + 0.012, b.pos.z + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 0.5, 0.25); }
+    // particles
+    let w = 0; const dm = this.dummy;
+    for (let i = 0; i < this.parts.length; i++) {
+      const o = this.parts[i]; o.t += dt;
+      if (o.rest <= 0) {
+        o.v.y -= 20 * dt; o.p.addScaledVector(o.v, dt);
+        if (o.p.y <= o.fy + o.r * 0.6) {
+          o.p.y = o.fy + o.r * 0.6; if (!o.gib) { if (Math.random() < 0.8) this.groundDecal(o.p.x, o.fy + 0.012, o.p.z, 0.22 + o.r * 9 * Math.random(), 0, 0.55 + Math.random() * 0.4); o.dead = true; }
+          else { if (Math.abs(o.v.y) > 2) this.groundDecal(o.p.x, o.fy + 0.012, o.p.z, 0.5 + Math.random() * 0.5, 0.15, 0.7); o.v.y *= -0.32; o.v.x *= 0.55; o.v.z *= 0.55; o.spin *= 0.5; if (Math.abs(o.v.y) < 0.8) { o.rest = 1; o.v.set(0, 0, 0); o.spin = 0; } }
+        }
+      } else { o.rest += dt; if (o.rest > 16) o.dead = true; }
+      if (o.t > 25) o.dead = true; if (o.dead) { this.nP--; continue; }
+      o.rx += o.spin * dt; o.ry += o.spin * 0.6 * dt; const fade = o.rest > 12 ? Math.max(0, (16 - o.rest) / 4) : 1;
+      dm.position.copy(o.p); dm.rotation.set(o.rx, o.ry, 0); const s = o.r * fade; dm.scale.set(s * o.sx, s * (o.gib ? 0.7 : 1.5), s * o.sz); dm.updateMatrix(); this.pMesh.setMatrixAt(w, dm.matrix); this.tc.setRGB(o.col[0], o.col[1], o.col[2]); this.pMesh.setColorAt(w, this.tc); this.parts[w++] = o;
+    }
+    this.parts.length = w; this.nP = w; this.pMesh.count = w; this.pMesh.instanceMatrix.needsUpdate = true; if (this.pMesh.instanceColor) this.pMesh.instanceColor.needsUpdate = true;
+    // screen vignette
+    if (this.vigA > 0) { this.vigA = Math.max(0, this.vigA - dt * 0.7); this.vig.style.opacity = this.on() ? Math.min(0.7, this.vigA) : 0; }
+  },
+  clear() { if (!this.inited) return; this.parts.length = 0; this.nP = 0; this.pMesh.count = 0; this.dMesh.count = 0; this.dHead = 0; this.decals = []; this.bleeders.length = 0; },
 };
 
 
@@ -1990,7 +2092,7 @@ const Player = {
     if (this.mode === 'dash') return false;
     const d = Settings.difficulty, mul = d === 'easy' ? 0.6 : d === 'hard' ? 1.4 : 1; dmg *= mul * (this.sk('c6') ? 0.9 : 1);
     if (opts.cap) dmg = Math.min(dmg, Math.max(0, this.hp - this.maxHp * 0.1)); // environmental hits can't kill
-    this.hp -= dmg; this.lastHurt = 0; this.noDmgT = 0; this.hum.a.hit = 0.25; FX.addShake(clamp(dmg / 25, 0.15, 0.7)); FX.flashScreen(0.1); Snd.sfx('hit'); G.hurtFlash = 1; Bus.emit('hurt', dmg);
+    this.hp -= dmg; this.lastHurt = 0; this.noDmgT = 0; this.hum.a.hit = 0.25; FX.addShake(clamp(dmg / 25, 0.15, 0.7)); FX.flashScreen(0.1); Snd.sfx('hit'); G.hurtFlash = 1; Bus.emit('hurt', dmg); Gore.playerHurt(dmg);
     if (src && kind !== 'fall') { const k = new V3().subVectors(this.pos, src).setY(0).normalize().multiplyScalar(opts.knock || 4); this.vel.x += k.x; this.vel.z += k.z; }
     if (this.hp <= 0) { this.hp = 0; this.down(); }
     return true;
@@ -2414,7 +2516,7 @@ const Foes = {
     if (def.adapt && !e.boss || (e.boss && e.boss.adapt)) { const a = e.adapt; if (kind === a.last) a.n++; else { a.last = kind; a.n = 1; } if (a.res[kind] > 0) { mul *= 0.35; FX.text(e.pos.clone().add(new V3(0, 2.6, 0)), 'RESISTED', '#c9a', 15); } else if (a.n >= 3) { a.res[kind] = 9; a.n = 0; FX.text(e.pos.clone().add(new V3(0, 2.6, 0)), 'ADAPTED: ' + kind.toUpperCase(), '#f8a', 17); } }
     if (def.armor && (kind === 'light' || kind === 'mirage')) mul *= 1 - def.armor; if (def.mech && (kind === 'lightning' || kind === 'storm')) mul *= 3; if (e.type === 'enhanced' && kind === 'lightning') mul *= 0.6;
     if (e.dazed > 0) mul *= 1.4; dmg *= mul; e.hp -= dmg; e.flash = 0.15; Snd.sfx(kind === 'heavy' || kind === 'speedpunch' || kind === 'counter' ? 'heavy' : 'punch', 0.8); e.aggro = true; e.aware = true; P.fightT = 1.5; G.combatT = 6;
-    const hp = e.pos.clone().add(new V3(0, 1.3 * (e.def.scale || 1), 0)); FX.spark(hp, kind === 'lightning' || kind === 'storm' ? 0x66ccff : 0xffeeaa, 8, 6, 0.14, 0.35); FX.text(hp.clone().add(new V3(0, 0.6, 0)), String(Math.round(dmg)), kind === 'speedpunch' || kind === 'counter' ? '#ffd23a' : '#fff', clamp(14 + dmg * 0.25, 14, 30));
+    const hp = e.pos.clone().add(new V3(0, 1.3 * (e.def.scale || 1), 0)); if (!e.def.mech) Gore.hit(hp, from, dmg, kind); FX.spark(hp, kind === 'lightning' || kind === 'storm' ? 0x66ccff : 0xffeeaa, 8, 6, 0.14, 0.35); FX.text(hp.clone().add(new V3(0, 0.6, 0)), String(Math.round(dmg)), kind === 'speedpunch' || kind === 'counter' ? '#ffd23a' : '#fff', clamp(14 + dmg * 0.25, 14, 30));
     if (from && o.knock !== 0) { const k = new V3().subVectors(e.pos, from).setY(0); if (k.lengthSq() < 0.01) k.set(rnd(-1, 1), 0, rnd(-1, 1)); k.normalize().multiplyScalar((o.knock ?? 3) * (e.def.scale > 1.2 ? 0.5 : 1) * (e.boss ? 0.4 : 1)); e.vel.x += k.x; e.vel.z += k.z; if (o.knock > 9 && !e.boss) e.vel.y = 6; }
     if (o.stun && !e.boss) { e.stun = Math.max(e.stun, o.stun * (e.def.scale > 1.2 ? 0.6 : 1)); e.state = 'stagger'; e.hum && (e.hum.a.hit = 0.3); if (e.state === 'windup') e.charge = null; } else if (e.hum) e.hum.a.hit = 0.2;
     if (e.hp <= 0) { this.ko(e, kind); return true; }
@@ -2424,7 +2526,7 @@ const Foes = {
   },
   ko(e, kind, silent) {
     e.ko = true; e.state = 'ko'; e.koT = 0; if (e.hum) e.hum.a.mode = 'ko'; G.stats.kos = (G.stats.kos || 0) + 1; e.hp = 0;
-    if (!silent) { if (!e.noXp) Prog.addXP(e.xp || 20, e.pos.clone().add(new V3(0, 2, 0))); }
+    if (!silent) Gore.kill(e, kind, Player.pos); if (!silent) { if (!e.noXp) Prog.addXP(e.xp || 20, e.pos.clone().add(new V3(0, 2, 0))); }
     if (e.def.mech) { FX.explosion(e.pos, 0.35); e.mesh.visible = false; e.vel.set(0, 0, 0); } else { FX.burst(e.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 8, 3, 0.12, 0.4); }
     Bus.emit('foeKO', e); if (!e.boss && Math.random() < 0.25 && !silent) Pickups.drop(e.pos, Math.random() < 0.6 ? 'health' : 'energy');
   },
@@ -4277,7 +4379,7 @@ const UI = {
   settingsMenu(back) {
     this.sub = 1; const S = Settings; const sel = (k, opts) => `<select data-k="${k}">${opts.map((o) => `<option ${S[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`; const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span>${(+S[k]).toFixed(2)}</span>`; const chk = (k) => `<input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}>`;
     const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Gore (blood, gibs) ${chk('gore')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Subtitles ${chk('subtitles')}</label></div><button data-a="back">Back</button></div>`, 'dark');
     const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (k === 'perfLight') S.perfAuto = false; if (/quality|scale|bloom|shadows|perfLight/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
   },
@@ -4424,7 +4526,7 @@ const Game = {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale); r.setSize(innerWidth, innerHeight, false); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
     const scene = this.scene = new T.Scene(); const cam = this.camera = new T.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000); scene.add(cam);
     G.scene = scene; G.camera = cam; G.renderer = r; G.settings = Settings; G.prog = Prog.blank(); G.stats = G.prog.stats;
-    Input.init(canvas); Snd.init(); FX.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
+    Input.init(canvas); Snd.init(); FX.init(scene); Gore.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
     // post
     const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
     this._msaa = this.msaaFor(); const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: this._msaa }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
@@ -4436,7 +4538,7 @@ const Game = {
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
-    window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
+    window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
@@ -4488,7 +4590,7 @@ const Game = {
     if (st === 'play' || st === 'cutscene') {
       Timers.update(dt, raw); if (!Cinema.active) G.prog.playtime += raw; Cinema.update(dt, raw); Player.update(raw); Cam.update(raw, Player); FPV.update(raw);
       Foes.update(dt); Proj.update(dt); Tele.update(dt); Tornadoes.update(dt); Pickups.update(dt); NPCs.update(dt); Cars.update(dt); Train.update(dt); Interact.update(dt); Interiors.update(dt); if (!Cinema.active) Missions.update(dt, raw); Police.update && Police.update(dt);
-      World.update(dt, this.camera, Player); FX.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
+      World.update(dt, this.camera, Player); FX.update(raw); Gore.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
       UI.update(raw);
     } else if (st === 'menu') {
       Timers.update(dt, raw); this.menuAng += raw * 0.045; const a = this.menuAng; const R = 360; const cam = this.camera; cam.position.set(Math.cos(a) * R, 175 + Math.sin(a * 0.7) * 18, Math.sin(a) * R - 40); cam.lookAt(0, 55, -40); cam.fov = 58; cam.updateProjectionMatrix();
