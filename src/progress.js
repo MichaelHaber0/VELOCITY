@@ -56,9 +56,24 @@ const Prog = {
   snapshot() {
     const p = G.prog; return { v: 1, ts: Date.now(), prog: p, pos: [Player.pos.x, Player.pos.y, Player.pos.z], yaw: Player.yaw, interior: G.interior, dimension: G.dimension, hour: World.hour, weather: World.targetWeather, hero: Player.hero, hp: Player.hp, en: Player.en, checkpoint: G.checkpoint ? { pos: G.checkpoint.pos.toArray(), interior: G.checkpoint.interior || null, yaw: G.checkpoint.yaw || 0 } : null, meta: { name: p.app.name, alias: p.app.alias, level: p.level, mission: Missions.title(p.mission), tier: TIERS[p.tier].name, playtime: p.playtime, ng: p.ng } };
   },
-  save(slot = 0, silent) { try { Store.set(this.slotKey(slot), JSON.stringify(this.snapshot())); if (!silent) UI.toast('GAME SAVED', slot === 0 ? 'Autosave' : 'Slot ' + slot, 'good'); return true; } catch (e) { UI.toast('SAVE FAILED', String(e), 'bad'); return false; } },
-  read(slot) { try { const s = Store.get(this.slotKey(slot)); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
+  // saves are written as: validate new JSON -> keep the previous valid save as <key>_bak -> write -> read back (restore the backup if the write did not stick)
+  validSave(d) { return !!(d && typeof d === 'object' && d.v === 1 && d.prog && typeof d.prog === 'object' && Array.isArray(d.pos) && d.pos.length === 3 && d.pos.every((n) => typeof n === 'number' && isFinite(n))); },
+  parseSave(str) { try { const d = JSON.parse(str); return this.validSave(d) ? d : null; } catch (e) { return null; } },
+  save(slot = 0, silent) {
+    try {
+      const key = this.slotKey(slot), str = JSON.stringify(this.snapshot());
+      if (!this.parseSave(str)) throw new Error('snapshot failed validation');
+      const prev = Store.get(key); if (prev && this.parseSave(prev)) Store.set(key + '_bak', prev);
+      Store.set(key, str); if (Store.get(key) !== str) { if (prev) Store.set(key, prev); throw new Error('write did not persist'); }
+      if (!silent) UI.toast('GAME SAVED', slot === 0 ? 'Autosave' : 'Slot ' + slot, 'good'); return true;
+    } catch (e) { UI.toast('SAVE FAILED', String(e), 'bad'); return false; }
+  },
+  read(slot) {
+    const key = this.slotKey(slot); const d = this.parseSave(Store.get(key)); if (d) return d;
+    const bk = this.parseSave(Store.get(key + '_bak')); if (bk) { Store.set(key, JSON.stringify(bk)); this.recovered = (this.recovered || 0) + 1; return bk; } // corrupt/missing main save: fall back to the previous valid one
+    return null;
+  },
   meta(slot) { const d = this.read(slot); return d ? Object.assign({ ts: d.ts }, d.meta) : null; },
   latestSlot() { let best = -1, bt = 0; for (let i = 0; i <= 3; i++) { const d = this.read(i); if (d && d.ts > bt) { bt = d.ts; best = i; } } return best; },
-  erase(slot) { Store.del(this.slotKey(slot)); },
+  erase(slot) { Store.del(this.slotKey(slot)); Store.del(this.slotKey(slot) + '_bak'); },
 };

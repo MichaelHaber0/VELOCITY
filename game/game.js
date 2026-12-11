@@ -151,6 +151,8 @@
   };
   const Settings = {
     view: "third",
+    toy: true,
+    reduceFx: false,
     quality: "high",
     sens: 1,
     invertY: false,
@@ -10548,9 +10550,29 @@
       const p = G.prog;
       return { v: 1, ts: Date.now(), prog: p, pos: [Player.pos.x, Player.pos.y, Player.pos.z], yaw: Player.yaw, interior: G.interior, dimension: G.dimension, hour: World.hour, weather: World.targetWeather, hero: Player.hero, hp: Player.hp, en: Player.en, checkpoint: G.checkpoint ? { pos: G.checkpoint.pos.toArray(), interior: G.checkpoint.interior || null, yaw: G.checkpoint.yaw || 0 } : null, meta: { name: p.app.name, alias: p.app.alias, level: p.level, mission: Missions.title(p.mission), tier: TIERS[p.tier].name, playtime: p.playtime, ng: p.ng } };
     },
+    // saves are written as: validate new JSON -> keep the previous valid save as <key>_bak -> write -> read back (restore the backup if the write did not stick)
+    validSave(d) {
+      return !!(d && typeof d === "object" && d.v === 1 && d.prog && typeof d.prog === "object" && Array.isArray(d.pos) && d.pos.length === 3 && d.pos.every((n) => typeof n === "number" && isFinite(n)));
+    },
+    parseSave(str) {
+      try {
+        const d = JSON.parse(str);
+        return this.validSave(d) ? d : null;
+      } catch (e) {
+        return null;
+      }
+    },
     save(slot = 0, silent) {
       try {
-        Store.set(this.slotKey(slot), JSON.stringify(this.snapshot()));
+        const key = this.slotKey(slot), str = JSON.stringify(this.snapshot());
+        if (!this.parseSave(str)) throw new Error("snapshot failed validation");
+        const prev = Store.get(key);
+        if (prev && this.parseSave(prev)) Store.set(key + "_bak", prev);
+        Store.set(key, str);
+        if (Store.get(key) !== str) {
+          if (prev) Store.set(key, prev);
+          throw new Error("write did not persist");
+        }
         if (!silent) UI.toast("GAME SAVED", slot === 0 ? "Autosave" : "Slot " + slot, "good");
         return true;
       } catch (e) {
@@ -10559,12 +10581,16 @@
       }
     },
     read(slot) {
-      try {
-        const s = Store.get(this.slotKey(slot));
-        return s ? JSON.parse(s) : null;
-      } catch (e) {
-        return null;
+      const key = this.slotKey(slot);
+      const d = this.parseSave(Store.get(key));
+      if (d) return d;
+      const bk = this.parseSave(Store.get(key + "_bak"));
+      if (bk) {
+        Store.set(key, JSON.stringify(bk));
+        this.recovered = (this.recovered || 0) + 1;
+        return bk;
       }
+      return null;
     },
     meta(slot) {
       const d = this.read(slot);
@@ -10583,6 +10609,7 @@
     },
     erase(slot) {
       Store.del(this.slotKey(slot));
+      Store.del(this.slotKey(slot) + "_bak");
     }
   };
   const v3 = (x, y, z) => new V3(x, y, z);
@@ -15304,7 +15331,7 @@
       const chk = (k) => `<input type="checkbox" data-k="${k}" ${S2[k] ? "checked" : ""}>`;
       const o = this.panelOpen(G.state === "menu" || G.state === "creator" ? "menu" : "paused", `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
       <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Camera view ${sel("view", ["third", "first"])}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Gore (blood, gibs) ${chk("gore")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
-      <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Invert Y ${chk("invertY")}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Subtitles ${chk("subtitles")}</label></div><button data-a="back">Back</button></div>`, "dark");
+      <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Invert Y ${chk("invertY")}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Subtitles ${chk("subs")}</label><label>Toy-brick style (restart world to apply to props) ${chk("toy")}</label><label>Reduce effects (no brick debris, fewer particles) ${chk("reduceFx")}</label></div><button data-a="back">Back</button></div>`, "dark");
       const apply = (e) => {
         const k = e.target.dataset.k;
         if (!k) return;

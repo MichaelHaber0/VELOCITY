@@ -15,8 +15,9 @@ run in this environment, N/A = not applicable.
 |---|-------|-----|--------|
 | 1 | In-game updater tests | `npm test` (`node --test test/updater.test.mjs`) — fake server, corrupt/tamper/rollback cases | PASS 9/9 (run after the toy-figure pass and after the environment pass) |
 | 2 | Build | `node tools/build.mjs` → `game/game.js`, `vendor.js`, `assets.pack.js`, `manifest.json` | PASS after every change; manifest version at last build `20261211-bae11314`, pack = 143 assets |
-| 3 | Full mission bot, missions 0–7 and 8–24 (all 25 story missions) | `run3.js` — headless bot teleports/acts through each mission step | PASS — every step completed, no `ERR` lines, no page errors |
-| 4 | Interiors | `ints.js` — enters every interior | PASS 7/7 (apartment, hospital, lab, underground, base, nexus, ruin lab) |
+| 3 | Mission-script smoke test, all 25 story missions | `test/browser/missions.test.cjs` (originally `run3.js`) — starts each mission and force-advances every step with `Missions.next()`, dialogue auto-skipped. **This proves the mission scripts run without exceptions; it does not prove a human can complete the objectives** | PASS — no exceptions, no page errors (missions 0–7 and 8–24 after the environment pass; 0–12 again after the vehicle/tree/prop pass) |
+| 4 | Interiors | `test/browser/interiors.test.cjs` — builds, enters and renders every interior | PASS 7/7 (apartment, hospital, lab, underground, base, nexus, ruin lab) |
+| 4b | Save system | `test/browser/save.test.cjs` — validation, previous-save backup, truncated/garbage/NaN save rejection, recovery from the backup, erase | PASS 14/14 (after hardening `Prog.save/read`: validate → keep previous valid save as `_bak` → write → read-back) |
 | 5 | Bosses + enemy + NPC rendering | `bosses.js`, `en.js` — spawns all bosses/enemy types, screenshots | PASS — no page errors; every boss/enemy/NPC renders as a toy figure with its gear |
 | 6 | Toy figure lineup, animation poses | screenshot review (idle/fight stance, run, sprint, air, slide, cast, cheer, KO) | PASS visually — rigid-limb animation reads correctly |
 | 7 | Third-person camera | screenshots idle/run/sprint | PASS after fixing a NaN-yaw bug found by this check (player was invisible after moving) |
@@ -83,7 +84,7 @@ test-harness artefacts (player model/car occluding the camera). Each was re-rend
 - The 95/100 scorecard: cannot be honestly supported by the evidence above — see
   `docs/RELEASE_REPORT.md`.
 
-## 6. Known bugs found, not fixed
+## 6. Known issues
 
-- Settings menu binds the subtitles checkbox to `chk('subtitles')` while the code reads
-  `Settings.subs` (pre-existing).
+- The Settings → Subtitles checkbox controls nothing: all story dialogue is on-screen text, there is no voiced dialogue to subtitle. (Its key was corrected from `subtitles` to `subs`, but no code reads either.)
+- `npm run test:browser` needs Playwright + Chromium installed (not a repo dependency).
