@@ -101,10 +101,10 @@ const Snd = {
   },
   _pump() {
     if (this._pumping) return; this._pumping = true;
-    // decodeAudioData is latency-bound (not CPU-bound) and parallel: keep many in flight, but only spend ~3 ms/step handing files over (big ones are converted off-thread) so frames never stall
+    // decodeAudioData is latency-bound (not CPU-bound) and parallel: keep many in flight, but only spend ~6 ms/step handing files over (big ones are converted off-thread) so frames never stall; fewer, fuller steps decode sooner than many small ones (A/B in the headless harness: 3 ms budget = 33-36 steps, 62-72 s to decode everything; 6 ms = 19-20 steps, 34-40 s)
     const step = () => {
       const t0 = performance.now(); let nItems = 0, bigId = null;
-      while (this.qActive < 96 && this.q.length && performance.now() - t0 < 3) {
+      while (this.qActive < 96 && this.q.length && performance.now() - t0 < 6) {
         const it = this.q.shift(); this.qActive++; nItems++; bigId = it.id;
         this._decode(it, () => { this.qActive--; if (it.g === 'e' && ++this._doneE >= this._ess) this.ready.essential = true; if (it.g === 'a' && ++this._doneA >= this._ambN) { this.ready.ambience = true; this._onReady(); } if (!this._ambN && this._doneE >= this._ess) this._onReady(); });
       }

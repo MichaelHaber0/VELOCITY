@@ -1,0 +1,2506 @@
+{
+ "schema": 1,
+ "startedAt": "2026-12-11T23:40:20.837Z",
+ "failures": [],
+ "warnings": [],
+ "notes": [],
+ "host": {
+  "cpus": 4,
+  "loadavgAtStart": [
+   1.11,
+   1.4,
+   1.62
+  ],
+  "note": "timings are wall-clock in a shared container with software GL; other processes on the host inflate them",
+  "loadavgAtEnd": [
+   0.16,
+   0.35,
+   0.94
+  ]
+ },
+ "load": {
+  "menuMs": 1470,
+  "essentialReadyAfterMenuMs": 36090,
+  "ambienceReadyAfterMenuMs": 40859,
+  "allDecodedMs": 44712,
+  "decodeAfterMenuMs": 43242,
+  "loaded": 809,
+  "total": 809,
+  "failed": [],
+  "lengthChecked": 817,
+  "lengthMismatches": 0,
+  "pumpMs": 122,
+  "pumpMaxMs": 12.1,
+  "packBase64Left": 0,
+  "ctxSampleRate": 44100,
+  "baseLatencyMs": 10,
+  "outputLatencyMs": 32
+ },
+ "calibration": {
+  "pulseOffsetsMs": [
+   89.98,
+   89.98,
+   92.88,
+   92.88,
+   95.78,
+   95.78,
+   95.78
+  ],
+  "biasMs": 92.88,
+  "note": "Snd.capture reports a scheduled pulse this many ms late/early; subtracted from every latency figure"
+ },
+ "idle": {
+  "peakDb": -180
+ },
+ "sweep": {
+  "tested": 173,
+  "events": {
+   "move.jump": {
+    "id": "move.jump.01",
+    "peakDb": -10.5,
+    "rmsDb": -32.2,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -180,
+    "seconds": 0.79
+   },
+   "move.climb": {
+    "id": "move.climb.01",
+    "peakDb": -3.7,
+    "rmsDb": -34,
+    "clips": 0,
+    "latencyMs": 12,
+    "preRollDb": -87.6,
+    "seconds": 0.79
+   },
+   "move.wallrun": {
+    "id": "move.wallrun.01",
+    "peakDb": -11.2,
+    "rmsDb": -35.8,
+    "clips": 0,
+    "latencyMs": 12.4,
+    "preRollDb": -86.7,
+    "seconds": 1.16
+   },
+   "move.cloth": {
+    "id": "move.cloth.01",
+    "peakDb": -18.6,
+    "rmsDb": -40.9,
+    "clips": 0,
+    "latencyMs": 16.1,
+    "preRollDb": -106.7,
+    "seconds": 0.79
+   },
+   "plastic.hit.xs": {
+    "id": "plastic.hit.xs.01",
+    "peakDb": -4.6,
+    "rmsDb": -34.3,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -94.4,
+    "seconds": 0.6
+   },
+   "plastic.hit.s": {
+    "id": "plastic.hit.s.01",
+    "peakDb": -4,
+    "rmsDb": -32.2,
+    "clips": 0,
+    "latencyMs": 9,
+    "preRollDb": -82.5,
+    "seconds": 0.6
+   },
+   "plastic.hit.m": {
+    "id": "plastic.hit.m.01",
+    "peakDb": -4.1,
+    "rmsDb": -29.7,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -76.3,
+    "seconds": 0.88
+   },
+   "plastic.hit.l": {
+    "id": "plastic.hit.l.01",
+    "peakDb": -4.9,
+    "rmsDb": -28,
+    "clips": 0,
+    "latencyMs": 17.7,
+    "preRollDb": -90.2,
+    "seconds": 0.88
+   },
+   "plastic.hit.xl": {
+    "id": "plastic.hit.xl.01",
+    "peakDb": -4.1,
+    "rmsDb": -25.9,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -87.4,
+    "seconds": 0.93
+   },
+   "plastic.click": {
+    "id": "plastic.click.01",
+    "peakDb": -5,
+    "rmsDb": -34.9,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -89.6,
+    "seconds": 0.6
+   },
+   "plastic.snap": {
+    "id": "plastic.snap.01",
+    "peakDb": -7.3,
+    "rmsDb": -40,
+    "clips": 0,
+    "latencyMs": 15,
+    "preRollDb": -81.7,
+    "seconds": 0.65
+   },
+   "plastic.rattle": {
+    "id": "plastic.rattle.01",
+    "peakDb": -9.4,
+    "rmsDb": -34.8,
+    "clips": 0,
+    "latencyMs": 9,
+    "preRollDb": -86.7,
+    "seconds": 0.84
+   },
+   "plastic.scrape": {
+    "id": "plastic.scrape.01",
+    "peakDb": -10.6,
+    "rmsDb": -36.4,
+    "clips": 0,
+    "latencyMs": 15.7,
+    "preRollDb": -94.2,
+    "seconds": 1.11
+   },
+   "plastic.ratchet": {
+    "id": "plastic.ratchet.01",
+    "peakDb": -6.2,
+    "rmsDb": -37.8,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -100.2,
+    "seconds": 0.88
+   },
+   "plastic.scatter.s": {
+    "id": "plastic.scatter.s.01",
+    "peakDb": -5.6,
+    "rmsDb": -29.8,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -93.9,
+    "seconds": 0.98
+   },
+   "plastic.scatter.m": {
+    "id": "plastic.scatter.m.01",
+    "peakDb": -5.2,
+    "rmsDb": -28.2,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -89.7,
+    "seconds": 1.21
+   },
+   "plastic.scatter.l": {
+    "id": "plastic.scatter.l.01",
+    "peakDb": -3.8,
+    "rmsDb": -28.2,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -94.7,
+    "seconds": 1.58
+   },
+   "impact.metal.s": {
+    "id": "impact.metal.s.01",
+    "peakDb": -10,
+    "rmsDb": -28.8,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -102.5,
+    "seconds": 0.93
+   },
+   "impact.metal.m": {
+    "id": "impact.metal.m.01",
+    "peakDb": -7,
+    "rmsDb": -26.2,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -95.9,
+    "seconds": 1.21
+   },
+   "impact.metal.l": {
+    "id": "impact.metal.l.01",
+    "peakDb": -7.3,
+    "rmsDb": -25.6,
+    "clips": 0,
+    "latencyMs": 12,
+    "preRollDb": -122.6,
+    "seconds": 1.53
+   },
+   "impact.wood.s": {
+    "id": "impact.wood.s.01",
+    "peakDb": -5.3,
+    "rmsDb": -27.4,
+    "clips": 0,
+    "latencyMs": 12.1,
+    "preRollDb": -126.1,
+    "seconds": 0.65
+   },
+   "impact.wood.m": {
+    "id": "impact.wood.m.01",
+    "peakDb": -3.4,
+    "rmsDb": -25.1,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -72.7,
+    "seconds": 0.7
+   },
+   "impact.wood.l": {
+    "id": "impact.wood.l.01",
+    "peakDb": -3.6,
+    "rmsDb": -25,
+    "clips": 0,
+    "latencyMs": 15,
+    "preRollDb": -73,
+    "seconds": 0.98
+   },
+   "impact.glass.s": {
+    "id": "impact.glass.s.01",
+    "peakDb": -9.5,
+    "rmsDb": -32.6,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -89.2,
+    "seconds": 0.88
+   },
+   "impact.glass.m": {
+    "id": "impact.glass.m.01",
+    "peakDb": -7.1,
+    "rmsDb": -29.4,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -96.1,
+    "seconds": 1.02
+   },
+   "impact.glass.l": {
+    "id": "impact.glass.l.01",
+    "peakDb": -5.7,
+    "rmsDb": -27.1,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -98.7,
+    "seconds": 1.11
+   },
+   "impact.concrete.s": {
+    "id": "impact.concrete.s.01",
+    "peakDb": -3.1,
+    "rmsDb": -28.8,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -104.8,
+    "seconds": 0.7
+   },
+   "impact.concrete.m": {
+    "id": "impact.concrete.m.01",
+    "peakDb": -3.3,
+    "rmsDb": -27.8,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -80.8,
+    "seconds": 0.74
+   },
+   "impact.concrete.l": {
+    "id": "impact.concrete.l.01",
+    "peakDb": -3.5,
+    "rmsDb": -26.9,
+    "clips": 0,
+    "latencyMs": 12.1,
+    "preRollDb": -81.3,
+    "seconds": 1.02
+   },
+   "step.concrete.walk": {
+    "id": "step.concrete.walk.01",
+    "peakDb": -8,
+    "rmsDb": -33.7,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -96.9,
+    "seconds": 0.74
+   },
+   "step.concrete.run": {
+    "id": "step.concrete.run.01",
+    "peakDb": -6.6,
+    "rmsDb": -31.8,
+    "clips": 0,
+    "latencyMs": 9,
+    "preRollDb": -88.1,
+    "seconds": 0.74
+   },
+   "step.concrete.sprint": {
+    "id": "step.concrete.sprint.01",
+    "peakDb": -5.4,
+    "rmsDb": -29.9,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -87.8,
+    "seconds": 0.7
+   },
+   "step.concrete.land": {
+    "id": "step.concrete.land.01",
+    "peakDb": -3,
+    "rmsDb": -30.8,
+    "clips": 0,
+    "latencyMs": 12.1,
+    "preRollDb": -83.5,
+    "seconds": 0.88
+   },
+   "step.concrete.slide": {
+    "id": "step.concrete.slide.01",
+    "peakDb": -17.1,
+    "rmsDb": -38.3,
+    "clips": 0,
+    "latencyMs": 15.5,
+    "preRollDb": -93.1,
+    "seconds": 1.21
+   },
+   "step.metal.walk": {
+    "id": "step.metal.walk.01",
+    "peakDb": -10.9,
+    "rmsDb": -34.9,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -112.1,
+    "seconds": 0.79
+   },
+   "step.metal.run": {
+    "id": "step.metal.run.01",
+    "peakDb": -9.7,
+    "rmsDb": -31.4,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -92.3,
+    "seconds": 0.74
+   },
+   "step.metal.sprint": {
+    "id": "step.metal.sprint.01",
+    "peakDb": -5.5,
+    "rmsDb": -30.1,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -86.9,
+    "seconds": 0.74
+   },
+   "step.metal.land": {
+    "id": "step.metal.land.01",
+    "peakDb": -5.7,
+    "rmsDb": -29.2,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -84.4,
+    "seconds": 0.84
+   },
+   "step.metal.slide": {
+    "id": "step.metal.slide.01",
+    "peakDb": -16.2,
+    "rmsDb": -38.3,
+    "clips": 0,
+    "latencyMs": 9.8,
+    "preRollDb": -89,
+    "seconds": 1.21
+   },
+   "step.wood.walk": {
+    "id": "step.wood.walk.01",
+    "peakDb": -7.2,
+    "rmsDb": -34.1,
+    "clips": 0,
+    "latencyMs": 15,
+    "preRollDb": -115.5,
+    "seconds": 0.7
+   },
+   "step.wood.run": {
+    "id": "step.wood.run.01",
+    "peakDb": -5.4,
+    "rmsDb": -31.4,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -86,
+    "seconds": 0.65
+   },
+   "step.wood.sprint": {
+    "id": "step.wood.sprint.01",
+    "peakDb": -6.3,
+    "rmsDb": -28.7,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -78.3,
+    "seconds": 0.65
+   },
+   "step.wood.land": {
+    "id": "step.wood.land.01",
+    "peakDb": -4.5,
+    "rmsDb": -27.9,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -76.4,
+    "seconds": 0.84
+   },
+   "step.wood.slide": {
+    "id": "step.wood.slide.01",
+    "peakDb": -16,
+    "rmsDb": -37.9,
+    "clips": 0,
+    "latencyMs": 13.1,
+    "preRollDb": -86.4,
+    "seconds": 1.21
+   },
+   "step.plastic.walk": {
+    "id": "step.plastic.walk.01",
+    "peakDb": -6.9,
+    "rmsDb": -35.2,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -110.1,
+    "seconds": 0.7
+   },
+   "step.plastic.run": {
+    "id": "step.plastic.run.01",
+    "peakDb": -5.5,
+    "rmsDb": -32.8,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -88.1,
+    "seconds": 0.65
+   },
+   "step.plastic.sprint": {
+    "id": "step.plastic.sprint.01",
+    "peakDb": -5.4,
+    "rmsDb": -30.6,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -82.2,
+    "seconds": 0.65
+   },
+   "step.plastic.land": {
+    "id": "step.plastic.land.01",
+    "peakDb": -3.5,
+    "rmsDb": -29.9,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -78.8,
+    "seconds": 0.84
+   },
+   "step.plastic.slide": {
+    "id": "step.plastic.slide.01",
+    "peakDb": -17.2,
+    "rmsDb": -38.6,
+    "clips": 0,
+    "latencyMs": 16,
+    "preRollDb": -86.2,
+    "seconds": 1.21
+   },
+   "step.grass.walk": {
+    "id": "step.grass.walk.01",
+    "peakDb": -8.3,
+    "rmsDb": -34.7,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -116.3,
+    "seconds": 0.74
+   },
+   "step.grass.run": {
+    "id": "step.grass.run.01",
+    "peakDb": -7.2,
+    "rmsDb": -32.9,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -88.4,
+    "seconds": 0.79
+   },
+   "step.grass.sprint": {
+    "id": "step.grass.sprint.01",
+    "peakDb": -4.8,
+    "rmsDb": -30.8,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -90.8,
+    "seconds": 0.79
+   },
+   "step.grass.land": {
+    "id": "step.grass.land.01",
+    "peakDb": -3.9,
+    "rmsDb": -29,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -87.1,
+    "seconds": 0.79
+   },
+   "step.grass.slide": {
+    "id": "step.grass.slide.01",
+    "peakDb": -16.5,
+    "rmsDb": -38.9,
+    "clips": 0,
+    "latencyMs": 16,
+    "preRollDb": -84.9,
+    "seconds": 1.21
+   },
+   "step.dirt.walk": {
+    "id": "step.dirt.walk.01",
+    "peakDb": -8.3,
+    "rmsDb": -34.3,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -111.7,
+    "seconds": 0.74
+   },
+   "step.dirt.run": {
+    "id": "step.dirt.run.01",
+    "peakDb": -6.6,
+    "rmsDb": -32.6,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -88.5,
+    "seconds": 0.79
+   },
+   "step.dirt.sprint": {
+    "id": "step.dirt.sprint.01",
+    "peakDb": -4.1,
+    "rmsDb": -31.1,
+    "clips": 0,
+    "latencyMs": 9,
+    "preRollDb": -89,
+    "seconds": 0.79
+   },
+   "step.dirt.land": {
+    "id": "step.dirt.land.01",
+    "peakDb": -4.6,
+    "rmsDb": -28.1,
+    "clips": 0,
+    "latencyMs": 15.1,
+    "preRollDb": -86.9,
+    "seconds": 0.88
+   },
+   "step.dirt.slide": {
+    "id": "step.dirt.slide.01",
+    "peakDb": -15,
+    "rmsDb": -38.4,
+    "clips": 0,
+    "latencyMs": 15.8,
+    "preRollDb": -91,
+    "seconds": 1.25
+   },
+   "step.gravel.walk": {
+    "id": "step.gravel.walk.01",
+    "peakDb": -10.7,
+    "rmsDb": -39.1,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -122,
+    "seconds": 0.88
+   },
+   "step.gravel.run": {
+    "id": "step.gravel.run.01",
+    "peakDb": -9.1,
+    "rmsDb": -35,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -101.6,
+    "seconds": 0.84
+   },
+   "step.gravel.sprint": {
+    "id": "step.gravel.sprint.01",
+    "peakDb": -7.8,
+    "rmsDb": -33.3,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -95.4,
+    "seconds": 0.84
+   },
+   "step.gravel.land": {
+    "id": "step.gravel.land.01",
+    "peakDb": -5.5,
+    "rmsDb": -30.2,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -92.6,
+    "seconds": 0.88
+   },
+   "step.gravel.slide": {
+    "id": "step.gravel.slide.01",
+    "peakDb": -18.6,
+    "rmsDb": -37.7,
+    "clips": 0,
+    "latencyMs": 15.9,
+    "preRollDb": -93.8,
+    "seconds": 1.21
+   },
+   "step.water.walk": {
+    "id": "step.water.walk.01",
+    "peakDb": -10.3,
+    "rmsDb": -34.9,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -105.3,
+    "seconds": 0.88
+   },
+   "step.water.run": {
+    "id": "step.water.run.01",
+    "peakDb": -9.4,
+    "rmsDb": -32.7,
+    "clips": 0,
+    "latencyMs": 12.3,
+    "preRollDb": -97.6,
+    "seconds": 0.84
+   },
+   "step.water.sprint": {
+    "id": "step.water.sprint.01",
+    "peakDb": -7.3,
+    "rmsDb": -29.8,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -90.4,
+    "seconds": 0.84
+   },
+   "step.water.land": {
+    "id": "step.water.land.01",
+    "peakDb": -6.3,
+    "rmsDb": -27.8,
+    "clips": 0,
+    "latencyMs": 15,
+    "preRollDb": -88.2,
+    "seconds": 0.84
+   },
+   "step.water.slide": {
+    "id": "step.water.slide.01",
+    "peakDb": -14.5,
+    "rmsDb": -36.9,
+    "clips": 0,
+    "latencyMs": 15.9,
+    "preRollDb": -83.8,
+    "seconds": 1.21
+   },
+   "step.tile.walk": {
+    "id": "step.tile.walk.01",
+    "peakDb": -10.1,
+    "rmsDb": -37,
+    "clips": 0,
+    "latencyMs": 17.7,
+    "preRollDb": -106.9,
+    "seconds": 0.7
+   },
+   "step.tile.run": {
+    "id": "step.tile.run.01",
+    "peakDb": -8.4,
+    "rmsDb": -34.4,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -90.6,
+    "seconds": 0.65
+   },
+   "step.tile.sprint": {
+    "id": "step.tile.sprint.01",
+    "peakDb": -5.3,
+    "rmsDb": -33,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -83.7,
+    "seconds": 0.65
+   },
+   "step.tile.land": {
+    "id": "step.tile.land.01",
+    "peakDb": -4,
+    "rmsDb": -32.8,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -82.4,
+    "seconds": 0.84
+   },
+   "step.tile.slide": {
+    "id": "step.tile.slide.01",
+    "peakDb": -18.5,
+    "rmsDb": -39.1,
+    "clips": 0,
+    "latencyMs": 18.4,
+    "preRollDb": -93.9,
+    "seconds": 1.16
+   },
+   "combat.hit.light": {
+    "id": "combat.hit.light.01",
+    "peakDb": -4.5,
+    "rmsDb": -29.9,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -117.5,
+    "seconds": 0.74
+   },
+   "combat.hit.heavy": {
+    "id": "combat.hit.heavy.01",
+    "peakDb": -3.3,
+    "rmsDb": -30.9,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -82.8,
+    "seconds": 0.93
+   },
+   "combat.hit.finisher": {
+    "id": "combat.hit.finisher.01",
+    "peakDb": -3.4,
+    "rmsDb": -27.2,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -94.3,
+    "seconds": 0.93
+   },
+   "combat.whoosh.light": {
+    "id": "combat.whoosh.light.01",
+    "peakDb": -9,
+    "rmsDb": -29.9,
+    "clips": 0,
+    "latencyMs": 19.9,
+    "preRollDb": -88.8,
+    "seconds": 0.79
+   },
+   "combat.whoosh.heavy": {
+    "id": "combat.whoosh.heavy.01",
+    "peakDb": -9,
+    "rmsDb": -29.1,
+    "clips": 0,
+    "latencyMs": 16.9,
+    "preRollDb": -83,
+    "seconds": 1.02
+   },
+   "combat.block": {
+    "id": "combat.block.01",
+    "peakDb": -6.2,
+    "rmsDb": -30.5,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -91.1,
+    "seconds": 0.84
+   },
+   "combat.counter": {
+    "id": "combat.counter.01",
+    "peakDb": -4.2,
+    "rmsDb": -31.1,
+    "clips": 0,
+    "latencyMs": 12.2,
+    "preRollDb": -87.6,
+    "seconds": 0.93
+   },
+   "combat.dodge": {
+    "id": "combat.dodge.01",
+    "peakDb": -9.4,
+    "rmsDb": -30.1,
+    "clips": 0,
+    "latencyMs": 13.7,
+    "preRollDb": -92.9,
+    "seconds": 0.84
+   },
+   "combat.perfect": {
+    "id": "combat.perfect.01",
+    "peakDb": -6.4,
+    "rmsDb": -26.5,
+    "clips": 0,
+    "latencyMs": 17.7,
+    "preRollDb": -81.1,
+    "seconds": 1.16
+   },
+   "combat.enemy_hurt": {
+    "id": "combat.enemy_hurt.01",
+    "peakDb": -3.2,
+    "rmsDb": -32.2,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -109.5,
+    "seconds": 0.79
+   },
+   "combat.enemy_ko": {
+    "id": "combat.enemy_ko.01",
+    "peakDb": -4.8,
+    "rmsDb": -27.8,
+    "clips": 0,
+    "latencyMs": 12,
+    "preRollDb": -87.4,
+    "seconds": 1.11
+   },
+   "combat.player_hurt": {
+    "id": "combat.player_hurt.01",
+    "peakDb": -5.2,
+    "rmsDb": -28.4,
+    "clips": 0,
+    "latencyMs": 15.1,
+    "preRollDb": -96.9,
+    "seconds": 0.84
+   },
+   "combat.player_ko": {
+    "id": "combat.player_ko.01",
+    "peakDb": -3.8,
+    "rmsDb": -25,
+    "clips": 0,
+    "latencyMs": 15.1,
+    "preRollDb": -87.1,
+    "seconds": 1.21
+   },
+   "proj.shot": {
+    "id": "proj.shot.01",
+    "peakDb": -5.1,
+    "rmsDb": -31.6,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -100.8,
+    "seconds": 0.65
+   },
+   "proj.drone": {
+    "id": "proj.drone.01",
+    "peakDb": -4.8,
+    "rmsDb": -32.7,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -77.9,
+    "seconds": 0.65
+   },
+   "proj.hit": {
+    "id": "proj.hit.01",
+    "peakDb": -4.7,
+    "rmsDb": -33.5,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -79.2,
+    "seconds": 0.79
+   },
+   "world.explosion.s": {
+    "id": "world.explosion.s.01",
+    "peakDb": -4,
+    "rmsDb": -21.5,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -87.9,
+    "seconds": 1.49
+   },
+   "world.explosion.m": {
+    "id": "world.explosion.m.01",
+    "peakDb": -3.6,
+    "rmsDb": -20.7,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -96.5,
+    "seconds": 1.86
+   },
+   "world.explosion.l": {
+    "id": "world.explosion.l.01",
+    "peakDb": -3.7,
+    "rmsDb": -20,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -106,
+    "seconds": 2.41
+   },
+   "impact.shatter": {
+    "id": "impact.shatter.01",
+    "peakDb": -10.6,
+    "rmsDb": -32,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -125.8,
+    "seconds": 1.67
+   },
+   "power.zap": {
+    "id": "power.zap.01",
+    "peakDb": -6.1,
+    "rmsDb": -32.6,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -119.3,
+    "seconds": 0.93
+   },
+   "power.bolt": {
+    "id": "power.bolt.01",
+    "peakDb": -5.4,
+    "rmsDb": -32.3,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -92.7,
+    "seconds": 1.07
+   },
+   "power.storm": {
+    "id": "power.storm.01",
+    "peakDb": -4.3,
+    "rmsDb": -24.1,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -94.4,
+    "seconds": 2.74
+   },
+   "power.boom": {
+    "id": "power.boom.01",
+    "peakDb": -3.4,
+    "rmsDb": -20.7,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -113.9,
+    "seconds": 1.67
+   },
+   "power.rewind": {
+    "id": "power.rewind.01",
+    "peakDb": -9.6,
+    "rmsDb": -27.5,
+    "clips": 0,
+    "latencyMs": 15.1,
+    "preRollDb": -108.3,
+    "seconds": 1.58
+   },
+   "power.freeze": {
+    "id": "power.freeze.01",
+    "peakDb": -7.1,
+    "rmsDb": -27.6,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -91.8,
+    "seconds": 1.21
+   },
+   "power.phase": {
+    "id": "power.phase.01",
+    "peakDb": -8.5,
+    "rmsDb": -24.4,
+    "clips": 0,
+    "latencyMs": 17.3,
+    "preRollDb": -99.2,
+    "seconds": 1.25
+   },
+   "power.clone": {
+    "id": "power.clone.01",
+    "peakDb": -5.3,
+    "rmsDb": -24.2,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -85.1,
+    "seconds": 0.98
+   },
+   "power.heal": {
+    "id": "power.heal.01",
+    "peakDb": -8.9,
+    "rmsDb": -23.8,
+    "clips": 0,
+    "latencyMs": 16.6,
+    "preRollDb": -84.5,
+    "seconds": 1.67
+   },
+   "power.speed_whoosh": {
+    "id": "power.speed_whoosh.01",
+    "peakDb": -7.7,
+    "rmsDb": -26.1,
+    "clips": 0,
+    "latencyMs": 16.6,
+    "preRollDb": -98.8,
+    "seconds": 1.02
+   },
+   "power.swoosh": {
+    "id": "power.swoosh.01",
+    "peakDb": -9.8,
+    "rmsDb": -26.9,
+    "clips": 0,
+    "latencyMs": 17.2,
+    "preRollDb": -83.6,
+    "seconds": 1.63
+   },
+   "power.dash": {
+    "id": "power.dash.01",
+    "peakDb": -7.3,
+    "rmsDb": -24.8,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -97.6,
+    "seconds": 0.93
+   },
+   "power.vortex": {
+    "id": "power.vortex.01",
+    "peakDb": -7,
+    "rmsDb": -19.9,
+    "clips": 0,
+    "latencyMs": 16.2,
+    "preRollDb": -80.1,
+    "seconds": 2
+   },
+   "power.flash": {
+    "id": "power.flash.01",
+    "peakDb": -7.4,
+    "rmsDb": -25.2,
+    "clips": 0,
+    "latencyMs": 17.7,
+    "preRollDb": -98.7,
+    "seconds": 0.84
+   },
+   "ui.nav": {
+    "id": "ui.nav.01",
+    "peakDb": -4.3,
+    "rmsDb": -36,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -78.1,
+    "seconds": 0.6
+   },
+   "ui.select": {
+    "id": "ui.select.01",
+    "peakDb": -10.5,
+    "rmsDb": -32.1,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -180,
+    "seconds": 0.79
+   },
+   "ui.back": {
+    "id": "ui.back.01",
+    "peakDb": -5.8,
+    "rmsDb": -31.1,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -180,
+    "seconds": 0.7
+   },
+   "ui.error": {
+    "id": "ui.error.01",
+    "peakDb": -6.9,
+    "rmsDb": -30.4,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -180,
+    "seconds": 0.74
+   },
+   "ui.toggle_on": {
+    "id": "ui.toggle_on.01",
+    "peakDb": -3.1,
+    "rmsDb": -35.4,
+    "clips": 0,
+    "latencyMs": 15,
+    "preRollDb": -180,
+    "seconds": 0.7
+   },
+   "ui.toggle_off": {
+    "id": "ui.toggle_off.01",
+    "peakDb": -3.8,
+    "rmsDb": -33.7,
+    "clips": 0,
+    "latencyMs": 12.1,
+    "preRollDb": -180,
+    "seconds": 0.7
+   },
+   "ui.slider": {
+    "id": "ui.slider.01",
+    "peakDb": -5.9,
+    "rmsDb": -36.6,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -180,
+    "seconds": 0.6
+   },
+   "ui.open": {
+    "id": "ui.open.01",
+    "peakDb": -7.6,
+    "rmsDb": -33.9,
+    "clips": 0,
+    "latencyMs": 17.6,
+    "preRollDb": -180,
+    "seconds": 0.74
+   },
+   "ui.close": {
+    "id": "ui.close.01",
+    "peakDb": -7.2,
+    "rmsDb": -34,
+    "clips": 0,
+    "latencyMs": 17.1,
+    "preRollDb": -180,
+    "seconds": 0.74
+   },
+   "ui.unlock": {
+    "id": "ui.unlock.01",
+    "peakDb": -13.6,
+    "rmsDb": -30.5,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -180,
+    "seconds": 1.21
+   },
+   "ui.achievement": {
+    "id": "ui.achievement.01",
+    "peakDb": -12.6,
+    "rmsDb": -31,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -180,
+    "seconds": 1.81
+   },
+   "ui.alert": {
+    "id": "ui.alert.01",
+    "peakDb": -7.1,
+    "rmsDb": -28.5,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -180,
+    "seconds": 0.88
+   },
+   "ui.news": {
+    "id": "ui.news.01",
+    "peakDb": -10.4,
+    "rmsDb": -29,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -180,
+    "seconds": 1.25
+   },
+   "ui.notify": {
+    "id": "ui.notify.01",
+    "peakDb": -11,
+    "rmsDb": -31.9,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -180,
+    "seconds": 0.84
+   },
+   "interact.button": {
+    "id": "interact.button.01",
+    "peakDb": -4.4,
+    "rmsDb": -31.8,
+    "clips": 0,
+    "latencyMs": 9,
+    "preRollDb": -180,
+    "seconds": 0.7
+   },
+   "interact.switch": {
+    "id": "interact.switch.01",
+    "peakDb": -8.1,
+    "rmsDb": -31.2,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -81.2,
+    "seconds": 0.65
+   },
+   "interact.door_open": {
+    "id": "interact.door_open.01",
+    "peakDb": -6.9,
+    "rmsDb": -30.5,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -81.5,
+    "seconds": 1.76
+   },
+   "interact.door_close": {
+    "id": "interact.door_close.01",
+    "peakDb": -6.4,
+    "rmsDb": -29.8,
+    "clips": 0,
+    "latencyMs": 34.6,
+    "preRollDb": -95.9,
+    "seconds": 1.49
+   },
+   "interact.lever": {
+    "id": "interact.lever.01",
+    "peakDb": -8.7,
+    "rmsDb": -30.2,
+    "clips": 0,
+    "latencyMs": 15.1,
+    "preRollDb": -100.7,
+    "seconds": 1.44
+   },
+   "interact.pickup": {
+    "id": "interact.pickup.01",
+    "peakDb": -9.3,
+    "rmsDb": -28.5,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -118.3,
+    "seconds": 0.93
+   },
+   "interact.unlock": {
+    "id": "interact.unlock.01",
+    "peakDb": -9.9,
+    "rmsDb": -29.5,
+    "clips": 0,
+    "latencyMs": 15.2,
+    "preRollDb": -93.3,
+    "seconds": 1.25
+   },
+   "interact.puzzle": {
+    "id": "interact.puzzle.01",
+    "peakDb": -11.9,
+    "rmsDb": -28.7,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -111.6,
+    "seconds": 1.67
+   },
+   "interact.equip": {
+    "id": "interact.equip.01",
+    "peakDb": -7.7,
+    "rmsDb": -32.6,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -128.4,
+    "seconds": 0.84
+   },
+   "car.honk": {
+    "id": "car.honk.01",
+    "peakDb": -8,
+    "rmsDb": -20.7,
+    "clips": 0,
+    "latencyMs": 15.5,
+    "preRollDb": -91,
+    "seconds": 1.02
+   },
+   "vehicle.crash.s": {
+    "id": "vehicle.crash.s.01",
+    "peakDb": -7,
+    "rmsDb": -26.5,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -83,
+    "seconds": 1.21
+   },
+   "vehicle.crash.m": {
+    "id": "vehicle.crash.m.01",
+    "peakDb": -5.3,
+    "rmsDb": -25.5,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -113.4,
+    "seconds": 1.95
+   },
+   "vehicle.crash.l": {
+    "id": "vehicle.crash.l.01",
+    "peakDb": -3.6,
+    "rmsDb": -23.3,
+    "clips": 0,
+    "latencyMs": 11.9,
+    "preRollDb": -113.4,
+    "seconds": 2.51
+   },
+   "vehicle.scrape": {
+    "id": "vehicle.scrape.01",
+    "peakDb": -14.4,
+    "rmsDb": -33.1,
+    "clips": 0,
+    "latencyMs": 18.9,
+    "preRollDb": -137,
+    "seconds": 2.04
+   },
+   "voice.hero.effort": {
+    "id": "voice.hero.effort.01",
+    "peakDb": -5.9,
+    "rmsDb": -25.6,
+    "clips": 0,
+    "latencyMs": 14.2,
+    "preRollDb": -112.6,
+    "seconds": 0.98
+   },
+   "voice.hero.hurt": {
+    "id": "voice.hero.hurt.01",
+    "peakDb": -7.8,
+    "rmsDb": -27.6,
+    "clips": 0,
+    "latencyMs": 15.2,
+    "preRollDb": -87.6,
+    "seconds": 1.21
+   },
+   "voice.hero.surprise": {
+    "id": "voice.hero.surprise.01",
+    "peakDb": -9.3,
+    "rmsDb": -26.8,
+    "clips": 0,
+    "latencyMs": 16,
+    "preRollDb": -110.4,
+    "seconds": 1.35
+   },
+   "voice.hero.success": {
+    "id": "voice.hero.success.01",
+    "peakDb": -10.7,
+    "rmsDb": -27,
+    "clips": 0,
+    "latencyMs": 16.2,
+    "preRollDb": -120.3,
+    "seconds": 1.3
+   },
+   "voice.hero.defeat": {
+    "id": "voice.hero.defeat.01",
+    "peakDb": -10.9,
+    "rmsDb": -27.2,
+    "clips": 0,
+    "latencyMs": 16.4,
+    "preRollDb": -94.8,
+    "seconds": 1.81
+   },
+   "voice.hero.taunt": {
+    "id": "voice.hero.taunt.01",
+    "peakDb": -7.9,
+    "rmsDb": -25.8,
+    "clips": 0,
+    "latencyMs": 14.8,
+    "preRollDb": -120.2,
+    "seconds": 1.81
+   },
+   "voice.thug.effort": {
+    "id": "voice.thug.effort.01",
+    "peakDb": -5.8,
+    "rmsDb": -26.7,
+    "clips": 0,
+    "latencyMs": 16,
+    "preRollDb": -110.5,
+    "seconds": 0.98
+   },
+   "voice.thug.hurt": {
+    "id": "voice.thug.hurt.01",
+    "peakDb": -5.8,
+    "rmsDb": -27.4,
+    "clips": 0,
+    "latencyMs": 13.9,
+    "preRollDb": -87.3,
+    "seconds": 1.21
+   },
+   "voice.thug.surprise": {
+    "id": "voice.thug.surprise.01",
+    "peakDb": -8.6,
+    "rmsDb": -26.5,
+    "clips": 0,
+    "latencyMs": 13.5,
+    "preRollDb": -112.3,
+    "seconds": 1.35
+   },
+   "voice.thug.success": {
+    "id": "voice.thug.success.01",
+    "peakDb": -8.9,
+    "rmsDb": -25.9,
+    "clips": 0,
+    "latencyMs": 16.2,
+    "preRollDb": -131.9,
+    "seconds": 1.3
+   },
+   "voice.thug.defeat": {
+    "id": "voice.thug.defeat.01",
+    "peakDb": -9.2,
+    "rmsDb": -26.3,
+    "clips": 0,
+    "latencyMs": 13.2,
+    "preRollDb": -91.3,
+    "seconds": 1.81
+   },
+   "voice.thug.taunt": {
+    "id": "voice.thug.taunt.01",
+    "peakDb": -6.4,
+    "rmsDb": -25.9,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -110.8,
+    "seconds": 1.76
+   },
+   "voice.civ.effort": {
+    "id": "voice.civ.effort.01",
+    "peakDb": -6.9,
+    "rmsDb": -26.5,
+    "clips": 0,
+    "latencyMs": 16.4,
+    "preRollDb": -108.6,
+    "seconds": 0.98
+   },
+   "voice.civ.hurt": {
+    "id": "voice.civ.hurt.01",
+    "peakDb": -7.2,
+    "rmsDb": -26.9,
+    "clips": 0,
+    "latencyMs": 12.2,
+    "preRollDb": -91,
+    "seconds": 1.21
+   },
+   "voice.civ.surprise": {
+    "id": "voice.civ.surprise.01",
+    "peakDb": -11.7,
+    "rmsDb": -28,
+    "clips": 0,
+    "latencyMs": 15.9,
+    "preRollDb": -111.5,
+    "seconds": 1.35
+   },
+   "voice.civ.success": {
+    "id": "voice.civ.success.01",
+    "peakDb": -12,
+    "rmsDb": -27.1,
+    "clips": 0,
+    "latencyMs": 16.1,
+    "preRollDb": -128.7,
+    "seconds": 1.3
+   },
+   "voice.civ.defeat": {
+    "id": "voice.civ.defeat.01",
+    "peakDb": -12.7,
+    "rmsDb": -26.9,
+    "clips": 0,
+    "latencyMs": 19.3,
+    "preRollDb": -95.9,
+    "seconds": 1.81
+   },
+   "voice.civ.taunt": {
+    "id": "voice.civ.taunt.01",
+    "peakDb": -9.4,
+    "rmsDb": -26.2,
+    "clips": 0,
+    "latencyMs": 12.8,
+    "preRollDb": -118.4,
+    "seconds": 1.76
+   },
+   "music.stinger.success": {
+    "id": "music.stinger.success.01",
+    "peakDb": -9.8,
+    "rmsDb": -28.2,
+    "clips": 0,
+    "latencyMs": 14.9,
+    "preRollDb": -108.9,
+    "seconds": 4.23
+   },
+   "music.stinger.failure": {
+    "id": "music.stinger.failure.01",
+    "peakDb": -6.1,
+    "rmsDb": -27.4,
+    "clips": 0,
+    "latencyMs": 12.3,
+    "preRollDb": -180,
+    "seconds": 6.04
+   },
+   "music.stinger.mission_complete": {
+    "id": "music.stinger.mission_complete.01",
+    "peakDb": -7.6,
+    "rmsDb": -26.2,
+    "clips": 0,
+    "latencyMs": 15.5,
+    "preRollDb": -180,
+    "seconds": 8.03
+   },
+   "music.stinger.level_up": {
+    "id": "music.stinger.level_up.01",
+    "peakDb": -12.2,
+    "rmsDb": -32.4,
+    "clips": 0,
+    "latencyMs": 12,
+    "preRollDb": -180,
+    "seconds": 5.71
+   },
+   "amb.thunder.near": {
+    "id": "amb.thunder.near.01",
+    "peakDb": -4.2,
+    "rmsDb": -27.9,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -38.6,
+    "seconds": 6.04
+   },
+   "amb.thunder.far": {
+    "id": "amb.thunder.far.01",
+    "peakDb": -13.7,
+    "rmsDb": -30.8,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -31.2,
+    "seconds": 6.78
+   },
+   "amb.siren": {
+    "id": "amb.siren.01",
+    "peakDb": -14.2,
+    "rmsDb": -23,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -41.2,
+    "seconds": 4.78
+   },
+   "amb.siren_far": {
+    "id": "amb.siren_far.01",
+    "peakDb": -19.4,
+    "rmsDb": -28.2,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -41.5,
+    "seconds": 4.92
+   },
+   "amb.creak": {
+    "id": "amb.creak.01",
+    "peakDb": -20.6,
+    "rmsDb": -34.7,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -37,
+    "seconds": 1.95
+   },
+   "amb.clank": {
+    "id": "amb.clank.01",
+    "peakDb": -11.8,
+    "rmsDb": -32.2,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -45.3,
+    "seconds": 1.39
+   },
+   "amb.murmur": {
+    "id": "amb.murmur.01",
+    "peakDb": -19,
+    "rmsDb": -36.3,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -39.5,
+    "seconds": 5.67
+   },
+   "amb.bird": {
+    "id": "amb.bird.01",
+    "peakDb": -27,
+    "rmsDb": -41.9,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -39.8,
+    "seconds": 1.21
+   },
+   "amb.drip": {
+    "id": "amb.drip.01",
+    "peakDb": -17.8,
+    "rmsDb": -39.5,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -42.8,
+    "seconds": 1.35
+   },
+   "amb.wind_gust": {
+    "id": "amb.wind_gust.01",
+    "peakDb": -21.6,
+    "rmsDb": -37.4,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -41.7,
+    "seconds": 4.69
+   },
+   "amb.helicopter_far": {
+    "id": "amb.helicopter_far.01",
+    "peakDb": -14.6,
+    "rmsDb": -37.3,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -33.9,
+    "seconds": 8.03
+   },
+   "amb.pipe_knock": {
+    "id": "amb.pipe_knock.01",
+    "peakDb": -12.1,
+    "rmsDb": -33.5,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -44.7,
+    "seconds": 1.9
+   },
+   "amb.door_far": {
+    "id": "amb.door_far.01",
+    "peakDb": -15.9,
+    "rmsDb": -37.4,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -41.9,
+    "seconds": 1.86
+   },
+   "amb.cricket_burst": {
+    "id": "amb.cricket_burst.01",
+    "peakDb": -28.4,
+    "rmsDb": -45.8,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -43.2,
+    "seconds": 3.58
+   },
+   "amb.crow": {
+    "id": "amb.crow.01",
+    "peakDb": -15.6,
+    "rmsDb": -34.7,
+    "clips": 0,
+    "latencyMs": null,
+    "preRollDb": -40.1,
+    "seconds": 1.07
+   }
+  },
+  "environmentFloorDb": -35.8,
+  "latencyMs": {
+   "n": 158,
+   "min": 9,
+   "p50": 14.8,
+   "p95": 17.7,
+   "max": 34.6
+  }
+ },
+ "stress": {
+  "singleEvent": {
+   "limit": 5,
+   "maxSame": 5,
+   "started": 64,
+   "falses": 336,
+   "ms": 3,
+   "stolen": 59
+  },
+  "mixed": {
+   "calls": 700,
+   "started": 64,
+   "maxVoices": 48,
+   "maxIncludingFading": 64,
+   "cap": 48,
+   "ms": 4.099999999627471,
+   "dropped": {
+    "cooldown": 0,
+    "limit": 0,
+    "global": 972,
+    "cull": 0,
+    "missing": 0,
+    "notLoaded": 0,
+    "mute": 0
+   },
+   "stolen": 75,
+   "peakDb": -0.2,
+   "clips": 0,
+   "msPerCall": 0.006
+  },
+  "debris": {
+   "callsAdded": 100,
+   "piecesAdded": 100,
+   "voicesAdded": 5,
+   "msFor100": 0.2,
+   "peakDb": -5.6,
+   "clips": 0
+  },
+  "spatial": {
+   "near": {
+    "z": -3,
+    "result": "played",
+    "peakDb": -3.2
+   },
+   "mid": {
+    "z": -15,
+    "result": "played",
+    "peakDb": -13.2
+   },
+   "far": {
+    "z": -30,
+    "result": "played",
+    "peakDb": -19.1
+   },
+   "beyond": {
+    "z": -140,
+    "result": "dropped",
+    "peakDb": -111.6
+   }
+  },
+  "settings": {
+   "default": {
+    "peakDb": -3,
+    "rmsDb": -30.4
+   },
+   "master_half": {
+    "peakDb": -7,
+    "rmsDb": -34.6
+   },
+   "sfx_zero": {
+    "peakDb": -180,
+    "rmsDb": -180
+   },
+   "dynrange": {
+    "peakDb": -4,
+    "rmsDb": -30.9
+   }
+  }
+ },
+ "gameplay": {
+  "ui_hover_click_toggle": {
+   "peakDb": -6.4,
+   "clips": 0,
+   "played": {
+    "ui.nav": 1,
+    "ui.select": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "_start": {
+   "state": "play",
+   "hero": false,
+   "hp": 103,
+   "pos": [
+    -780,
+    0.49166666666666664,
+    109.5
+   ]
+  },
+  "footsteps_run": {
+   "peakDb": -8.4,
+   "clips": 0,
+   "played": {
+    "step.concrete.walk": 9,
+    "step.concrete.land": 1,
+    "ui.select": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "footsteps_sprint": {
+   "peakDb": -9.7,
+   "clips": 0,
+   "played": {
+    "step.concrete.walk": 4
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "jump_and_land": {
+   "peakDb": -5.9,
+   "clips": 0,
+   "played": {
+    "move.jump": 1,
+    "step.concrete.land": 1,
+    "voice.hero.effort": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "melee_hits_and_ko": {
+   "peakDb": -2.7,
+   "clips": 0,
+   "played": {
+    "combat.hit.light": 1,
+    "combat.hit.heavy": 1,
+    "combat.hit.finisher": 1,
+    "combat.enemy_hurt": 2,
+    "combat.enemy_ko": 1,
+    "voice.thug.hurt": 2,
+    "voice.thug.defeat": 1,
+    "voice.thug.taunt": 1,
+    "voice.civ.surprise": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "player_hurt": {
+   "peakDb": -3.7,
+   "clips": 0,
+   "played": {
+    "combat.player_hurt": 1,
+    "voice.hero.hurt": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "powers_and_dash": {
+   "peakDb": -3.3,
+   "clips": 0,
+   "played": {
+    "power.zap": 1,
+    "power.boom": 1,
+    "power.freeze": 1,
+    "power.phase": 1,
+    "power.dash": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "crash_and_debris": {
+   "peakDb": -4.5,
+   "clips": 0,
+   "played": {
+    "plastic.hit.xs": 4,
+    "plastic.scatter.m": 1,
+    "plastic.scatter.l": 1,
+    "impact.concrete.l": 1,
+    "impact.shatter": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "explosion": {
+   "peakDb": -5,
+   "clips": 0,
+   "played": {
+    "world.explosion.l": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "stingers": {
+   "peakDb": -5.8,
+   "clips": 0,
+   "played": {
+    "voice.hero.success": 1,
+    "voice.hero.defeat": 1,
+    "music.stinger.success": 1,
+    "music.stinger.failure": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "pickup_and_interact": {
+   "peakDb": -8.2,
+   "clips": 0,
+   "played": {
+    "interact.pickup": 1,
+    "interact.unlock": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "traffic_passby": {
+   "peakDb": -22.5,
+   "clips": 0,
+   "played": {},
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0,
+   "engine": {
+    "carSpawned": true,
+    "samples": 44,
+    "withEngine": 44,
+    "maxEngines": 5,
+    "dopplerMin": 0.934,
+    "dopplerMax": 1.0427,
+    "rpmStart": 0.108,
+    "rpmMax": 0.883,
+    "minDistM": 9.1
+   }
+  },
+  "car_thrown_crash": {
+   "peakDb": -9,
+   "clips": 0,
+   "played": {
+    "plastic.scatter.s": 1,
+    "impact.concrete.m": 1,
+    "vehicle.crash.m": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "civilian_flee_voice": {
+   "peakDb": -21.8,
+   "clips": 0,
+   "played": {
+    "voice.civ.surprise": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "enemy_taunt_voice": {
+   "peakDb": -7.4,
+   "clips": 0,
+   "played": {
+    "voice.thug.taunt": 1,
+    "voice.civ.surprise": 1
+   },
+   "legacyCalls": 0,
+   "notLoaded": 0,
+   "missing": 0
+  },
+  "context": {
+   "outdoorHz": 20000,
+   "indoorHz": 660.7239990234375,
+   "space": "street"
+  }
+ },
+ "ambience": {
+  "present": true,
+  "layers": {
+   "bed_city_day": {
+    "id": "amb.bed.city_day.01",
+    "seconds": 40,
+    "lufsI": -33.1,
+    "seamJump": 1.2578355631416895,
+    "seamDb": 0.12080732297389792
+   },
+   "bed_city_night": {
+    "id": "amb.bed.city_night.01",
+    "seconds": 40,
+    "lufsI": -33.1,
+    "seamJump": 0.6613803724252334,
+    "seamDb": -0.20272312647263813
+   },
+   "traffic": {
+    "id": "amb.traffic.01",
+    "seconds": 32,
+    "lufsI": -36.1,
+    "seamJump": 2.0940668203711925,
+    "seamDb": 0.06950025355544284
+   },
+   "wind_low": {
+    "id": "amb.wind_low.01",
+    "seconds": 32,
+    "lufsI": -36.1,
+    "seamJump": 0.5008537789838445,
+    "seamDb": -0.00601537367618135
+   },
+   "wind_high": {
+    "id": "amb.wind_high.01",
+    "seconds": 32,
+    "lufsI": -36,
+    "seamJump": 0.9701831549900823,
+    "seamDb": 0.3367122347393034
+   },
+   "rain_light": {
+    "id": "amb.rain_light.01",
+    "seconds": 30,
+    "lufsI": -35.8,
+    "seamJump": 0.38639087443985026,
+    "seamDb": -0.15335292881176962
+   },
+   "rain_heavy": {
+    "id": "amb.rain_heavy.01",
+    "seconds": 30,
+    "lufsI": -36.1,
+    "seamJump": 1.5602600853952555,
+    "seamDb": -0.008780013397391782
+   },
+   "room_tone": {
+    "id": "amb.room_tone.01",
+    "seconds": 24,
+    "lufsI": -36.1,
+    "seamJump": 2.273187947421937,
+    "seamDb": -0.009977370049792555
+   },
+   "hum": {
+    "id": "amb.hum.01",
+    "seconds": 24,
+    "lufsI": -36.1,
+    "seamJump": 1.0148617726106315,
+    "seamDb": -0.0632531200786192
+   },
+   "machinery": {
+    "id": "amb.machinery.01",
+    "seconds": 32,
+    "lufsI": -36,
+    "seamJump": 0.0286310507390491,
+    "seamDb": 0.11855498223633924
+   }
+  },
+  "states": {
+   "city_day": {
+    "peakDb": -17.4,
+    "rmsDb": -29.6,
+    "clips": 0,
+    "active": {
+     "bed_city_day": 1,
+     "traffic": 0.8,
+     "wind_low": 0.275,
+     "wind_high": 0.018
+    },
+    "loopEnds": {
+     "bed_city_day": 40,
+     "traffic": 32,
+     "wind_low": 32,
+     "wind_high": 32
+    }
+   },
+   "city_night": {
+    "peakDb": -17.4,
+    "rmsDb": -29.1,
+    "clips": 0,
+    "active": {
+     "bed_city_day": 0,
+     "traffic": 0.8,
+     "wind_low": 0.275,
+     "wind_high": 0.018,
+     "bed_city_night": 1
+    },
+    "loopEnds": {
+     "bed_city_day": 40,
+     "traffic": 32,
+     "wind_low": 32,
+     "wind_high": 32,
+     "bed_city_night": 40
+    }
+   },
+   "fast_wind": {
+    "peakDb": -17.9,
+    "rmsDb": -31.4,
+    "clips": 0,
+    "active": {
+     "bed_city_day": 0.3,
+     "traffic": 0.24,
+     "wind_low": 0.77,
+     "wind_high": 0.9,
+     "bed_city_night": 0
+    },
+    "loopEnds": {
+     "bed_city_day": 40,
+     "traffic": 32,
+     "wind_low": 32,
+     "wind_high": 32,
+     "bed_city_night": 40
+    }
+   },
+   "rain_light": {
+    "peakDb": -14.2,
+    "rmsDb": -29,
+    "clips": 0,
+    "active": {
+     "bed_city_day": 1,
+     "traffic": 0.8,
+     "wind_low": 0.275,
+     "wind_high": 0.018,
+     "bed_city_night": 0,
+     "rain_light": 0.8,
+     "rain_heavy": 0.077
+    },
+    "loopEnds": {
+     "bed_city_day": 40,
+     "traffic": 32,
+     "wind_low": 32,
+     "wind_high": 32,
+     "bed_city_night": 40,
+     "rain_light": 30,
+     "rain_heavy": 30
+    }
+   },
+   "rain_heavy": {
+    "peakDb": -15.6,
+    "rmsDb": -29,
+    "clips": 0,
+    "active": {
+     "bed_city_day": 1,
+     "traffic": 0.8,
+     "wind_low": 0.275,
+     "wind_high": 0.018,
+     "bed_city_night": 0,
+     "rain_light": 0.4,
+     "rain_heavy": 1
+    },
+    "loopEnds": {
+     "bed_city_day": 40,
+     "traffic": 32,
+     "wind_low": 32,
+     "wind_high": 32,
+     "bed_city_night": 40,
+     "rain_light": 30,
+     "rain_heavy": 30
+    }
+   },
+   "indoor_room": {
+    "peakDb": -22,
+    "rmsDb": -33.5,
+    "clips": 0,
+    "active": {
+     "bed_city_day": 0.06,
+     "traffic": 0.032,
+     "wind_low": 0.018,
+     "wind_high": 0,
+     "bed_city_night": 0,
+     "rain_light": 0,
+     "rain_heavy": 0,
+     "room_tone": 0.9,
+     "hum": 0.55
+    },
+    "loopEnds": {
+     "bed_city_day": 40,
+     "traffic": 32,
+     "wind_low": 32,
+     "wind_high": 32,
+     "bed_city_night": 40,
+     "rain_light": 30,
+     "rain_heavy": 30,
+     "room_tone": 24,
+     "hum": 24
+    }
+   },
+   "indoor_machinery": {
+    "peakDb": -17.3,
+    "rmsDb": -30.4,
+    "clips": 0,
+    "active": {
+     "bed_city_day": 0.06,
+     "traffic": 0.032,
+     "wind_low": 0.018,
+     "wind_high": 0,
+     "bed_city_night": 0,
+     "rain_light": 0,
+     "rain_heavy": 0,
+     "room_tone": 0.9,
+     "hum": 0.55,
+     "machinery": 0.8
+    },
+    "loopEnds": {
+     "bed_city_day": 40,
+     "traffic": 32,
+     "wind_low": 32,
+     "wind_high": 32,
+     "bed_city_night": 40,
+     "rain_light": 30,
+     "rain_heavy": 30,
+     "room_tone": 24,
+     "hum": 24,
+     "machinery": 32
+    }
+   }
+  }
+ },
+ "music": {
+  "present": true,
+  "states": {
+   "menu": {
+    "peakDb": -15,
+    "rmsDb": -29.5,
+    "clips": 0,
+    "stems": 8,
+    "decodeWaitMs": 202,
+    "wasDecodedBefore": false,
+    "legacyFallbackWhileDecoding": true,
+    "dropDb": -1.7
+   },
+   "explore_day": {
+    "peakDb": -15.4,
+    "rmsDb": -28.3,
+    "clips": 0,
+    "stems": 8,
+    "decodeWaitMs": 0,
+    "wasDecodedBefore": true,
+    "legacyFallbackWhileDecoding": false,
+    "dropDb": -3.1
+   },
+   "explore_night": {
+    "peakDb": -14.7,
+    "rmsDb": -28.7,
+    "clips": 0,
+    "stems": 8,
+    "decodeWaitMs": 208,
+    "wasDecodedBefore": false,
+    "legacyFallbackWhileDecoding": false,
+    "dropDb": -1.4
+   },
+   "tension": {
+    "peakDb": -10.6,
+    "rmsDb": -27.8,
+    "clips": 0,
+    "stems": 8,
+    "decodeWaitMs": 258,
+    "wasDecodedBefore": false,
+    "legacyFallbackWhileDecoding": false,
+    "dropDb": -5.7
+   },
+   "combat": {
+    "peakDb": -15.9,
+    "rmsDb": -28.3,
+    "clips": 0,
+    "stems": 8,
+    "decodeWaitMs": 0,
+    "wasDecodedBefore": true,
+    "legacyFallbackWhileDecoding": false,
+    "dropDb": -2.7
+   },
+   "boss": {
+    "peakDb": -16.5,
+    "rmsDb": -28.4,
+    "clips": 0,
+    "stems": 8,
+    "decodeWaitMs": 209,
+    "wasDecodedBefore": false,
+    "legacyFallbackWhileDecoding": false,
+    "dropDb": -2
+   },
+   "story": {
+    "peakDb": -16.8,
+    "rmsDb": -29.1,
+    "clips": 0,
+    "stems": 8,
+    "decodeWaitMs": 202,
+    "wasDecodedBefore": false,
+    "legacyFallbackWhileDecoding": false,
+    "dropDb": -1.6
+   },
+   "credits": {
+    "peakDb": -21.4,
+    "rmsDb": -32.8,
+    "clips": 0,
+    "stems": 1,
+    "decodeWaitMs": 206,
+    "wasDecodedBefore": false,
+    "legacyFallbackWhileDecoding": false,
+    "dropDb": -2
+   }
+  },
+  "transitions": {
+   "explore_day->combat": {
+    "startsAfterMs": 1307,
+    "barsFromOldStart": 3,
+    "onBarLine": true,
+    "dropDb": -3.5,
+    "peakDb": -12.6,
+    "clips": 0,
+    "legacy": null,
+    "decodedBefore": true
+   },
+   "combat->explore_day": {
+    "startsAfterMs": 1502,
+    "barsFromOldStart": 6,
+    "onBarLine": true,
+    "dropDb": -4.6,
+    "peakDb": -13.2,
+    "clips": 0,
+    "legacy": null,
+    "decodedBefore": true
+   }
+  },
+  "intensity": {
+   "0.05": {
+    "rmsDb": -34.4,
+    "peakDb": -23.8,
+    "stemGains": {
+     "pad": 1,
+     "bass": 0.006,
+     "pulse": 0.006,
+     "strings": 0.006,
+     "brass": 0.001,
+     "perc_light": 0.006,
+     "perc_heavy": 0,
+     "lead": 0
+    },
+    "audibleStems": 1
+   },
+   "0.5": {
+    "rmsDb": -27,
+    "peakDb": -15,
+    "stemGains": {
+     "pad": 1,
+     "bass": 0.994,
+     "pulse": 0.994,
+     "strings": 0.994,
+     "brass": 0,
+     "perc_light": 0.839,
+     "perc_heavy": 0,
+     "lead": 0
+    },
+    "audibleStems": 5
+   },
+   "0.95": {
+    "rmsDb": -26,
+    "peakDb": -10.9,
+    "stemGains": {
+     "pad": 1,
+     "bass": 1,
+     "pulse": 1,
+     "strings": 1,
+     "brass": 0.994,
+     "perc_light": 0.999,
+     "perc_heavy": 0.994,
+     "lead": 0.994
+    },
+    "audibleStems": 8
+   }
+  },
+  "rmsSpreadDb": 5,
+  "worstCase": {
+   "peakDb": -1.2,
+   "clips": 0
+  },
+  "stingers": {
+   "success": {
+    "returned": true,
+    "peakDb": -6.6,
+    "clips": 0,
+    "duckGainAt350ms": 0.4
+   },
+   "failure": {
+    "returned": true,
+    "peakDb": -6.7,
+    "clips": 0,
+    "duckGainAt350ms": 0.4
+   },
+   "mission_complete": {
+    "returned": true,
+    "peakDb": -7.1,
+    "clips": 0,
+    "duckGainAt350ms": 0.4
+   },
+   "level_up": {
+    "returned": true,
+    "peakDb": -6.8,
+    "clips": 0,
+    "duckGainAt350ms": 0.4
+   }
+  },
+  "memory": {
+   "decodedPieces": {
+    "explore_day": 8,
+    "story": 8
+   },
+   "mb": 99
+  },
+  "credits": {
+   "started": true,
+   "startMs": 202,
+   "loopSeconds": 129.23,
+   "peakDb": -16,
+   "backToMenu": {
+    "clicked": true,
+    "name": "menu",
+    "base": "menu",
+    "waitMs": 204
+   }
+  }
+ },
+ "vehicles": {
+  "present": true,
+  "engines": {
+   "car": {
+    "layers": 4,
+    "dominantLayersSeen": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "peakDb": -20,
+    "clips": 0,
+    "lowBandCentroidHzPerFifth": [
+     231,
+     238,
+     289,
+     385,
+     441
+    ],
+    "zcrPerFifth": [
+     682,
+     603,
+     769,
+     1155,
+     1438
+    ],
+    "dropDb": -2.6,
+    "samples": 200
+   },
+   "heavy": {
+    "layers": 4,
+    "dominantLayersSeen": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "peakDb": -19.9,
+    "clips": 0,
+    "lowBandCentroidHzPerFifth": [
+     151,
+     167,
+     160,
+     181,
+     208
+    ],
+    "zcrPerFifth": [
+     425,
+     556,
+     695,
+     989,
+     1070
+    ],
+    "dropDb": -2.2,
+    "samples": 200
+   }
+  },
+  "limits": {
+   "simultaneous": 5,
+   "max": 5,
+   "autoStop": {
+    "before": 1,
+    "after": 0
+   },
+   "sfxZero": {
+    "r": null,
+    "n": 0
+   }
+  },
+  "leftover": {
+   "before": 0,
+   "after": 0
+  },
+  "load": {
+   "lowDb": -35.5,
+   "highDb": -28.4
+  },
+  "surfaces": {
+   "asphalt": {
+    "rmsDb": -33.2,
+    "layerActive": true,
+    "gain": 0.9
+   },
+   "gravel": {
+    "rmsDb": -34.5,
+    "layerActive": true,
+    "gain": 0.9
+   },
+   "wet": {
+    "rmsDb": -33.9,
+    "layerActive": true,
+    "gain": 0.9
+   }
+  },
+  "brake": {
+   "squealGain": 1,
+   "peakDb": -24.6
+  }
+ },
+ "voice": {
+  "present": true,
+  "types": [
+   "hero",
+   "thug",
+   "civ"
+  ],
+  "expressions": [
+   "effort",
+   "hurt",
+   "surprise",
+   "success",
+   "defeat",
+   "taunt"
+  ],
+  "events": 18,
+  "variationsPerEvent": 4,
+  "captions": true,
+  "slider": {
+   "backgroundRmsDb": -180,
+   "backgroundPeakDb": -180,
+   "voiceZeroRmsDb": -180,
+   "voiceOnRmsDb": -25.9,
+   "voiceZeroPeakDb": -180,
+   "voiceOnPeakDb": -9
+  }
+ },
+ "consoleErrors": [],
+ "consoleWarnings": [
+  "The ScriptProcessorNode is deprecated. Use AudioWorkletNode instead. (https://bit.ly/audio-worklet)"
+ ],
+ "finalStats": {
+  "dropped": {
+   "cooldown": 0,
+   "limit": 0,
+   "global": 972,
+   "cull": 1,
+   "missing": 0,
+   "notLoaded": 0,
+   "mute": 0
+  },
+  "stolen": 75,
+  "legacy": 0,
+  "peakActive": 64,
+  "debris": {
+   "calls": 101,
+   "pieces": 160,
+   "voices": 10
+  },
+  "maxVoices": 48
+ },
+ "analysis": {
+  "files": 233,
+  "worstTruePeakDb": -0.2,
+  "worstFile": "scenarios/stress_700.wav",
+  "over0dBTP": 0
+ },
+ "finishedAt": "2026-12-11T23:50:17.170Z",
+ "pass": true
+}

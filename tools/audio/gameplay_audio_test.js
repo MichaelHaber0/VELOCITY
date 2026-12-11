@@ -502,15 +502,16 @@ const meanDb = (env, a, b) => { const e = env.slice(a, b); return db(Math.sqrt(e
     R.voice.captions = !!(M.voice && M.voice.captions); log(`voices: ${types.length} types x ${exprs.length} expressions = ${vn.length} events, >= ${R.voice.variationsPerEvent} variations each (every event is also triggered in the sweep above)`);
     if (types.length < 3 || exprs.length < 6) fail(`voice set incomplete: ${types.join(',')} / ${exprs.join(',')}`);
     // voices honour the voice slider, not the sfx slider
-    await evalp(() => { GAME.Settings.voice = 0; GAME.Snd.applyVolumes(); }); await page.waitForTimeout(3000);   // bus ramp and any tails drain first
-    const base = await cap(1.0, () => true, null);   // same conditions, nothing triggered: whatever else is audible (ambience beds, tails); measured first so it is the loudest floor of the three
+    await evalp(() => { GAME.Settings.voice = 0; GAME.Settings.amb = 0; GAME.Snd.applyVolumes(); GAME.Snd.ambience(0, 0, 0); GAME.Snd.music.stop(0); }); await page.waitForTimeout(4000);   // voice slider 0 and, as for the idle/sweep measurements, the ambience bed silenced (it is non-stationary and was the dominant confound in earlier runs: -47..-51 dBFS); bus ramps and tails drain first
+    const base = await cap(1.0, () => true, null);   // same conditions, nothing triggered (must itself be silent: nothing else is playing)
     const vs0 = await cap(1.0, (S) => { S.voice('hero', 'hurt', null, { noCooldown: true }); return true; }, null);
     await evalp(() => { GAME.Settings.voice = 0.9; GAME.Snd.applyVolumes(); }); await page.waitForTimeout(400);
     const vs1 = await cap(1.0, (S) => { S.voice('hero', 'hurt', null, { noCooldown: true }); return true; }, null);
-    R.voice.slider = { backgroundRmsDb: +db(base.rms).toFixed(1), voiceZeroRmsDb: +db(vs0.rms).toFixed(1), voiceOnRmsDb: +db(vs1.rms).toFixed(1), voiceZeroPeakDb: +db(vs0.pk).toFixed(1), voiceOnPeakDb: +db(vs1.pk).toFixed(1) };
+    R.voice.slider = { backgroundRmsDb: +db(base.rms).toFixed(1), backgroundPeakDb: +db(base.pk).toFixed(1), voiceZeroRmsDb: +db(vs0.rms).toFixed(1), voiceOnRmsDb: +db(vs1.rms).toFixed(1), voiceZeroPeakDb: +db(vs0.pk).toFixed(1), voiceOnPeakDb: +db(vs1.pk).toFixed(1) };
     log(`  voice slider (rms over 1 s): background ${R.voice.slider.backgroundRmsDb}, slider 0 -> ${R.voice.slider.voiceZeroRmsDb}, slider 0.9 -> ${R.voice.slider.voiceOnRmsDb} dBFS`);
-    if (!(vs0.rms <= base.rms * 1.2)) fail(`voice slider at 0 still lets the voice through (rms ${R.voice.slider.voiceZeroRmsDb} dBFS vs ${R.voice.slider.backgroundRmsDb} dBFS background)`); if (!(vs1.rms > base.rms * 3)) fail('voice does not rise above the background with the slider on');
-    await evalp(() => { GAME.Settings.voice = 0.9; GAME.Snd.applyVolumes(); });
+    if (db(base.pk) > T.idleFloorDb) fail(`voice slider test: background not silent (${R.voice.slider.backgroundPeakDb} dBFS peak), measurement would be confounded`);
+    if (db(vs0.pk) > T.idleFloorDb) fail(`voice slider at 0 still lets the voice through (peak ${R.voice.slider.voiceZeroPeakDb} dBFS, rms ${R.voice.slider.voiceZeroRmsDb} dBFS; silence threshold ${T.idleFloorDb} dBFS)`); if (!(vs1.rms > base.rms * 3) || db(vs1.pk) < T.minPeakDb) fail('voice does not rise above the background with the slider on');
+    await evalp(() => { GAME.Settings.voice = 0.9; GAME.Settings.amb = 0.8; GAME.Snd.applyVolumes(); });
   } else warn('manifest has no voice events yet');
 
   // ---------------------------------------------------------------- 6. errors
