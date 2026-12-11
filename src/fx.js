@@ -108,9 +108,15 @@ const FX = {
     // fires
     for (const f of this.fires) { if (!f.on) continue; f.t += dt; if (Math.random() < dt * 40 * f.size) this.emit(f.p.x + rnd(-0.6, 0.6) * f.size, f.p.y, f.p.z + rnd(-0.6, 0.6) * f.size, rnd(-0.3, 0.3), rnd(2, 4.5), rnd(-0.3, 0.3), 1, rnd(0.35, 0.65), 0.1, 0.9, 0.7 * f.size, rnd(0.5, 0.9), -0.5); if (Math.random() < dt * 8 * f.size) this.smoke(f.p.clone().add(new V3(0, 2, 0)), 1, 1.8 * f.size, 0x222222, 2.4); }
     if (this.fires.length > 60) this.fires = this.fires.filter((f) => f.on);
+    this.swooshLines(Player.swoosh || 0, Player.swooshSide || 1, G.time || 0);
     this.shake = Math.max(0, this.shake - dt * 2.5); this.flash = Math.max(0, this.flash - dt * 1.8);
     // floating text
     for (let i = this.texts.length - 1; i >= 0; i--) { const o = this.texts[i]; o.t += dt; o.p.y += o.vy * dt; if (o.t > 1.1) { o.el.remove(); this.texts.splice(i, 1); continue; } const v = o.p.clone().project(G.camera); if (v.z > 1) { o.el.style.display = 'none'; continue; } o.el.style.display = 'block'; o.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px,${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`; o.el.style.opacity = String(1 - o.t / 1.1); }
+  },
+  swooshLines(k, side, time) { // horizontal light streaks sweeping opposite to a sideways super-speed whip
+    const c = this.slCanvas, g = this.slCtx; if (!c) return; if (k <= 0.03) { if (this._slOn) { g.clearRect(0, 0, c.width, c.height); this._slOn = false; } return; }
+    this._slOn = true; const w = c.width = innerWidth, h = c.height = innerHeight; g.clearRect(0, 0, w, h); g.lineCap = 'round'; const n = Math.floor((Game.perfLight ? 10 : 18) + k * (Game.perfLight ? 8 : 26)) * Settings.motion;
+    for (let i = 0; i < n; i++) { const y = ((i * 0.6180339 + 0.113 * i * i) % 1) * h, len = w * (0.18 + ((i * 0.37) % 1) * 0.5) * (0.4 + k), sp = 2.4 + (i % 5) * 0.55, x = (((time * sp * -side + i * 0.173) % 1) + 1) % 1 * w * 1.5 - w * 0.25; const al = (0.16 + 0.42 * ((i % 4) / 3)) * Math.min(1, k * 1.3), gr = g.createLinearGradient(x, 0, x - side * len, 0); gr.addColorStop(0, `rgba(225,245,255,${al})`); gr.addColorStop(1, 'rgba(225,245,255,0)'); g.strokeStyle = gr; g.lineWidth = 1.2 + (i % 4) * 0.9; g.beginPath(); g.moveTo(x, y); g.lineTo(x - side * len, y); g.stroke(); }
   },
   drawSpeedLines(speedN, time) {
     const c = this.slCanvas, g = this.slCtx; const w = c.width = innerWidth, h = c.height = innerHeight; g.clearRect(0, 0, w, h);

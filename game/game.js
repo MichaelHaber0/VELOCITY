@@ -1096,6 +1096,7 @@
         if (Math.random() < dt * 8 * f.size) this.smoke(f.p.clone().add(new V3(0, 2, 0)), 1, 1.8 * f.size, 2236962, 2.4);
       }
       if (this.fires.length > 60) this.fires = this.fires.filter((f) => f.on);
+      this.swooshLines(Player.swoosh || 0, Player.swooshSide || 1, G.time || 0);
       this.shake = Math.max(0, this.shake - dt * 2.5);
       this.flash = Math.max(0, this.flash - dt * 1.8);
       for (let i = this.texts.length - 1; i >= 0; i--) {
@@ -1115,6 +1116,34 @@
         o.el.style.display = "block";
         o.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px,${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`;
         o.el.style.opacity = String(1 - o.t / 1.1);
+      }
+    },
+    swooshLines(k, side, time) {
+      const c = this.slCanvas, g = this.slCtx;
+      if (!c) return;
+      if (k <= 0.03) {
+        if (this._slOn) {
+          g.clearRect(0, 0, c.width, c.height);
+          this._slOn = false;
+        }
+        return;
+      }
+      this._slOn = true;
+      const w = c.width = innerWidth, h = c.height = innerHeight;
+      g.clearRect(0, 0, w, h);
+      g.lineCap = "round";
+      const n = Math.floor((Game.perfLight ? 10 : 18) + k * (Game.perfLight ? 8 : 26)) * Settings.motion;
+      for (let i = 0; i < n; i++) {
+        const y = (i * 0.6180339 + 0.113 * i * i) % 1 * h, len = w * (0.18 + i * 0.37 % 1 * 0.5) * (0.4 + k), sp = 2.4 + i % 5 * 0.55, x = ((time * sp * -side + i * 0.173) % 1 + 1) % 1 * w * 1.5 - w * 0.25;
+        const al = (0.16 + 0.42 * (i % 4 / 3)) * Math.min(1, k * 1.3), gr = g.createLinearGradient(x, 0, x - side * len, 0);
+        gr.addColorStop(0, `rgba(225,245,255,${al})`);
+        gr.addColorStop(1, "rgba(225,245,255,0)");
+        g.strokeStyle = gr;
+        g.lineWidth = 1.2 + i % 4 * 0.9;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x - side * len, y);
+        g.stroke();
       }
     },
     drawSpeedLines(speedN, time) {
@@ -4883,7 +4912,7 @@
       const mode = a.mode;
       let bob = 0, rootPitch = 0, rootRoll = 0, rootYaw = 0, rootY = 0, k = 16;
       const spdN = a.spdN, freq = 2.2 + a.spd * 0.55;
-      const ph = a.runPh = (a.runPh || 0) + dt * (mode === "run" ? clamp(freq, 2.2, 15) : 0) * Math.PI * 2 * 0.5;
+      const ph = a.runPh = (a.runPh || 0) + dt * (mode === "run" ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : 0) * Math.PI * 2 * 0.5;
       const sw = Math.sin(ph), co = Math.cos(ph);
       const br = Math.sin(a.phase * 1.8) * 0.02;
       T0.pelvisX = 0;
@@ -4949,6 +4978,22 @@
           T0.spineX = run ? 0.12 + n * 0.3 : 0.03;
           T0.spineY = sw * (run ? 0.15 : 0.06);
           bob = Math.abs(co) * (run ? 0.06 : 0.02);
+        }
+        if (h.hero && (a.swoosh || 0) > 0.05) {
+          const w = clamp(a.swoosh * 1.4, 0, 1), L = (x, y) => lerp(x, y, w);
+          T0.lLh = L(T0.lLh, 0.35);
+          T0.lRh = L(T0.lRh, -0.25);
+          T0.lLk = L(T0.lLk, 0.15);
+          T0.lRk = L(T0.lRk, 0.55);
+          T0.aLsx = L(T0.aLsx, 1.5);
+          T0.aRsx = L(T0.aRsx, 1.5);
+          T0.aLsz = L(T0.aLsz, 0.1);
+          T0.aRsz = L(T0.aRsz, -0.1);
+          T0.aLe = L(T0.aLe, -0.1);
+          T0.aRe = L(T0.aRe, -0.1);
+          T0.spineX = L(T0.spineX, 1.15);
+          T0.headX = L(T0.headX, -0.9);
+          rootRoll = (a.side || 0) * 0;
         }
       } else if (mode === "air") {
         const up = a.vy > 0;
@@ -5284,7 +5329,7 @@
       }
       const sN = P.speedN, tgt = this.tgt.set(P.pos.x, P.pos.y + (P.sliding ? 0.9 : 1.5), P.pos.z);
       this.kick = (this.kick || 0) * Math.exp(-dt * 5.5);
-      this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === "wallrun" ? 6 : 0) + this.kick, 7, dt);
+      this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.swoosh || 0) * 8 + (P.vision ? -8 : 0) + (P.mode === "wallrun" ? 6 : 0) + this.kick, 7, dt);
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
       const cy = Math.cos(this.pitch), fwd = new V3(-Math.sin(this.yaw) * cy, -Math.sin(this.pitch), -Math.cos(this.yaw) * cy);
@@ -5343,7 +5388,7 @@
       const look = this.lookOverride || cam.position.clone().add(fwd);
       cam.lookAt(look);
       this.roll = damp(this.roll, P.mode === "dodge" ? P.dodgeSide * 0.12 : P.sliding ? 0.05 : 0, 8, dt);
-      cam.rotateZ(this.roll + (this.fp ? -(this.fpLean || 0) : 0) + (P.mode === "crash" ? Math.sin(G.time * 30) * 0.05 : 0));
+      cam.rotateZ(this.roll + (P.swooshRoll || 0) + (this.fp ? -(this.fpLean || 0) : 0) + (P.mode === "crash" ? Math.sin(G.time * 30) * 0.05 : 0));
     }
   };
   Object.defineProperty(Cam, "fp", { get() {
@@ -6480,6 +6525,11 @@
       a.spd = this.speed;
       a.spdN = this.speedN;
       a.vy = this.vel.y;
+      a.swoosh = this.swoosh || 0;
+      {
+        const w = a.swoosh;
+        g.scale.set(1 - 0.12 * w, 1 - 0.12 * w, 1 + 0.5 * w);
+      }
       let mode = "idle";
       if (this.downed) mode = "ko";
       else if (this.mode === "crash") mode = "crash";
@@ -6514,7 +6564,66 @@
       Char.animate(h, dt);
       if (this.phaseT > 0) this.phaseT -= dt;
     },
+    // "Swoosh": at super speed, sideways travel / sharp direction changes read as a streak (afterimages + light ribbon + camera bank) instead of a run cycle. Straight-line running is unchanged.
+    updateSwoosh(dt) {
+      const v = this.vel, hs = Math.hypot(v.x, v.z);
+      let tgt = 0, lat = 0;
+      if (this.hero && !this.swim && this.mode !== "wallrun" && this.mode !== "crash" && this.mode !== "dash" && !this.downed && this.speedN > 0.42 && hs > 18) {
+        const ang = Math.atan2(v.x, v.z), dA = this._swAng === void 0 ? 0 : Math.atan2(Math.sin(ang - this._swAng), Math.cos(ang - this._swAng));
+        this._swAng = ang;
+        const turn = Math.abs(dA) / Math.max(dt, 1e-3);
+        lat = (v.x * Math.cos(this.yaw) - v.z * Math.sin(this.yaw)) / hs;
+        if (Math.abs(lat) > 0.12) this.swooshSide = Math.sign(lat);
+        else if (dA) this.swooshSide = -Math.sign(dA);
+        if (Math.abs(lat) > 0.32 || turn > 1.4) tgt = clamp(Math.max((Math.abs(lat) - 0.2) * 1.7, turn / 3.5), 0, 1);
+      } else this._swAng = void 0;
+      const prev = this.swoosh || 0;
+      this.swoosh = damp(prev, tgt, tgt > prev ? 16 : 5, dt);
+      if (this.swoosh < 3e-3) this.swoosh = 0;
+      const s = this.swoosh;
+      this.swooshRoll = damp(this.swooshRoll || 0, -(this.swooshSide || 1) * 0.15 * s, 10, dt);
+      if (!this.swHist) {
+        this.swHist = [];
+        this.swT = 0;
+        this.swGT = 0;
+        this.swCD = 0;
+        this.swLast = null;
+      }
+      this.swT -= dt;
+      if (this.swT <= 0) {
+        this.swT = 0.05;
+        this.swHist.push(this.pos.clone());
+        if (this.swHist.length > 4) this.swHist.shift();
+      }
+      this.swCD -= dt;
+      const col = new C3(G.prog.app.lightning).getHex(), chest = (q) => q.clone().add(new V3(0, 1.1, 0));
+      if (prev < 0.45 && s >= 0.45 && this.swCD <= 0) {
+        this.swCD = 0.3;
+        Snd.sfx("whoosh", 0.9);
+        Cam.kick = Math.max(Cam.kick || 0, 7);
+        const a = this.swHist[0] || this.pos;
+        FX.bolt(chest(a), chest(this.pos), 16777215, 0.28, 0.06);
+        FX.bolt(chest(a), chest(this.pos), col, 0.4, 0.12);
+        FX.ring(this.pos, col, 4.5, 0.35, 0.1);
+        FX.burst(chest(this.pos), col, 10, 5, 0.14, 0.3);
+        if (!Game.perfLight) for (let i = 0; i < 4; i++) this.addGhost(col, 0.5 - i * 0.08, i * 0.035);
+      }
+      if (s > 0.35) {
+        this.swGT -= dt;
+        if (this.swGT <= 0) {
+          this.swGT = 0.04;
+          const a = this.swLast || this.swHist[0] || this.pos;
+          if (a.distanceTo(this.pos) > 0.6) {
+            FX.bolt(chest(a), chest(this.pos), 16777215, 0.16 + 0.1 * s, 0.05);
+            FX.bolt(chest(a).add(new V3(0, 0.25, 0)), chest(this.pos).add(new V3(0, 0.25, 0)), col, 0.22, 0.08);
+          }
+          this.swLast = this.pos.clone();
+          if (!Game.perfLight && Math.random() < 0.6) this.addGhost(col, 0.32 * s);
+        }
+      } else this.swLast = null;
+    },
     updateEffects(dt, st) {
+      this.updateSwoosh(dt);
       const p = this.pos, hero = this.hero, col = new C3(G.prog.app.lightning).getHex();
       if (this.speed > 3 && this.grounded && !this.sliding && !this.swim) {
         this.stepT -= dt * Math.max(1, this.speed * 0.12);

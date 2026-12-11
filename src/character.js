@@ -451,7 +451,7 @@ const Char = {
     const a = h.a, c = h.cur; a.phase += dt; const T0 = {};
     const set = (k, v) => (T0[k] = v);
     const B = h.B; const mode = a.mode; let bob = 0, rootPitch = 0, rootRoll = 0, rootYaw = 0, rootY = 0, k = 16;
-    const spdN = a.spdN, freq = 2.2 + a.spd * 0.55; const ph = a.runPh = (a.runPh || 0) + dt * (mode === 'run' ? clamp(freq, 2.2, 15) : 0) * Math.PI * 2 * 0.5;
+    const spdN = a.spdN, freq = 2.2 + a.spd * 0.55; const ph = a.runPh = (a.runPh || 0) + dt * (mode === 'run' ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : 0) * Math.PI * 2 * 0.5;
     const sw = Math.sin(ph), co = Math.cos(ph);
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
@@ -462,6 +462,8 @@ const Char = {
       T0.lLh = sw * amp; T0.lRh = -sw * amp; T0.lLk = Math.max(0, -co * (run ? 1.3 : 0.5) + (run ? 0.3 : 0)) * (0.7 + n * 0.5); T0.lRk = Math.max(0, co * (run ? 1.3 : 0.5) + (run ? 0.3 : 0)) * (0.7 + n * 0.5);
       if (sprint) { const q = clamp((n - 0.55) / 0.45, 0, 1); T0.lLh = sw * (0.9 + q * 0.5) - 0.2; T0.lRh = -sw * (0.9 + q * 0.5) - 0.2; T0.lLk = (0.9 + Math.max(0, -co) * 1.5); T0.lRk = (0.9 + Math.max(0, co) * 1.5); T0.aLsx = 1.15 + q * 0.5; T0.aRsx = 1.15 + q * 0.5; T0.aLsz = 0.15; T0.aRsz = -0.15; T0.aLe = -0.25; T0.aRe = -0.25; T0.spineX = 0.55 + q * 0.6; T0.headX = -0.4 - q * 0.45; rootPitch = 0; bob = 0.03; }
       else { T0.aLsx = -sw * amp * 0.9; T0.aRsx = sw * amp * 0.9; T0.aLe = -0.3 - (run ? 0.9 : 0.1) * (0.5 + n); T0.aRe = -0.3 - (run ? 0.9 : 0.1) * (0.5 + n); T0.spineX = (run ? 0.12 + n * 0.3 : 0.03); T0.spineY = sw * (run ? 0.15 : 0.06); bob = Math.abs(co) * (run ? 0.06 : 0.02); }
+      if (h.hero && (a.swoosh || 0) > 0.05) { const w = clamp(a.swoosh * 1.4, 0, 1), L = (x, y) => lerp(x, y, w); // streak pose: legs trail together, arms swept back, body horizontal
+        T0.lLh = L(T0.lLh, 0.35); T0.lRh = L(T0.lRh, -0.25); T0.lLk = L(T0.lLk, 0.15); T0.lRk = L(T0.lRk, 0.55); T0.aLsx = L(T0.aLsx, 1.5); T0.aRsx = L(T0.aRsx, 1.5); T0.aLsz = L(T0.aLsz, 0.1); T0.aRsz = L(T0.aRsz, -0.1); T0.aLe = L(T0.aLe, -0.1); T0.aRe = L(T0.aRe, -0.1); T0.spineX = L(T0.spineX, 1.15); T0.headX = L(T0.headX, -0.9); rootRoll = (a.side || 0) * 0.0; }
     } else if (mode === 'air') {
       const up = a.vy > 0; T0.lLh = up ? -0.9 : -0.4; T0.lRh = up ? 0.4 : 0.5; T0.lLk = up ? 1.1 : 0.4; T0.lRk = up ? 0.3 : 0.6; T0.aLsz = 0.9; T0.aRsz = -0.9; T0.aLsx = up ? -0.3 : 0.2; T0.aRsx = up ? -0.3 : 0.2; T0.spineX = a.spdN > 0.5 ? 0.6 : 0.1;
       if (h.hero && a.spdN > 0.55) { T0.aLsx = 1.2; T0.aRsx = 1.2; T0.aLsz = 0.15; T0.aRsz = -0.15; T0.lLh = 0.2; T0.lRh = -0.5; T0.lLk = 0.8; T0.lRk = 0.5; T0.spineX = 0.9; }

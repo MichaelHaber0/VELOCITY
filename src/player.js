@@ -21,7 +21,7 @@ const Cam = {
       if (!this.fp && P.sprinting && P.speed > 14 && Math.abs(dx) + Math.abs(dy) < 0.0005 && P.mode !== 'wallrun') { const ty = Math.atan2(-P.vel.x, -P.vel.z); this.yaw = dampAng(this.yaw, ty, 1.1 * Math.min(1, P.speed / 60), dt); }
     }
     const sN = P.speedN, tgt = this.tgt.set(P.pos.x, P.pos.y + (P.sliding ? 0.9 : 1.5), P.pos.z);
-    this.kick = (this.kick || 0) * Math.exp(-dt * 5.5); this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === 'wallrun' ? 6 : 0) + this.kick, 7, dt); cam.fov = this.fov; cam.updateProjectionMatrix();
+    this.kick = (this.kick || 0) * Math.exp(-dt * 5.5); this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.swoosh || 0) * 8 + (P.vision ? -8 : 0) + (P.mode === 'wallrun' ? 6 : 0) + this.kick, 7, dt); cam.fov = this.fov; cam.updateProjectionMatrix();
     const cy = Math.cos(this.pitch), fwd = new V3(-Math.sin(this.yaw) * cy, -Math.sin(this.pitch), -Math.cos(this.yaw) * cy);
     this.dir.copy(fwd);
     if (this.override) { cam.position.copy(this.override.pos); cam.lookAt(this.override.look); if (this.override.roll) cam.rotateZ(this.override.roll); this.pos.copy(cam.position); return; }
@@ -45,7 +45,7 @@ const Cam = {
     if (!this.pos.lengthSq() || P.justTeleported) this.pos.copy(pos); else this.pos.lerp(pos, 1 - Math.exp(-(this.fp ? 60 : 18 + sN * 20) * dt));
     cam.position.copy(this.pos);
     if (FX.shake > 0.001) { const s = FX.shake * 0.35; cam.position.x += rnd(-s, s); cam.position.y += rnd(-s, s); cam.position.z += rnd(-s, s); }
-    const look = this.lookOverride || cam.position.clone().add(fwd); cam.lookAt(look); this.roll = damp(this.roll, P.mode === 'dodge' ? P.dodgeSide * 0.12 : (P.sliding ? 0.05 : 0), 8, dt); cam.rotateZ(this.roll + (this.fp ? -(this.fpLean || 0) : 0) + (P.mode === 'crash' ? Math.sin(G.time * 30) * 0.05 : 0));
+    const look = this.lookOverride || cam.position.clone().add(fwd); cam.lookAt(look); this.roll = damp(this.roll, P.mode === 'dodge' ? P.dodgeSide * 0.12 : (P.sliding ? 0.05 : 0), 8, dt); cam.rotateZ(this.roll + (P.swooshRoll || 0) + (this.fp ? -(this.fpLean || 0) : 0) + (P.mode === 'crash' ? Math.sin(G.time * 30) * 0.05 : 0));
   },
 };
 
@@ -341,7 +341,7 @@ const Player = {
     this.histT -= dtRaw; if (this.histT <= 0) { this.histT = 0.1; this.hist.push({ pos: this.pos.clone(), hp: this.hp, foes: G.enemies.filter((e) => !e.ko && e.pos.distanceTo(this.pos) < 60).slice(0, 12).map((e) => ({ e, pos: e.pos.clone(), hp: e.hp })) }); if (this.hist.length > 90) this.hist.shift(); }
   },
   updateModel(dt) {
-    const h = this.hum, a = h.a, g = h.group; g.position.copy(this.pos); g.rotation.y = this.yaw; a.spd = this.speed; a.spdN = this.speedN; a.vy = this.vel.y;
+    const h = this.hum, a = h.a, g = h.group; g.position.copy(this.pos); g.rotation.y = this.yaw; a.spd = this.speed; a.spdN = this.speedN; a.vy = this.vel.y; a.swoosh = this.swoosh || 0; { const w = a.swoosh; g.scale.set(1 - 0.12 * w, 1 - 0.12 * w, 1 + 0.5 * w); }
     let mode = 'idle'; if (this.downed) mode = 'ko'; else if (this.mode === 'crash') mode = 'crash'; else if (this.mode === 'wallrun') mode = 'wallrun'; else if (this.mode === 'dodge') mode = 'dodge'; else if (this.sliding) mode = 'slide'; else if (!this.grounded) mode = 'air'; else if (this.speed > (this.hero ? 6.5 : 4.2)) mode = 'run'; else if (this.speed > 0.8) mode = 'walk'; else if (this.castT > 0) mode = 'cast';
     if (this.castT > 0) { this.castT -= dt; if (mode === 'idle' || mode === 'walk') mode = 'cast'; } if (this.tornado && this.tornado.t > 0) mode = 'idle'; if (this.forceMode) mode = this.forceMode;
     if (this.swim) mode = this.speed > 1 ? 'walk' : 'idle'; a.mode = mode; a.fight = this.fightT > 0 && this.hero; a.pitch = this.mode === 'wallrun' ? -Math.PI / 2 * 0.0 : 0; if (this.mode === 'wallrun') { a.pitch = 0; }
@@ -350,7 +350,29 @@ const Player = {
     Char.animate(h, dt);
     if (this.phaseT > 0) this.phaseT -= dt;
   },
+  // "Swoosh": at super speed, sideways travel / sharp direction changes read as a streak (afterimages + light ribbon + camera bank) instead of a run cycle. Straight-line running is unchanged.
+  updateSwoosh(dt) {
+    const v = this.vel, hs = Math.hypot(v.x, v.z); let tgt = 0, lat = 0;
+    if (this.hero && !this.swim && this.mode !== 'wallrun' && this.mode !== 'crash' && this.mode !== 'dash' && !this.downed && this.speedN > 0.42 && hs > 18) {
+      const ang = Math.atan2(v.x, v.z), dA = this._swAng === undefined ? 0 : Math.atan2(Math.sin(ang - this._swAng), Math.cos(ang - this._swAng)); this._swAng = ang; const turn = Math.abs(dA) / Math.max(dt, 1e-3);
+      lat = (v.x * Math.cos(this.yaw) - v.z * Math.sin(this.yaw)) / hs; // share of travel that is sideways relative to facing
+      if (Math.abs(lat) > 0.12) this.swooshSide = Math.sign(lat); else if (dA) this.swooshSide = -Math.sign(dA);
+      if (Math.abs(lat) > 0.32 || turn > 1.4) tgt = clamp(Math.max((Math.abs(lat) - 0.2) * 1.7, turn / 3.5), 0, 1);
+    } else this._swAng = undefined;
+    const prev = this.swoosh || 0; this.swoosh = damp(prev, tgt, tgt > prev ? 16 : 5, dt); if (this.swoosh < 0.003) this.swoosh = 0; const s = this.swoosh;
+    this.swooshRoll = damp(this.swooshRoll || 0, -(this.swooshSide || 1) * 0.15 * s, 10, dt);
+    if (!this.swHist) { this.swHist = []; this.swT = 0; this.swGT = 0; this.swCD = 0; this.swLast = null; }
+    this.swT -= dt; if (this.swT <= 0) { this.swT = 0.05; this.swHist.push(this.pos.clone()); if (this.swHist.length > 4) this.swHist.shift(); }
+    this.swCD -= dt; const col = new C3(G.prog.app.lightning).getHex(), chest = (q) => q.clone().add(new V3(0, 1.1, 0));
+    if (prev < 0.45 && s >= 0.45 && this.swCD <= 0) { // the moment you whip into a new direction
+      this.swCD = 0.3; Snd.sfx('whoosh', 0.9); Cam.kick = Math.max(Cam.kick || 0, 7); const a = this.swHist[0] || this.pos;
+      FX.bolt(chest(a), chest(this.pos), 0xffffff, 0.28, 0.06); FX.bolt(chest(a), chest(this.pos), col, 0.4, 0.12); FX.ring(this.pos, col, 4.5, 0.35, 0.1); FX.burst(chest(this.pos), col, 10, 5, 0.14, 0.3);
+      if (!Game.perfLight) for (let i = 0; i < 4; i++) this.addGhost(col, 0.5 - i * 0.08, i * 0.035);
+    }
+    if (s > 0.35) { this.swGT -= dt; if (this.swGT <= 0) { this.swGT = 0.04; const a = this.swLast || this.swHist[0] || this.pos; if (a.distanceTo(this.pos) > 0.6) { FX.bolt(chest(a), chest(this.pos), 0xffffff, 0.16 + 0.1 * s, 0.05); FX.bolt(chest(a).add(new V3(0, 0.25, 0)), chest(this.pos).add(new V3(0, 0.25, 0)), col, 0.22, 0.08); } this.swLast = this.pos.clone(); if (!Game.perfLight && Math.random() < 0.6) this.addGhost(col, 0.32 * s); } } else this.swLast = null;
+  },
   updateEffects(dt, st) {
+    this.updateSwoosh(dt);
     const p = this.pos, hero = this.hero, col = new C3(G.prog.app.lightning).getHex();
     if (this.speed > 3 && this.grounded && !this.sliding && !this.swim) { this.stepT -= dt * Math.max(1, this.speed * 0.12); if (this.stepT <= 0) { this.stepT = 0.34; Snd.sfx('step', clamp(this.speed / 20, 0.3, 0.8)); } }
     if (hero) {
