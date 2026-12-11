@@ -1484,6 +1484,19 @@
         delete window.ASSET_PACK;
       });
     },
+    // toy-plastic pass: glossier, less metallic, slightly more saturated (skips foliage, glass and lamps)
+    plasticize(mat) {
+      if (Settings.toy === false || !mat || !mat.isMeshStandardMaterial || mat._pl) return;
+      mat._pl = 1;
+      if (mat.alphaTest > 0 || mat.transparent || mat.side === T.DoubleSide || mat.emissive && mat.emissive.getHex() > 1118481) return;
+      mat.roughness = mat.roughnessMap ? Math.min(mat.roughness, 0.9) * 0.75 : Math.min(mat.roughness, 0.42);
+      mat.metalness *= 0.45;
+      if (!mat.map) {
+        const o = {};
+        mat.color.getHSL(o);
+        mat.color.setHSL(o.h, Math.min(1, o.s * 1.22 + (o.s > 0.08 ? 0.03 : 0)), Math.min(0.92, o.l * 1.04));
+      }
+    },
     prep(scene) {
       scene.updateMatrixWorld(true);
       const parts = [], box = new T.Box3();
@@ -1499,6 +1512,7 @@
           mat.depthWrite = true;
         }
         mat.envMapIntensity = 0.8;
+        Assets.plasticize(mat);
         geo2.computeBoundingBox();
         box.union(geo2.boundingBox);
         parts.push({ geo: geo2, mat, name: m.name });
@@ -1619,7 +1633,7 @@
   const LAKE = { x: -60, z: -780, rx: 130, rz: 85 };
   const BRIDGE_Z = [-840, -360, 0, 360];
   const RIVER = { x0: 852, x1: 948 };
-  const UNI = { uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
+  const UNI = { uToy: { value: 1 }, uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
   function heightsMask(x, z) {
     const a = smooth(sat((x - 330) / 120)) * smooth(sat((-1040 - z) / 120));
     const b = smooth(sat((x - 880) / 120)) * smooth(sat((-z + 0) / 120));
@@ -1928,9 +1942,10 @@
       geo2.computeVertexNormals();
       const mat = new T.MeshStandardMaterial({ color: 16777215, roughness: 0.92, metalness: 0 });
       mat.onBeforeCompile = (sh) => {
-        Object.assign(sh.uniforms, { uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uWet: UNI.uWet, uTint: UNI.uTint, uRuin: UNI.uRuin, uLake: UNI.uLake, uNight: UNI.uNight });
+        Object.assign(sh.uniforms, { uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uWet: UNI.uWet, uTint: UNI.uTint, uRuin: UNI.uRuin, uLake: UNI.uLake, uNight: UNI.uNight, uToy: UNI.uToy });
         sh.vertexShader = "varying vec3 vWP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vWP=(modelMatrix*vec4(transformed,1.)).xyz;");
-        sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uBlockMap; uniform vec4 uParkRect; uniform vec4 uLake; uniform float uWet,uRuin,uNight; uniform vec3 uTint;
+        sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uBlockMap; uniform vec4 uParkRect; uniform vec4 uLake; uniform float uWet,uRuin,uNight,uToy; uniform vec3 uTint;
+      float studSh(vec2 p,float P,float R){ vec2 c=fract(p/P)-0.5; float d=length(c)*P; float aa=1.-smoothstep(0.1,0.35,fwidth(p.x)/P); float disc=1.-smoothstep(R*0.88,R,d); float rim=smoothstep(R*0.55,R*0.95,d)*disc; float ld=dot(normalize(c+vec2(1e-4)),vec2(-0.7,0.7)); float ring=smoothstep(R,R+0.04,d)*(1.-smoothstep(R+0.04,R+0.14,d)); return aa*(disc*0.09+rim*0.3*ld-ring*0.16); }
       float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}
       ` + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
@@ -1973,6 +1988,7 @@
           }
           if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
         }
+        if(uToy>0.5 && !(roadX||roadZ)){ float sp=(inPark||bm.a>0.5||rx<15.6||rz<15.6)?0.9:1.2; col*=1.+studSh(p,sp,sp*0.3); col=mix(vec3(dot(col,vec3(0.333))),col,1.25); gRough*=0.7; }
         // wet / ruin
         col*=mix(1.,0.78,uWet)*(1.-0.35*gPud*uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08))); gRough=mix(gRough,0.03,gPud*uWet);
         col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(0.8,0.55,0.5),uRuin*0.8)*uTint;
@@ -2241,6 +2257,7 @@
       u.uFlash.value = this.flash * 0.9;
       this.hemi.intensity += this.flash * 3;
       UNI.uWet.value = damp(UNI.uWet.value, rain > 0.1 ? 1 : 0, 0.08, dt);
+      UNI.uToy.value = Settings.toy === false ? 0 : 1;
       this.rainLines.visible = rain > 0.05 && !this.interiorGroup;
       if (this.rainLines.visible) {
         this.rainLines.material.opacity = 0.15 + rain * 0.3;
@@ -2375,13 +2392,13 @@
     makeBuildingMaterial(kit) {
       const mat = new T.MeshStandardMaterial({ color: 16777215, roughness: 0.78, metalness: 0.08 });
       mat.onBeforeCompile = (sh) => {
-        Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uSref: { value: new T.Vector3(...this.kitRef || [30, 30, 30]) } });
+        Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uToy: UNI.uToy, uSref: { value: new T.Vector3(...this.kitRef || [30, 30, 30]) } });
         const KV = kit ? "vec3 aa=vec3(aA.x-0.5,aA.y,aA.z-0.5); transformed=position+aa*(iSz-uSref); vOP=transformed/iSz; vSz=iSz; vTrim=aA.w;" : "vOP=position; vSz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vTrim=0.;";
         sh.vertexShader = `attribute vec4 iInfo; attribute vec3 iSz; attribute vec4 aA; attribute float iWin; flat varying float vReal; uniform vec3 uSref; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;
 ` + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
         ${KV} vON=normal; vInfo=iInfo; vReal=iWin;
         transformed.x += uGlitch*0.02*sin(uTime*6.+transformed.y*2.5+iInfo.y)*step(0.8,fract(iInfo.y*0.37+uTime*0.05));`);
-        sh.fragmentShader = `flat varying float vReal; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet; uniform vec3 uTint;
+        sh.fragmentShader = `flat varying float vReal; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet,uToy; uniform vec3 uTint;
       float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 ` + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
         float winMask=0.; float shopMask=0.;
@@ -2413,12 +2430,22 @@
             // --- wall material
             vec3 wall=diffuseColor.rgb*(0.86+0.28*fract(seed*7.13));
             float nz=bh(floor(vec2(u*1.3,height*1.3))+seed);
-            if(stoneK){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
+            if(stoneK&&uToy<0.5){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
               wall*=mix(0.95,(1.-0.16*clamp(seam,0.,1.))*sh,aaF); }
-            else if(brickK){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
+            else if(brickK&&uToy<0.5){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
               float aaB=1.-smoothstep(0.1,0.3,max(fwU/0.46,fwH/0.14)); wall=mix(wall*0.92,mix(wall*sh,vec3(0.62,0.6,0.56)*dot(wall,vec3(0.33))*1.6,clamp(mort,0.,1.)*0.7),aaB); }
             else if(concK){ float pj=step(fract(u/4.),0.012)+step(fract(height/(ind?5.5:3.9)),0.014); wall*=(0.9+0.14*nz)*(1.-0.22*clamp(pj,0.,1.)*aaF); if(ind){ wall*=1.-0.12*step(fract(u/0.55),0.18)*aaF; } }
             else if(sideK){ float ln=step(fract(height/0.2),0.12); wall*=1.-0.1*ln*aaF; wall*=0.97+0.06*nz; }
+            // toy-brick courses: chunky 2x4-style plastic bricks, running bond, bevelled edges, saturated colour
+            if(uToy>0.5&&!glassK){
+              vec2 tq=vec2(u/1.44,height/0.44); float tr=floor(tq.y); float sh2=0.5*mod(tr,2.); vec2 tf=vec2(fract(tq.x+sh2),fract(tq.y)); vec2 tid=vec2(floor(tq.x+sh2),tr);
+              float aaT=1.-smoothstep(0.1,0.32,max(fwU/1.44,fwH/0.44)); float gv=bh(tid+seed*3.1);
+              float dT=(1.-tf.y)*0.44, dB=tf.y*0.44, dL=tf.x*1.44, dR=(1.-tf.x)*1.44;
+              float groove=1.-smoothstep(0.,0.03,min(min(dB,dR),min(dT,dL)));
+              float hi=smoothstep(0.075,0.03,min(dT,dL))*(1.-groove); float lo=smoothstep(0.075,0.03,min(dB,dR))*(1.-groove);
+              vec3 bc=wall*(0.93+0.14*gv)*(1.+0.2*hi-0.18*lo)*(1.-0.5*groove);
+              wall=mix(wall,bc,aaT); float lum=dot(wall,vec3(0.333)); wall=mix(vec3(lum),wall,1.+0.3*aaT);
+            }
             // frames, sills, lintels (only readable up close; fade at distance via aaF)
             float frame=0.; if(!glassK&&!ind){ float ex=min(f.x-x0,x1-f.x), ey=min(f.y-y0,y1-f.y); frame=(1.-smoothstep(0.,0.05,min(ex,ey)))*step(0.,min(ex,ey)); float sill=step(y0-0.075,f.y)*step(f.y,y0)*step(x0-0.05,f.x)*step(f.x,x1+0.05); float lint=step(y1,f.y)*step(f.y,y1+0.06)*step(x0-0.03,f.x)*step(f.x,x1+0.03); wall=mix(wall,wall*1.22,sill*aaF*(1.-winMask)); wall=mix(wall,wall*0.72,lint*aaF*(1.-winMask)); }
             if(glassK){ float spandrel=1.-smoothstep(0.,0.03,f.y-0.0)*0.; float band=step(f.y,y0)*step(0.5,inside+0.5); wall=mix(wall,vec3(dot(wall,vec3(0.33))),0.45)*0.6; float mull=step(f.x,0.045)+step(0.955,f.x); wall=mix(wall,wall*1.5,0.); }
@@ -2444,10 +2471,11 @@
             roof=mix(roof,roof*vec3(1.25,1.05,0.9),step(0.65,bh(floor(rp/6.)+seed*1.3)));
             float cope=step(ed,0.5); float inner=step(ed,1.0)*(1.-cope);
             roof=mix(roof,vec3(0.58,0.57,0.55),cope); roof=mix(roof,roof*0.55,inner);
+            if(uToy>0.5){ roof=mix(roof,diffuseColor.rgb*0.85+0.03,0.55); float P=1.6; vec2 sc=fract(rp/P)-0.5; float sd=length(sc)*P; float aaS=1.-smoothstep(0.08,0.3,fwidth(rp.x)/P); float disc=1.-smoothstep(0.46,0.52,sd); float rim=smoothstep(0.3,0.5,sd)*disc; float ld=dot(normalize(sc+vec2(1e-4)),vec2(-0.7,0.7)); roof*=1.+aaS*(disc*0.1+rim*0.3*ld-(1.-disc)*smoothstep(0.62,0.52,sd)*0.0)*step(1.0,ed); }
             diffuseColor.rgb=roof*mix(0.9,1.,vInfo.w>0.5?1.:0.);
           }
           diffuseColor.rgb*=uTint; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.33)))*vec3(0.85,0.7,0.65),uRuin*0.8);
-        }`).replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,0.07,clamp(winMask+shopMask,0.,1.)); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.6,uWet*0.5);").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,0.5,winMask);");
+        }`).replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,roughnessFactor*0.55,uToy); roughnessFactor=mix(roughnessFactor,0.07,clamp(winMask+shopMask,0.,1.)); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.6,uWet*0.5);").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,0.5,winMask);");
       };
       return mat;
     },

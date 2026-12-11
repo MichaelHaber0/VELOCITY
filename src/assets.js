@@ -16,12 +16,19 @@ const Assets = {
     }));
     return Promise.all(jobs).then(() => { delete window.ASSET_PACK; });
   },
+  // toy-plastic pass: glossier, less metallic, slightly more saturated (skips foliage, glass and lamps)
+  plasticize(mat) {
+    if (Settings.toy === false || !mat || !mat.isMeshStandardMaterial || mat._pl) return; mat._pl = 1;
+    if (mat.alphaTest > 0 || mat.transparent || mat.side === T.DoubleSide || (mat.emissive && mat.emissive.getHex() > 0x111111)) return;
+    mat.roughness = mat.roughnessMap ? Math.min(mat.roughness, 0.9) * 0.75 : Math.min(mat.roughness, 0.42); mat.metalness *= 0.45;
+    if (!mat.map) { const o = {}; mat.color.getHSL(o); mat.color.setHSL(o.h, Math.min(1, o.s * 1.22 + (o.s > 0.08 ? 0.03 : 0)), Math.min(0.92, o.l * 1.04)); }
+  },
   prep(scene) {
     scene.updateMatrixWorld(true); const parts = [], box = new T.Box3();
     scene.traverse((m) => {
       if (!m.isMesh) return; const geo = m.geometry.clone(); geo.applyMatrix4(m.matrixWorld); const mat = m.material;
       if (mat.alphaMap || (mat.map && mat.transparent)) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = T.DoubleSide; mat.depthWrite = true; }
-      mat.envMapIntensity = 0.8; geo.computeBoundingBox(); box.union(geo.boundingBox); parts.push({ geo, mat, name: m.name });
+      mat.envMapIntensity = 0.8; Assets.plasticize(mat); geo.computeBoundingBox(); box.union(geo.boundingBox); parts.push({ geo, mat, name: m.name });
     });
     const size = new T.Vector3(); box.getSize(size); return { parts, size, box };
   },

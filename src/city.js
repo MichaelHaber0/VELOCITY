@@ -42,12 +42,12 @@ const City = {
   makeBuildingMaterial(kit) {
     const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.08 });
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
+      Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uToy: UNI.uToy, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
       const KV = kit ? 'vec3 aa=vec3(aA.x-0.5,aA.y,aA.z-0.5); transformed=position+aa*(iSz-uSref); vOP=transformed/iSz; vSz=iSz; vTrim=aA.w;' : 'vOP=position; vSz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vTrim=0.;';
       sh.vertexShader = `attribute vec4 iInfo; attribute vec3 iSz; attribute vec4 aA; attribute float iWin; flat varying float vReal; uniform vec3 uSref; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         ${KV} vON=normal; vInfo=iInfo; vReal=iWin;
         transformed.x += uGlitch*0.02*sin(uTime*6.+transformed.y*2.5+iInfo.y)*step(0.8,fract(iInfo.y*0.37+uTime*0.05));`);
-      sh.fragmentShader = `flat varying float vReal; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet; uniform vec3 uTint;
+      sh.fragmentShader = `flat varying float vReal; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet,uToy; uniform vec3 uTint;
       float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float winMask=0.; float shopMask=0.;
         {
@@ -78,12 +78,22 @@ const City = {
             // --- wall material
             vec3 wall=diffuseColor.rgb*(0.86+0.28*fract(seed*7.13));
             float nz=bh(floor(vec2(u*1.3,height*1.3))+seed);
-            if(stoneK){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
+            if(stoneK&&uToy<0.5){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
               wall*=mix(0.95,(1.-0.16*clamp(seam,0.,1.))*sh,aaF); }
-            else if(brickK){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
+            else if(brickK&&uToy<0.5){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
               float aaB=1.-smoothstep(0.1,0.3,max(fwU/0.46,fwH/0.14)); wall=mix(wall*0.92,mix(wall*sh,vec3(0.62,0.6,0.56)*dot(wall,vec3(0.33))*1.6,clamp(mort,0.,1.)*0.7),aaB); }
             else if(concK){ float pj=step(fract(u/4.),0.012)+step(fract(height/(ind?5.5:3.9)),0.014); wall*=(0.9+0.14*nz)*(1.-0.22*clamp(pj,0.,1.)*aaF); if(ind){ wall*=1.-0.12*step(fract(u/0.55),0.18)*aaF; } }
             else if(sideK){ float ln=step(fract(height/0.2),0.12); wall*=1.-0.1*ln*aaF; wall*=0.97+0.06*nz; }
+            // toy-brick courses: chunky 2x4-style plastic bricks, running bond, bevelled edges, saturated colour
+            if(uToy>0.5&&!glassK){
+              vec2 tq=vec2(u/1.44,height/0.44); float tr=floor(tq.y); float sh2=0.5*mod(tr,2.); vec2 tf=vec2(fract(tq.x+sh2),fract(tq.y)); vec2 tid=vec2(floor(tq.x+sh2),tr);
+              float aaT=1.-smoothstep(0.1,0.32,max(fwU/1.44,fwH/0.44)); float gv=bh(tid+seed*3.1);
+              float dT=(1.-tf.y)*0.44, dB=tf.y*0.44, dL=tf.x*1.44, dR=(1.-tf.x)*1.44;
+              float groove=1.-smoothstep(0.,0.03,min(min(dB,dR),min(dT,dL)));
+              float hi=smoothstep(0.075,0.03,min(dT,dL))*(1.-groove); float lo=smoothstep(0.075,0.03,min(dB,dR))*(1.-groove);
+              vec3 bc=wall*(0.93+0.14*gv)*(1.+0.2*hi-0.18*lo)*(1.-0.5*groove);
+              wall=mix(wall,bc,aaT); float lum=dot(wall,vec3(0.333)); wall=mix(vec3(lum),wall,1.+0.3*aaT);
+            }
             // frames, sills, lintels (only readable up close; fade at distance via aaF)
             float frame=0.; if(!glassK&&!ind){ float ex=min(f.x-x0,x1-f.x), ey=min(f.y-y0,y1-f.y); frame=(1.-smoothstep(0.,0.05,min(ex,ey)))*step(0.,min(ex,ey)); float sill=step(y0-0.075,f.y)*step(f.y,y0)*step(x0-0.05,f.x)*step(f.x,x1+0.05); float lint=step(y1,f.y)*step(f.y,y1+0.06)*step(x0-0.03,f.x)*step(f.x,x1+0.03); wall=mix(wall,wall*1.22,sill*aaF*(1.-winMask)); wall=mix(wall,wall*0.72,lint*aaF*(1.-winMask)); }
             if(glassK){ float spandrel=1.-smoothstep(0.,0.03,f.y-0.0)*0.; float band=step(f.y,y0)*step(0.5,inside+0.5); wall=mix(wall,vec3(dot(wall,vec3(0.33))),0.45)*0.6; float mull=step(f.x,0.045)+step(0.955,f.x); wall=mix(wall,wall*1.5,0.); }
@@ -109,10 +119,11 @@ const City = {
             roof=mix(roof,roof*vec3(1.25,1.05,0.9),step(0.65,bh(floor(rp/6.)+seed*1.3)));
             float cope=step(ed,0.5); float inner=step(ed,1.0)*(1.-cope);
             roof=mix(roof,vec3(0.58,0.57,0.55),cope); roof=mix(roof,roof*0.55,inner);
+            if(uToy>0.5){ roof=mix(roof,diffuseColor.rgb*0.85+0.03,0.55); float P=1.6; vec2 sc=fract(rp/P)-0.5; float sd=length(sc)*P; float aaS=1.-smoothstep(0.08,0.3,fwidth(rp.x)/P); float disc=1.-smoothstep(0.46,0.52,sd); float rim=smoothstep(0.3,0.5,sd)*disc; float ld=dot(normalize(sc+vec2(1e-4)),vec2(-0.7,0.7)); roof*=1.+aaS*(disc*0.1+rim*0.3*ld-(1.-disc)*smoothstep(0.62,0.52,sd)*0.0)*step(1.0,ed); }
             diffuseColor.rgb=roof*mix(0.9,1.,vInfo.w>0.5?1.:0.);
           }
           diffuseColor.rgb*=uTint; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.33)))*vec3(0.85,0.7,0.65),uRuin*0.8);
-        }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,0.07,clamp(winMask+shopMask,0.,1.)); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.6,uWet*0.5);')
+        }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,roughnessFactor*0.55,uToy); roughnessFactor=mix(roughnessFactor,0.07,clamp(winMask+shopMask,0.,1.)); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.6,uWet*0.5);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,0.5,winMask);');
     };
     return mat;

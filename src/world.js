@@ -29,7 +29,7 @@ const PARK_RECT = { x0: (8 - 12) * BS + 12, z0: (2 - 12) * BS + 12, x1: (15 - 12
 const LAKE = { x: -60, z: -780, rx: 130, rz: 85 };
 const BRIDGE_Z = [-840, -360, 0, 360];
 const RIVER = { x0: 852, x1: 948 };
-const UNI = { uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
+const UNI = { uToy: { value: 1 }, uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
 
 function heightsMask(x, z) {
   const a = smooth(sat((x - 330) / 120)) * smooth(sat((-1040 - z) / 120));
@@ -177,9 +177,10 @@ const World = {
     const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundHeight(p.getX(i), p.getZ(i))); geo.computeVertexNormals();
     const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0 });
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uWet: UNI.uWet, uTint: UNI.uTint, uRuin: UNI.uRuin, uLake: UNI.uLake, uNight: UNI.uNight });
+      Object.assign(sh.uniforms, { uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uWet: UNI.uWet, uTint: UNI.uTint, uRuin: UNI.uRuin, uLake: UNI.uLake, uNight: UNI.uNight, uToy: UNI.uToy });
       sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-      sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uBlockMap; uniform vec4 uParkRect; uniform vec4 uLake; uniform float uWet,uRuin,uNight; uniform vec3 uTint;
+      sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uBlockMap; uniform vec4 uParkRect; uniform vec4 uLake; uniform float uWet,uRuin,uNight,uToy; uniform vec3 uTint;
+      float studSh(vec2 p,float P,float R){ vec2 c=fract(p/P)-0.5; float d=length(c)*P; float aa=1.-smoothstep(0.1,0.35,fwidth(p.x)/P); float disc=1.-smoothstep(R*0.88,R,d); float rim=smoothstep(R*0.55,R*0.95,d)*disc; float ld=dot(normalize(c+vec2(1e-4)),vec2(-0.7,0.7)); float ring=smoothstep(R,R+0.04,d)*(1.-smoothstep(R+0.04,R+0.14,d)); return aa*(disc*0.09+rim*0.3*ld-ring*0.16); }
       float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}
       ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -222,6 +223,7 @@ const World = {
           }
           if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
         }
+        if(uToy>0.5 && !(roadX||roadZ)){ float sp=(inPark||bm.a>0.5||rx<15.6||rz<15.6)?0.9:1.2; col*=1.+studSh(p,sp,sp*0.3); col=mix(vec3(dot(col,vec3(0.333))),col,1.25); gRough*=0.7; }
         // wet / ruin
         col*=mix(1.,0.78,uWet)*(1.-0.35*gPud*uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08))); gRough=mix(gRough,0.03,gPud*uWet);
         col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(0.8,0.55,0.5),uRuin*0.8)*uTint;
@@ -323,7 +325,7 @@ const World = {
     // lightning
     if (this.weather > 2.2 && !this.interiorGroup) { this.lightningT -= dt; if (this.lightningT <= 0) { this.lightningT = rnd(3, 11); this.strike(player); } }
     this.flash = Math.max(0, this.flash - dt * 3.2); u.uFlash.value = this.flash * 0.9; this.hemi.intensity += this.flash * 3;
-    UNI.uWet.value = damp(UNI.uWet.value, rain > 0.1 ? 1 : 0, 0.08, dt);
+    UNI.uWet.value = damp(UNI.uWet.value, rain > 0.1 ? 1 : 0, 0.08, dt); UNI.uToy.value = Settings.toy === false ? 0 : 1;
     // rain
     this.rainLines.visible = rain > 0.05 && !this.interiorGroup; if (this.rainLines.visible) {
       this.rainLines.material.opacity = 0.15 + rain * 0.3; const p = this.rainLines.geometry.attributes.position.array, sp = (40 + rain * 20) * dt, wind = 6 * dt;
