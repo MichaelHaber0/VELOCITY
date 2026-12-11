@@ -9664,7 +9664,8 @@
     wheelM: new T.MeshStandardMaterial({ color: 1118481, roughness: 0.9 }),
     makeModel(type, color) {
       const names = { car: ["car_sedan", "car_hatch", "car_suv", "car_sport"], police: ["police"], van: ["van"], truck: ["truck"] }[type] || ["car_sedan"];
-      const have = names.filter((n) => Assets.has(n));
+      const toyN = { car_sedan: "toy_car_sedan", car_hatch: "toy_car_hatch", car_suv: "toy_car_suv", car_sport: "toy_car_sport", van: "toy_van", police: "toy_police", truck: "toy_truck" };
+      const have = names.map((n) => Settings.toy !== false && Assets.has(toyN[n]) ? toyN[n] : n).filter((n) => Assets.has(n));
       if (!have.length) return null;
       const g = Assets.make(have[Math.floor(Math.random() * have.length)]);
       const col = type === "police" ? 1447965 : color ?? pick(CAR_COLORS);

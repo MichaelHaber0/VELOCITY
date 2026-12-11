@@ -3178,7 +3178,7 @@ const CAR_COLORS = [0xb22a2a, 0x2a4a9a, 0xe8e8e8, 0x1a1a1e, 0xd8a020, 0x4a7a4a, 
 const Cars = {
   glass: new T.MeshStandardMaterial({ color: 0x0a1218, roughness: 0.05, metalness: 0.8 }), tail: null, head: null, wheelM: new T.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }),
   makeModel(type, color) {
-    const names = { car: ['car_sedan', 'car_hatch', 'car_suv', 'car_sport'], police: ['police'], van: ['van'], truck: ['truck'] }[type] || ['car_sedan']; const have = names.filter((n) => Assets.has(n)); if (!have.length) return null;
+    const names = { car: ['car_sedan', 'car_hatch', 'car_suv', 'car_sport'], police: ['police'], van: ['van'], truck: ['truck'] }[type] || ['car_sedan']; const toyN = { car_sedan: 'toy_car_sedan', car_hatch: 'toy_car_hatch', car_suv: 'toy_car_suv', car_sport: 'toy_car_sport', van: 'toy_van', police: 'toy_police', truck: 'toy_truck' }; const have = names.map((n) => (Settings.toy !== false && Assets.has(toyN[n])) ? toyN[n] : n).filter((n) => Assets.has(n)); if (!have.length) return null;
     const g = Assets.make(have[Math.floor(Math.random() * have.length)]); const col = type === 'police' ? 0x16181d : (color ?? pick(CAR_COLORS));
     g.traverse((m) => { if (m.isMesh && m.material.name === 'paint') { m.material = m.material.clone(); m.material.color.set(col); } });
     if (type === 'police') g.userData.bars = ['bar_red', 'bar_blue'].map((n) => g.getObjectByName(n)).filter(Boolean);
