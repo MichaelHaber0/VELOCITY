@@ -55,7 +55,7 @@ const BIND_LABELS = {
   dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
-  quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
+  quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
   difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },
@@ -421,8 +421,8 @@ const Assets = {
     }
   },
   cull(cam, dt) {
-    this._cullT -= dt; if (this._cullT > 0) return; this._cullT = 0.35;
-    for (const f of this.fields) for (const g of f.built) { const c = g.userData.c; g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range + f.cell; }
+    this._cullT -= dt; if (this._cullT > 0) return; this._cullT = 0.35; const rs = (typeof Game !== 'undefined' && Game.perfLight) || Settings.quality === 'low' ? 0.55 : Settings.quality === 'medium' ? 0.8 : 1;
+    for (const f of this.fields) for (const g of f.built) { const c = g.userData.c; g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range * rs + f.cell; }
   },
 };
 
@@ -724,6 +724,7 @@ const World = {
   },
   update(dt, cam, player) {
     Assets.cull(cam.position, G.rawDt || 0.016);
+    if (City.kitMeshes && (this._kc = (this._kc || 0) + dt) > 0.25) { this._kc = 0; City.kitDistCull(cam.position); }
     try { City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z); } catch (e) { City.kitMat && console.warn('win', e); City._wi = null; }
     UNI.uTime.value += dt; this.waterNormal.offset.x += dt * 0.004; this.waterNormal.offset.y += dt * 0.0025;
     if (!this.freezeTime && G.state !== 'menu') this.hour = (this.hour + this.timeRate * dt) % 24; else if (G.state === 'menu') this.hour = (this.hour + this.timeRate * 0.5 * dt) % 24;
@@ -743,8 +744,8 @@ const World = {
     const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
     this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
     this.scene.environmentIntensity = this.interiorGroup ? 0.08 : (this.envInt || 0.8); if (this.interiorGroup) this.sun.intensity = 0;
-    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
-    const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1);
+    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * (Game.perfLight ? 1.5 : 1.1); { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
+    const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1) * (Game.perfLight || Settings.quality === 'low' ? 1.8 : 1);
     this.scene.background = null; this.skyMesh.position.copy(cam.position);
     // lightning
     if (this.weather > 2.2 && !this.interiorGroup) { this.lightningT -= dt; if (this.lightningT <= 0) { this.lightningT = rnd(3, 11); this.strike(player); } }
@@ -1216,6 +1217,8 @@ Object.assign(City, {
       mesh.customDepthMaterial = dm; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = true; mesh.name = 'kit_' + k; this.group.add(mesh); this.kitMeshes.push(mesh);
     }
   },
+  // distance culling of building cells (on top of frustum culling); range shrinks with quality / performance lighting, and the fog is thickened to hide the cut
+  kitDistCull(cp) { const q = Settings.quality, far = Game.perfLight || q === 'low' ? 1000 : q === 'medium' ? 1500 : q === 'high' ? 2300 : 4000; for (const m of this.kitMeshes) { const s = m.boundingSphere; m.visible = !s || Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius < far; } if (this.gableMesh) this.gableMesh.visible = true; },
   kitFail() { // shader unusable: go back to the plain instanced boxes
     if (!this.kitMat) return; for (const m of this.kitMeshes) this.group.remove(m); this.kitMat = null; this.kitMeshes = []; if (this.bmesh) this.group.add(this.bmesh);
   },
@@ -1315,7 +1318,7 @@ Object.assign(City, {
   },
   winTick(dt, cx, cz) {
     if (!this.kitMat) return; if (this._wi === undefined) this.winInit(); const W = this._wi; if (!W) return; W.t -= dt; if (W.t > 0) return; W.t = 0.5;
-    if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return; this._winForce = false; W.last = [cx, cz]; const R = 95;
+    if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return; this._winForce = false; W.last = [cx, cz]; const R = Game.perfLight ? 60 : 95;
     const near = this.blds.filter((b) => b._km && b.collide !== false && b.h > 7 && Math.abs(b.x - cx) < R + b.w && Math.abs(b.z - cz) < R + b.d).map((b) => [Math.hypot(b.x - cx, b.z - cz) - Math.max(b.w, b.d) * 0.5, b]).filter((q) => q[0] < R).sort((a, b) => a[0] - b[0]);
     const m = new T.Matrix4(), q = new Q4(), e = new T.Euler(), p = new V3(), s = new V3(1, 1, 1), col = new C3(), fsz = W.f.geometry.getAttribute('iSz'), gsz = W.g.geometry.getAttribute('iSz'), rnd = W.g.geometry.getAttribute('iRnd'), RY = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
     const GT = [[0.05, 0.09, 0.13], [0.04, 0.11, 0.1], [0.1, 0.085, 0.07], [0.03, 0.04, 0.06]]; let n = 0; const on = new Set();
@@ -2245,40 +2248,29 @@ const Player = {
 const FPV = {
   g: null, sig: '', punch: [0, 0], punchHand: 0, prevAtk: 0, shadow: null, t: 0,
   mat(c, r, m = 0, e) { const x = new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m }); if (e) { x.emissive = new C3(e); x.emissiveIntensity = 1.2; } x.depthTest = false; x.depthWrite = false; return x; },
+  part(name, mats) { const d = Assets.defs[name]; const g = new T.Group(); if (!d) return g; for (const p of d.parts) { const m = new T.Mesh(p.geo, mats[p.mat.name] || mats.sleeve); m.frustumCulled = false; g.add(m); } return g; },
   build() {
-    if (this.g) { G.camera.remove(this.g); this.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+    if (this.g) G.camera.remove(this.g); if (this.legs) G.scene.remove(this.legs);
     const app = G.prog.app, hero = Player.hero && !!G.prog.flags.suit; const skin = app.skinHex || SKINS[app.skin % SKINS.length] || '#d9a37c';
-    const sleeve = this.mat(hero ? app.c1 : '#35445f', 0.6, hero ? 0.12 : 0), cuff = this.mat(hero ? app.c2 : '#222a3a', 0.5, hero ? 0.2 : 0), skinM = this.mat(skin, 0.7), glove = hero && app.gloves ? this.mat(app.glovesCol || app.c2, 0.45, 0.2) : skinM;
-    const g = this.g = new T.Group(); g.renderOrder = 1000; this.arms = [];
+    const mk = (c, r, m, arm) => { const x = new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m }); if (arm) { x.depthTest = true; x.depthFunc = T.AlwaysDepth; x.depthWrite = true; } return x; };
+    const set = (arm) => ({ sleeve: mk(hero ? app.c1 : '#3b4a66', 0.62, hero ? 0.12 : 0, arm), cuff: mk(hero ? app.c2 : '#222a3a', 0.5, hero ? 0.2 : 0, arm), skin: mk(app.gloves && hero ? (app.glovesCol || app.c2) : skin, app.gloves && hero ? 0.45 : 0.68, app.gloves && hero ? 0.2 : 0, arm),
+      pant: mk(hero ? app.c1 : '#272e40', 0.66, hero ? 0.1 : 0, arm), pad: mk(hero ? app.c2 : '#272e40', 0.5, hero ? 0.2 : 0, arm), boot: mk(hero ? (app.bootsCol || app.c2) : '#17171c', 0.5, 0.15, arm), sole: mk('#0a0a0c', 0.9, 0, arm) });
+    const am = set(true), lm = set(false);
+    const g = this.g = new T.Group(); this.arms = [];
     for (const s of [-1, 1]) {
-      const sh = new T.Group(); sh.position.set(s * 0.22, -0.22, -0.05); g.add(sh);
-      const up = new T.Mesh(new T.CapsuleGeometry(0.052, 0.27, 6, 12), sleeve); up.position.y = -0.16; sh.add(up);
-      const el = new T.Group(); el.position.y = -0.33; sh.add(el);
-      const fa = new T.Mesh(new T.CapsuleGeometry(0.044, 0.25, 6, 12), sleeve); fa.position.y = -0.15; el.add(fa);
-      const cf = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.05, 12), cuff); cf.position.y = -0.3; el.add(cf);
-      const hd = new T.Mesh(new T.SphereGeometry(0.052, 12, 10), glove); hd.scale.set(1, 1.25, 0.85); hd.position.y = -0.37; el.add(hd);
-      const glow = new T.Mesh(new T.SphereGeometry(0.06, 12, 10), new T.MeshBasicMaterial({ color: new C3(0.5, 0.85, 1).multiplyScalar(1.3), transparent: true, opacity: 0.0, depthTest: false, toneMapped: false })); glow.position.y = -0.46; el.add(glow);
-      for (const o of g.children[g.children.length - 1].children) o.renderOrder = 1000; sh.traverse((o) => { o.renderOrder = 1000; o.frustumCulled = false; });
-      this.arms.push({ s, sh, el, glow });
+      const root = new T.Group(); root.scale.x = s; const sh = new T.Group(); sh.position.set(0.22, -0.22, -0.05); root.add(sh); g.add(root);
+      sh.add(this.part('fp_upper', am)); const el = new T.Group(); el.position.y = -0.33; sh.add(el); el.add(this.part('fp_fore', am));
+      const glow = new T.Mesh(new T.SphereGeometry(0.055, 12, 10), new T.MeshBasicMaterial({ color: new C3(0.5, 0.85, 1).multiplyScalar(1.3), transparent: true, opacity: 0.0, depthTest: false, toneMapped: false })); glow.position.set(-0.03, -0.43, 0); el.add(glow);
+      sh.traverse((o) => { o.renderOrder = 1000; o.frustumCulled = false; }); this.arms.push({ s, sh, el, glow });
     }
-    G.camera.add(g); g.visible = false;
-    // legs: visible when you look down; world-space so they depth-test against the scene
-    if (this.legs) { G.scene.remove(this.legs); this.legs.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
-    const pant = this.mat(hero ? app.c1 : '#262d3e', 0.65, hero ? 0.1 : 0), boot = this.mat(hero ? (app.bootsCol || app.c2) : '#15151a', 0.5, 0.15), knee = hero ? this.mat(app.c2, 0.5, 0.2) : pant;
-    for (const m of [pant, boot, knee]) { m.depthTest = true; m.depthWrite = true; }
+    g.renderOrder = 1000; G.camera.add(g); g.visible = false;
     const lg = this.legs = new T.Group(); this.lg = [];
     for (const s of [-1, 1]) {
-      const hip = new T.Group(); hip.position.set(s * 0.1, 0.93, 0); lg.add(hip);
-      const th = new T.Mesh(new T.CapsuleGeometry(0.078, 0.34, 6, 12), pant); th.position.y = -0.24; hip.add(th);
-      const kn = new T.Group(); kn.position.y = -0.46; hip.add(kn);
-      const kp = new T.Mesh(new T.SphereGeometry(0.07, 10, 8), knee); kn.add(kp);
-      const sh = new T.Mesh(new T.CapsuleGeometry(0.062, 0.33, 6, 12), pant); sh.position.y = -0.24; kn.add(sh);
-      const ft = new T.Mesh(new T.BoxGeometry(0.115, 0.1, 0.3), boot); ft.position.set(0, -0.5, -0.07); kn.add(ft);
-      const ank = new T.Mesh(new T.CylinderGeometry(0.068, 0.075, 0.14, 10), boot); ank.position.y = -0.44; kn.add(ank);
-      this.lg.push({ s, hip, kn });
+      const root = new T.Group(); root.scale.x = s; const hip = new T.Group(); hip.position.set(0.1, 1.0, 0); root.add(hip); lg.add(root);
+      hip.add(this.part('fp_thigh', lm)); const kn = new T.Group(); kn.position.y = -0.46; hip.add(kn); kn.add(this.part('fp_shin', lm)); this.lg.push({ s, hip, kn });
     }
     lg.traverse((o) => { o.castShadow = false; o.frustumCulled = false; }); lg.visible = false; G.scene.add(lg); this.phase = 0;
-    if (!this.shadow) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    if (!this.shadow) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
       const tx = new T.CanvasTexture(c); this.shadow = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); this.shadow.rotation.x = -Math.PI / 2; this.shadow.visible = false; G.scene.add(this.shadow); }
   },
   update(dt) {
@@ -2295,6 +2287,11 @@ const FPV = {
       this.legs.position.y = P.pos.y + (sl ? -0.35 : 0);
     }
     this.t += dt; const t = this.t, n = P.speedN, sp = P.speed;
+    { // fixed viewmodel FOV (the arms look the same at any speed-FOV) plus mouse-look sway
+      const k = Math.tan(G.camera.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180); this.g.scale.set(k, k, 1);
+      const dy = Cam.yaw - (this._py0 === undefined ? Cam.yaw : this._py0), dp = Cam.pitch - (this._pp0 === undefined ? Cam.pitch : this._pp0); this._py0 = Cam.yaw; this._pp0 = Cam.pitch;
+      this.swY = damp(this.swY || 0, clamp(dy * 0.9 / Math.max(dt, 0.004) * 0.02, -0.12, 0.12), 10, dt); this.swP = damp(this.swP || 0, clamp(-dp / Math.max(dt, 0.004) * 0.012, -0.1, 0.1), 10, dt);
+      this.g.rotation.set(this.swP + Math.sin(t * 1.4) * 0.004, this.swY, 0); }
     if (P.atkCd > this.prevAtk + 0.02) { this.punchHand ^= 1; this.punch[this.punchHand] = 1; } this.prevAtk = P.atkCd;
     const sprint = P.hero && sp > 6.5, walk = sp > 0.8;
     const rate = sprint ? 9 + n * 16 : 6.5, amp = sprint ? 0.32 + n * 0.5 : walk ? 0.1 : 0.015;
@@ -2304,7 +2301,7 @@ const FPV = {
       let up = 1.1 + sw * (sprint ? 1.0 : 0.6) + (air ? 0.25 : 0) - (slide ? 0.35 : 0), el = 0.5 + (sprint ? 0.65 : 0) + Math.abs(sw) * 0.4, sz = A.s * (0.1 + (slide ? 0.15 : 0)), bob = Math.sin(t * rate * 2) * (walk ? 0.006 + n * 0.012 : 0.002);
       if (pk > 0) { const k = Math.sin((1 - pk) * Math.PI); up = 1.1 + k * 0.5; el = 0.5 - k * 0.45; sz *= 1 - k * 0.8; }
       let glow = 0; if (cast && A.s > 0) { up = 1.5; el = 0.1; sz = 0.04; glow = 0.45 + Math.sin(t * 30) * 0.15; }
-      A.sh.rotation.set(up, 0, sz); A.el.rotation.set(el, 0, 0); A.sh.position.y = -0.22 + bob; A.glow.material.opacity = damp(A.glow.material.opacity, glow, 20, dt);
+      A.sh.rotation.set(up, 0, sz * A.s); A.el.rotation.set(el, 0, 0); A.sh.position.y = -0.22 + bob; A.glow.material.opacity = damp(A.glow.material.opacity, glow, 20, dt);
     }
     const gy = P.grounded ? P.pos.y : groundHeight(P.pos.x, P.pos.z); this.shadow.position.set(P.pos.x, gy + 0.04, P.pos.z); const k = clamp(1 - (P.pos.y - gy) / 12, 0.3, 1); this.shadow.scale.setScalar(k);
   },
@@ -2846,7 +2843,7 @@ const Interiors = {
     const wh = H + 1; sb(W + 2, wh, 1, 0, 0, -D / 2 - 0.5, wm); sb(W + 2, wh, 1, 0, 0, D / 2 + 0.5, wm); sb(1, wh, D, -W / 2 - 0.5, 0, 0, wm); sb(1, wh, D, W / 2 + 0.5, 0, 0, wm);
     // accent strips and ceiling lights
     box(W, 0.12, 0.12, 0, H - 0.3, -D / 2 + 0.2, am, false); box(W, 0.12, 0.12, 0, H - 0.3, D / 2 - 0.2, am, false);
-    const nl = Math.max(2, Math.round(W / 14)); for (let i = 0; i < nl; i++) { const x = (i + 0.5) / nl * W - W / 2; const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 70 : 42, s.high ? 34 : 22, 1.6); pl.position.set(x, H - 1.2, 0); g.add(pl); box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(1.7), toneMapped: false }), false); }
+    const nl = Math.max(2, Math.round(W / 14)); for (let i = 0; i < nl; i++) { const x = (i + 0.5) / nl * W - W / 2; const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 70 : 42, s.high ? 34 : 22, 1.6); pl.position.set(x, H - 1.2, 0); g.add(pl); (I.lights = I.lights || []).push(pl); pl.userData.base = pl.intensity; box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(1.7), toneMapped: false }), false); }
     // entry door marker (exit)
     const ex = s.entry[0], ez = s.entry[1]; I.pts.entry = new V3(O.x + ex, 0.5, O.z + ez * 0.55); I.pts.exit = new V3(O.x + ex, 0.5, O.z + (ez >= 0 ? D / 2 - 1.6 : -D / 2 + 1.6)); if (name === 'underground') I.pts.exit = new V3(O.x - W / 2 + 2, 0.5, O.z);
     box(3.2, 3, 0.1, ex, 0, name === 'underground' ? 0 : (ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1), am, false);
@@ -2901,6 +2898,8 @@ const Interiors = {
     for (const f of (Interiors.hooks[I.name] || [])) f(I, add);
     Bus.emit('interior', I.name, I, add);
   },
+  // performance lighting: one stronger light instead of several (fewer lights = cheaper shading on every surface)
+  applyLights(I) { if (!I.lights) return; const pf = !!Game.perfLight; I.lights.forEach((l, i) => { l.visible = !pf || i === 0; l.intensity = l.userData.base * (pf && i === 0 ? 1.9 : 1); }); },
   hooks: {},
   update(dt) { const I = this.active; if (!I) return; if (I.core) { I.core.rotation.y += dt; I.core.rotation.x += dt * 0.6; I.core.scale.setScalar(1 + Math.sin(G.time * 3) * 0.06); } if (I.ring) { I.ring.rotation.y += dt * 1.5; I.ring.rotation.x += dt * 0.7; } if (I.spec.ruin && Math.random() < dt * 5) FX.spark(I.O.clone().add(new V3(rnd(-20, 20), rnd(3, 8), rnd(-14, 14))), 0xff8844, 1, 2, 0.1, 0.5, 1); },
 };
@@ -2909,7 +2908,7 @@ World.enterInterior = function (name, spawn) {
   G.interiorReturn = G.interior ? G.interiorReturn : (World.pois[name] ? World.pois[name].pos.clone() : Player.pos.clone()); if (!G.interior) G.preInteriorPos = Player.pos.clone();
   G.interior = name; Interiors.active = I; I.g.visible = true; World.cityGroup.visible = false; World.group.visible = false; if (World.interiorLit) World.interiorLit(true);
   NPCs.clearAll(true); Cars.clearAll && Cars.clearAll(); for (const c of G.cars.slice()) { G.scene.remove(c.g); } G.cars.length = 0;
-  Player.teleport((spawn || I.pts.entry).clone().setY(I.O.y + 0.6), Math.PI); Interiors.populate(I); Snd.music(I.spec.music); UI.zone && UI.zone(I.spec.label); Bus.emit('enterInterior', name); return I;
+  Player.teleport((spawn || I.pts.entry).clone().setY(I.O.y + 0.6), Math.PI); Interiors.applyLights(I); Interiors.populate(I); Snd.music(I.spec.music); UI.zone && UI.zone(I.spec.label); Bus.emit('enterInterior', name); return I;
 };
 Interiors.leave = function () { const I = this.active; if (!I) return; I.g.visible = false; Interact.clear('int'); this.active = null; };
 World.exitInterior = function () {
@@ -4228,9 +4227,9 @@ const UI = {
   settingsMenu(back) {
     this.sub = 1; const S = Settings; const sel = (k, opts) => `<select data-k="${k}">${opts.map((o) => `<option ${S[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`; const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span>${(+S[k]).toFixed(2)}</span>`; const chk = (k) => `<input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}>`;
     const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Subtitles ${chk('subtitles')}</label></div><button data-a="back">Back</button></div>`, 'dark');
-    const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (/quality|scale|bloom|shadows/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
+    const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (k === 'perfLight') S.perfAuto = false; if (/quality|scale|bloom|shadows|perfLight/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
   },
   controlsMenu(back) {
     this.sub = 1; const draw = () => { const rows = Object.keys(DEFAULT_BIND).map((a) => `<div class="krow"><span>${BIND_LABELS[a]}</span><button data-act="${a}">${Settings.bind[a].map((c) => c.replace('Key', '').replace('Digit', '')).join(' / ')}</button></div>`).join(''); const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>CONTROLS</h2><p class="hint">Click a binding, then press a key. Mouse: LMB light attack · RMB heavy / speed punch · Wheel: throttle. Gamepad: left stick move, right stick look, RT sprint, A jump, X attack, Y interact.</p><div class="kgrid">${rows}</div><button data-a="reset">Reset to defaults</button> <button data-a="back">Back</button></div>`, 'dark'); o.onclick = (e) => { const a = e.target.dataset.act; if (a) { e.target.textContent = 'press a key…'; Input.rebinding = (code) => { if (code !== 'Escape') { for (const k in Settings.bind) Settings.bind[k] = Settings.bind[k].filter((c) => c !== code || k === a); Settings.bind[a] = [code]; Settings.save(); } draw(); }; } else if (e.target.dataset.a === 'reset') { Settings.bind = JSON.parse(JSON.stringify(DEFAULT_BIND)); Settings.save(); draw(); } else if (e.target.dataset.a === 'back') back(); }; }; draw();
@@ -4323,14 +4322,17 @@ const POST_SHADER = {
       float ca=0.0015+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
       // radial speed blur
       float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
+      if(bl<0.002){ vec2 q0=c; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
+      else {
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
-      col=acc/tw;
-      if(uMB>0.001){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
+      col=acc/tw; }
+      float vmz=lz(vUv); bool vm=vmz<1.1; // first-person arms live in the depth buffer; keep blur / AO off them
+      if(uMB>0.001&&!vm){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
         float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
         if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
       }
-      if(uAO>0.001){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
+      if(uAO>0.001&&!vm){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
         float d0=texture2D(tDepth,vUv).r;
         if(d0<0.99995){ float z0=2.*0.1*5000./(5000.1-(d0*2.-1.)*4999.9);
           float zl=lz(vUv-vec2(uTexel.x,0.)), zr=lz(vUv+vec2(uTexel.x,0.)), zu=lz(vUv+vec2(0.,uTexel.y)), zd=lz(vUv-vec2(0.,uTexel.y));
@@ -4357,7 +4359,6 @@ const POST_SHADER = {
       col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
       col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));
       float vig=smoothstep(0.95,0.25,r); col*=mix(0.62,1.,vig);
-      col+=(h(uv*vec2(1920.,1080.)+uTime)-0.5)*0.025;
       gl_FragColor=vec4(col,1.);
     }`,
 };
@@ -4372,7 +4373,7 @@ const Game = {
     Input.init(canvas); Snd.init(); FX.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
     // post
     const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
-    const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
+    this._msaa = this.msaaFor(); const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: this._msaa }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
     this.renderPass = new PP.RenderPass(scene, cam); comp.addPass(this.renderPass); this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.95); comp.addPass(this.bloom);
     this.post = new PP.ShaderPass(POST_SHADER); comp.addPass(this.post); comp.addPass(new PP.OutputPass());
     // preview scene (character creator)
@@ -4384,7 +4385,11 @@ const Game = {
     window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
-  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.resize(); },
+  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
+    if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
+    this.setMSAA(this.msaaFor()); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+  msaaFor() { return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
+  setMSAA(n) { if (!this.composer || n >= this._msaa) return; this._msaa = n; const r = this.renderer, sz = r.getDrawingBufferSize(new T.Vector2()); const rt = new T.WebGLRenderTarget(sz.x, sz.y, { type: T.HalfFloatType, samples: n }); rt.depthTexture = new T.DepthTexture(sz.x, sz.y); this.composer.reset(rt); },  // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
   resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
   slowmo(scale, dur) { if (dur > this.slowT || scale < this.slowS) { this.slowS = scale; } this.slowT = Math.max(this.slowT, dur); },
   // ---- states ----
@@ -4407,7 +4412,13 @@ const Game = {
     requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
-     this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (Settings.adaptive !== false && (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt) { const lo = this.fps < 40, hi = this.fps > 57; this._dyn = this._dyn || 1; const nd = lo ? Math.max(0.55, this._dyn - 0.1) : hi ? Math.min(1, this._dyn + 0.05) : this._dyn; if (Math.abs(nd - this._dyn) > 0.01) { this._dyn = nd; const q = Settings.quality; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1) * nd); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } } }
+     this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;
+      if (live && Settings.adaptive !== false) { // dynamic resolution aiming at a steady 60 fps; floor is lower once performance lighting is on
+        const lo = this.fps < 55, hi = this.fps > 58.5 && (this._dynCool = (this._dynCool || 0) + 1) > 6; this._dyn = this._dyn || 1; const floor = this.perfLight ? 0.4 : 0.5;
+        const nd = lo ? Math.max(floor, this._dyn - (this.fps < 40 ? 0.12 : 0.06)) : hi ? Math.min(1, this._dyn + 0.03) : this._dyn; if (lo) this._dynCool = 0;
+        if (Math.abs(nd - this._dyn) > 0.01) { this._dyn = nd; const q = Settings.quality; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1) * nd); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } }
+      // auto-enable performance lighting if the machine still can't hold ~50 fps with resolution already pulled down
+      if (live && Settings.perfAuto !== false && !Settings.perfLight) { this._lowN = this.fps < 48 && (this._dyn || 1) < 0.8 ? (this._lowN || 0) + 1 : 0; if (this._lowN >= 6) { Settings.perfLight = true; Settings.save && Settings.save(); this.applyQuality(); UI.toast && UI.toast('PERFORMANCE LIGHTING ON', 'Settings > Performance lighting to turn it off', 'ok'); } } }
     try { this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
     this.render(raw);
   },
@@ -4436,7 +4447,7 @@ const Game = {
     const u = this.post.uniforms; const P = Player; const st = G.state; const cr = st === 'creator';
     const sp = (st === 'play' || st === 'cutscene') && P.hero ? P.speedN : 0; u.uSpeed.value = damp(u.uSpeed.value, clamp((sp - 0.35) / 0.65, 0, 1) * (Settings.motion ? 1 : 0.3), 8, raw); u.uVision.value = damp(u.uVision.value, P.vision ? 1 : 0, 10, raw);
     G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6); u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === 'play' ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
-    u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6); u.uQ.value = Settings.quality === 'low' ? 0 : 1; { const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2())); u.uTexel.value.set(1 / rr.x, 1 / rr.y); const sv = this._sv || (this._sv = new T.Vector3()); sv.copy(this.camera.position).addScaledVector(World.sunDir, 800); const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3())); sv.project(this.camera); const vis = fwd > 0 && !G.interior && Settings.quality !== 'low' && st !== 'menu' ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0; u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw)); } u.uTime.value = performance.now() / 1000; u.uGlitch.value = World.dimension === 'alt' ? 1 : 0;
+    u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6); u.uQ.value = Settings.quality === 'low' || this.perfLight ? 0 : 1; { const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2())); u.uTexel.value.set(1 / rr.x, 1 / rr.y); const sv = this._sv || (this._sv = new T.Vector3()); sv.copy(this.camera.position).addScaledVector(World.sunDir, 800); const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3())); sv.project(this.camera); const vis = fwd > 0 && !G.interior && Settings.quality !== 'low' && !this.perfLight && st !== 'menu' ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0; u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw)); } u.uTime.value = performance.now() / 1000; u.uGlitch.value = World.dimension === 'alt' ? 1 : 0;
     G.phaseTint = Math.max(0, (G.phaseTint || 0) - raw * 0.8); G.rewindFx = Math.max(0, (G.rewindFx || 0) - raw * 1.1); G.frozenFx = Math.max(0, (G.frozenFx || 0) - raw); G.stasisFx = Math.max(0, (G.stasisFx || 0) - raw);
     const fx = u.uFx.value; if (G.rewindFx > 0) fx.set(0.6, 0.35, 1, G.rewindFx * 0.45); else if (G.frozenFx > 0) fx.set(0.6, 0.9, 1, 0.5); else if (G.stasisFx > 0) fx.set(0.2, 1, 0.8, 0.4); else if (G.phaseTint > 0) fx.set(0.5, 0.7, 1, G.phaseTint * 0.35); else fx.w = 0;
     if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
@@ -4446,7 +4457,7 @@ const Game = {
       const sig2 = G.state + (Cam.override ? 'o' : '') + (Cam.lookOverride ? 'l' : ''); const cut = sig2 !== this._pvSig || !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || (G.state !== 'play' && G.state !== 'cutscene' && G.state !== 'menu');
       u.uMB.value = cr || cut || !Settings.motion ? 0 : (Settings.mblur === undefined ? 0.6 : Settings.mblur);
       u.uPrevVP.value.copy(this._pvOK ? pv : vp); u.uInvVP.value.copy(vp).invert();
-      u.uAO.value = cr || Settings.quality === 'low' || Settings.ao === false ? 0 : 0.7; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
+      u.uAO.value = cr || Settings.quality === 'low' || this.perfLight || Settings.ao === false ? 0 : 0.7; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
       const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else { u.uMB.value = 0; u.uAO.value = 0; }
       pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true; this._pvSig = sig2;
     }

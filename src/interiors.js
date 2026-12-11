@@ -37,7 +37,7 @@ const Interiors = {
     const wh = H + 1; sb(W + 2, wh, 1, 0, 0, -D / 2 - 0.5, wm); sb(W + 2, wh, 1, 0, 0, D / 2 + 0.5, wm); sb(1, wh, D, -W / 2 - 0.5, 0, 0, wm); sb(1, wh, D, W / 2 + 0.5, 0, 0, wm);
     // accent strips and ceiling lights
     box(W, 0.12, 0.12, 0, H - 0.3, -D / 2 + 0.2, am, false); box(W, 0.12, 0.12, 0, H - 0.3, D / 2 - 0.2, am, false);
-    const nl = Math.max(2, Math.round(W / 14)); for (let i = 0; i < nl; i++) { const x = (i + 0.5) / nl * W - W / 2; const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 70 : 42, s.high ? 34 : 22, 1.6); pl.position.set(x, H - 1.2, 0); g.add(pl); box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(1.7), toneMapped: false }), false); }
+    const nl = Math.max(2, Math.round(W / 14)); for (let i = 0; i < nl; i++) { const x = (i + 0.5) / nl * W - W / 2; const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 70 : 42, s.high ? 34 : 22, 1.6); pl.position.set(x, H - 1.2, 0); g.add(pl); (I.lights = I.lights || []).push(pl); pl.userData.base = pl.intensity; box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(1.7), toneMapped: false }), false); }
     // entry door marker (exit)
     const ex = s.entry[0], ez = s.entry[1]; I.pts.entry = new V3(O.x + ex, 0.5, O.z + ez * 0.55); I.pts.exit = new V3(O.x + ex, 0.5, O.z + (ez >= 0 ? D / 2 - 1.6 : -D / 2 + 1.6)); if (name === 'underground') I.pts.exit = new V3(O.x - W / 2 + 2, 0.5, O.z);
     box(3.2, 3, 0.1, ex, 0, name === 'underground' ? 0 : (ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1), am, false);
@@ -92,6 +92,8 @@ const Interiors = {
     for (const f of (Interiors.hooks[I.name] || [])) f(I, add);
     Bus.emit('interior', I.name, I, add);
   },
+  // performance lighting: one stronger light instead of several (fewer lights = cheaper shading on every surface)
+  applyLights(I) { if (!I.lights) return; const pf = !!Game.perfLight; I.lights.forEach((l, i) => { l.visible = !pf || i === 0; l.intensity = l.userData.base * (pf && i === 0 ? 1.9 : 1); }); },
   hooks: {},
   update(dt) { const I = this.active; if (!I) return; if (I.core) { I.core.rotation.y += dt; I.core.rotation.x += dt * 0.6; I.core.scale.setScalar(1 + Math.sin(G.time * 3) * 0.06); } if (I.ring) { I.ring.rotation.y += dt * 1.5; I.ring.rotation.x += dt * 0.7; } if (I.spec.ruin && Math.random() < dt * 5) FX.spark(I.O.clone().add(new V3(rnd(-20, 20), rnd(3, 8), rnd(-14, 14))), 0xff8844, 1, 2, 0.1, 0.5, 1); },
 };
@@ -100,7 +102,7 @@ World.enterInterior = function (name, spawn) {
   G.interiorReturn = G.interior ? G.interiorReturn : (World.pois[name] ? World.pois[name].pos.clone() : Player.pos.clone()); if (!G.interior) G.preInteriorPos = Player.pos.clone();
   G.interior = name; Interiors.active = I; I.g.visible = true; World.cityGroup.visible = false; World.group.visible = false; if (World.interiorLit) World.interiorLit(true);
   NPCs.clearAll(true); Cars.clearAll && Cars.clearAll(); for (const c of G.cars.slice()) { G.scene.remove(c.g); } G.cars.length = 0;
-  Player.teleport((spawn || I.pts.entry).clone().setY(I.O.y + 0.6), Math.PI); Interiors.populate(I); Snd.music(I.spec.music); UI.zone && UI.zone(I.spec.label); Bus.emit('enterInterior', name); return I;
+  Player.teleport((spawn || I.pts.entry).clone().setY(I.O.y + 0.6), Math.PI); Interiors.applyLights(I); Interiors.populate(I); Snd.music(I.spec.music); UI.zone && UI.zone(I.spec.label); Bus.emit('enterInterior', name); return I;
 };
 Interiors.leave = function () { const I = this.active; if (!I) return; I.g.visible = false; Interact.clear('int'); this.active = null; };
 World.exitInterior = function () {

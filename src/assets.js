@@ -47,7 +47,7 @@ const Assets = {
     }
   },
   cull(cam, dt) {
-    this._cullT -= dt; if (this._cullT > 0) return; this._cullT = 0.35;
-    for (const f of this.fields) for (const g of f.built) { const c = g.userData.c; g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range + f.cell; }
+    this._cullT -= dt; if (this._cullT > 0) return; this._cullT = 0.35; const rs = (typeof Game !== 'undefined' && Game.perfLight) || Settings.quality === 'low' ? 0.55 : Settings.quality === 'medium' ? 0.8 : 1;
+    for (const f of this.fields) for (const g of f.built) { const c = g.userData.c; g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range * rs + f.cell; }
   },
 };

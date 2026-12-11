@@ -44,3 +44,12 @@ If a model is missing the game falls back to its old procedural geometry.
 **Ambient occlusion**: a slope-aware screen-space AO (16 depth taps, ordered-dither rotation, Settings > Ambient occlusion) adds contact shading at building bases, under cars and in recesses. Off on the Low preset. Tested only in headless Chromium; its real-GPU cost is unmeasured.
 
 **First person**: play is now fully first person (`src/fpview.js`). You see sleeved arms and hands (punch, sprint-pump, cast glow), a blob shadow, and legs when you look down (run cycle, air tuck, slide). The eye has a smoothed crouch/slide height, walking bob, landing dip and strafe lean. Cutscenes, cinematics and any scripted camera automatically switch to the full third-person body; the old V toggle is gone. For performance the city's building meshes are split into 400 m cells that are frustum-culled (about 25% fewer triangles in the test spots; draw calls stay around 1000). The arms and legs are simple primitives, not the sculpted body, and the whole thing is only tested in headless Chromium.
+
+## Realistic limbs, performance lighting, no grain
+
+- **First-person limbs** are now original Blender models (`tools/blender_fpv.py`): sleeved arms with cuffs, palms, curled fingers and thumb, plus thighs, knee pads and boots for the legs. The viewmodel has a fixed FOV and mouse-look sway. These are simple lofted-tube models, not the ZBrush body sculpt.
+- **Film grain removed.**
+- **Performance lighting** (Settings, or auto-enabled when fps stays under ~48): no shadows, bloom, AO, sun shafts or sharpen pass; stronger hemisphere and interior light instead.
+- **Low-end work:** building cells are frustum- and distance-culled, smaller window/prop ranges, thicker fog on low settings, MSAA 2 on low/medium/perf-light, dynamic resolution targets 55-58 fps. MSAA changes apply on next launch.
+
+**Honesty:** none of this was run on a real GPU or Windows PC. Only headless software rendering was available, so a steady 60 fps on low-end hardware is a target, not a verified result. The measured proxy is about 35% fewer triangles and 17-20% fewer draw calls, plus fewer render passes under performance lighting.

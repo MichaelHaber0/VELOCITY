@@ -294,6 +294,7 @@ const World = {
   },
   update(dt, cam, player) {
     Assets.cull(cam.position, G.rawDt || 0.016);
+    if (City.kitMeshes && (this._kc = (this._kc || 0) + dt) > 0.25) { this._kc = 0; City.kitDistCull(cam.position); }
     try { City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z); } catch (e) { City.kitMat && console.warn('win', e); City._wi = null; }
     UNI.uTime.value += dt; this.waterNormal.offset.x += dt * 0.004; this.waterNormal.offset.y += dt * 0.0025;
     if (!this.freezeTime && G.state !== 'menu') this.hour = (this.hour + this.timeRate * dt) % 24; else if (G.state === 'menu') this.hour = (this.hour + this.timeRate * 0.5 * dt) % 24;
@@ -313,8 +314,8 @@ const World = {
     const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
     this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
     this.scene.environmentIntensity = this.interiorGroup ? 0.08 : (this.envInt || 0.8); if (this.interiorGroup) this.sun.intensity = 0;
-    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1; { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
-    const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1);
+    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * (Game.perfLight ? 1.5 : 1.1); { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
+    const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1) * (Game.perfLight || Settings.quality === 'low' ? 1.8 : 1);
     this.scene.background = null; this.skyMesh.position.copy(cam.position);
     // lightning
     if (this.weather > 2.2 && !this.interiorGroup) { this.lightningT -= dt; if (this.lightningT <= 0) { this.lightningT = rnd(3, 11); this.strike(player); } }

@@ -154,6 +154,8 @@
     shake: 1,
     motion: 1,
     mblur: 0.6,
+    perfLight: false,
+    perfAuto: true,
     ao: true,
     flashing: true,
     music: 0.55,
@@ -1160,9 +1162,10 @@
       this._cullT -= dt;
       if (this._cullT > 0) return;
       this._cullT = 0.35;
+      const rs = typeof Game !== "undefined" && Game.perfLight || Settings.quality === "low" ? 0.55 : Settings.quality === "medium" ? 0.8 : 1;
       for (const f of this.fields) for (const g of f.built) {
         const c = g.userData.c;
-        g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range + f.cell;
+        g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range * rs + f.cell;
       }
     }
   };
@@ -1727,6 +1730,10 @@
     },
     update(dt, cam, player) {
       Assets.cull(cam.position, G.rawDt || 0.016);
+      if (City.kitMeshes && (this._kc = (this._kc || 0) + dt) > 0.25) {
+        this._kc = 0;
+        City.kitDistCull(cam.position);
+      }
       try {
         City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z);
       } catch (e) {
@@ -1770,7 +1777,7 @@
       this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === "field" ? 0.5 : 1);
       this.scene.environmentIntensity = this.interiorGroup ? 0.08 : this.envInt || 0.8;
       if (this.interiorGroup) this.sun.intensity = 0;
-      this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * 1.1;
+      this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * (Game.perfLight ? 1.5 : 1.1);
       {
         const dk = sat(el2 * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3;
         this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32));
@@ -1778,7 +1785,7 @@
       }
       const fogc = new C3(fog[0], fog[1], fog[2]);
       this.scene.fog.color.copy(fogc);
-      this.scene.fog.density = (55e-5 + wc * 16e-4 + night * 3e-4) * (this.dimension === "ruin" ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1);
+      this.scene.fog.density = (55e-5 + wc * 16e-4 + night * 3e-4) * (this.dimension === "ruin" ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1) * (Game.perfLight || Settings.quality === "low" ? 1.8 : 1);
       this.scene.background = null;
       this.skyMesh.position.copy(cam.position);
       if (this.weather > 2.2 && !this.interiorGroup) {
@@ -2867,6 +2874,15 @@
         this.kitMeshes.push(mesh);
       }
     },
+    // distance culling of building cells (on top of frustum culling); range shrinks with quality / performance lighting, and the fog is thickened to hide the cut
+    kitDistCull(cp) {
+      const q = Settings.quality, far = Game.perfLight || q === "low" ? 1e3 : q === "medium" ? 1500 : q === "high" ? 2300 : 4e3;
+      for (const m of this.kitMeshes) {
+        const s = m.boundingSphere;
+        m.visible = !s || Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius < far;
+      }
+      if (this.gableMesh) this.gableMesh.visible = true;
+    },
     kitFail() {
       if (!this.kitMat) return;
       for (const m of this.kitMeshes) this.group.remove(m);
@@ -3134,7 +3150,7 @@
       if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return;
       this._winForce = false;
       W.last = [cx, cz];
-      const R = 95;
+      const R = Game.perfLight ? 60 : 95;
       const near = this.blds.filter((b) => b._km && b.collide !== false && b.h > 7 && Math.abs(b.x - cx) < R + b.w && Math.abs(b.z - cz) < R + b.d).map((b) => [Math.hypot(b.x - cx, b.z - cz) - Math.max(b.w, b.d) * 0.5, b]).filter((q2) => q2[0] < R).sort((a, b) => a[0] - b[0]);
       const m = new T.Matrix4(), q = new Q4(), e = new T.Euler(), p = new V3(), s = new V3(1, 1, 1), col = new C3(), fsz = W.f.geometry.getAttribute("iSz"), gsz = W.g.geometry.getAttribute("iSz"), rnd2 = W.g.geometry.getAttribute("iRnd"), RY = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
       const GT = [[0.05, 0.09, 0.13], [0.04, 0.11, 0.1], [0.1, 0.085, 0.07], [0.03, 0.04, 0.06]];
@@ -6167,85 +6183,81 @@
       x.depthWrite = false;
       return x;
     },
-    build() {
-      if (this.g) {
-        G.camera.remove(this.g);
-        this.g.traverse((o) => {
-          if (o.geometry) o.geometry.dispose();
-        });
+    part(name, mats) {
+      const d = Assets.defs[name];
+      const g = new T.Group();
+      if (!d) return g;
+      for (const p of d.parts) {
+        const m = new T.Mesh(p.geo, mats[p.mat.name] || mats.sleeve);
+        m.frustumCulled = false;
+        g.add(m);
       }
+      return g;
+    },
+    build() {
+      if (this.g) G.camera.remove(this.g);
+      if (this.legs) G.scene.remove(this.legs);
       const app = G.prog.app, hero = Player.hero && !!G.prog.flags.suit;
       const skin = app.skinHex || SKINS[app.skin % SKINS.length] || "#d9a37c";
-      const sleeve = this.mat(hero ? app.c1 : "#35445f", 0.6, hero ? 0.12 : 0), cuff = this.mat(hero ? app.c2 : "#222a3a", 0.5, hero ? 0.2 : 0), skinM = this.mat(skin, 0.7), glove = hero && app.gloves ? this.mat(app.glovesCol || app.c2, 0.45, 0.2) : skinM;
+      const mk = (c, r, m, arm) => {
+        const x = new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+        if (arm) {
+          x.depthTest = true;
+          x.depthFunc = T.AlwaysDepth;
+          x.depthWrite = true;
+        }
+        return x;
+      };
+      const set = (arm) => ({
+        sleeve: mk(hero ? app.c1 : "#3b4a66", 0.62, hero ? 0.12 : 0, arm),
+        cuff: mk(hero ? app.c2 : "#222a3a", 0.5, hero ? 0.2 : 0, arm),
+        skin: mk(app.gloves && hero ? app.glovesCol || app.c2 : skin, app.gloves && hero ? 0.45 : 0.68, app.gloves && hero ? 0.2 : 0, arm),
+        pant: mk(hero ? app.c1 : "#272e40", 0.66, hero ? 0.1 : 0, arm),
+        pad: mk(hero ? app.c2 : "#272e40", 0.5, hero ? 0.2 : 0, arm),
+        boot: mk(hero ? app.bootsCol || app.c2 : "#17171c", 0.5, 0.15, arm),
+        sole: mk("#0a0a0c", 0.9, 0, arm)
+      });
+      const am = set(true), lm = set(false);
       const g = this.g = new T.Group();
-      g.renderOrder = 1e3;
       this.arms = [];
       for (const s of [-1, 1]) {
+        const root = new T.Group();
+        root.scale.x = s;
         const sh = new T.Group();
-        sh.position.set(s * 0.22, -0.22, -0.05);
-        g.add(sh);
-        const up = new T.Mesh(new T.CapsuleGeometry(0.052, 0.27, 6, 12), sleeve);
-        up.position.y = -0.16;
-        sh.add(up);
+        sh.position.set(0.22, -0.22, -0.05);
+        root.add(sh);
+        g.add(root);
+        sh.add(this.part("fp_upper", am));
         const el2 = new T.Group();
         el2.position.y = -0.33;
         sh.add(el2);
-        const fa = new T.Mesh(new T.CapsuleGeometry(0.044, 0.25, 6, 12), sleeve);
-        fa.position.y = -0.15;
-        el2.add(fa);
-        const cf = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.05, 12), cuff);
-        cf.position.y = -0.3;
-        el2.add(cf);
-        const hd = new T.Mesh(new T.SphereGeometry(0.052, 12, 10), glove);
-        hd.scale.set(1, 1.25, 0.85);
-        hd.position.y = -0.37;
-        el2.add(hd);
-        const glow = new T.Mesh(new T.SphereGeometry(0.06, 12, 10), new T.MeshBasicMaterial({ color: new C3(0.5, 0.85, 1).multiplyScalar(1.3), transparent: true, opacity: 0, depthTest: false, toneMapped: false }));
-        glow.position.y = -0.46;
+        el2.add(this.part("fp_fore", am));
+        const glow = new T.Mesh(new T.SphereGeometry(0.055, 12, 10), new T.MeshBasicMaterial({ color: new C3(0.5, 0.85, 1).multiplyScalar(1.3), transparent: true, opacity: 0, depthTest: false, toneMapped: false }));
+        glow.position.set(-0.03, -0.43, 0);
         el2.add(glow);
-        for (const o of g.children[g.children.length - 1].children) o.renderOrder = 1e3;
         sh.traverse((o) => {
           o.renderOrder = 1e3;
           o.frustumCulled = false;
         });
         this.arms.push({ s, sh, el: el2, glow });
       }
+      g.renderOrder = 1e3;
       G.camera.add(g);
       g.visible = false;
-      if (this.legs) {
-        G.scene.remove(this.legs);
-        this.legs.traverse((o) => {
-          if (o.geometry) o.geometry.dispose();
-        });
-      }
-      const pant = this.mat(hero ? app.c1 : "#262d3e", 0.65, hero ? 0.1 : 0), boot = this.mat(hero ? app.bootsCol || app.c2 : "#15151a", 0.5, 0.15), knee = hero ? this.mat(app.c2, 0.5, 0.2) : pant;
-      for (const m of [pant, boot, knee]) {
-        m.depthTest = true;
-        m.depthWrite = true;
-      }
       const lg = this.legs = new T.Group();
       this.lg = [];
       for (const s of [-1, 1]) {
+        const root = new T.Group();
+        root.scale.x = s;
         const hip = new T.Group();
-        hip.position.set(s * 0.1, 0.93, 0);
-        lg.add(hip);
-        const th = new T.Mesh(new T.CapsuleGeometry(0.078, 0.34, 6, 12), pant);
-        th.position.y = -0.24;
-        hip.add(th);
+        hip.position.set(0.1, 1, 0);
+        root.add(hip);
+        lg.add(root);
+        hip.add(this.part("fp_thigh", lm));
         const kn = new T.Group();
         kn.position.y = -0.46;
         hip.add(kn);
-        const kp = new T.Mesh(new T.SphereGeometry(0.07, 10, 8), knee);
-        kn.add(kp);
-        const sh = new T.Mesh(new T.CapsuleGeometry(0.062, 0.33, 6, 12), pant);
-        sh.position.y = -0.24;
-        kn.add(sh);
-        const ft = new T.Mesh(new T.BoxGeometry(0.115, 0.1, 0.3), boot);
-        ft.position.set(0, -0.5, -0.07);
-        kn.add(ft);
-        const ank = new T.Mesh(new T.CylinderGeometry(0.068, 0.075, 0.14, 10), boot);
-        ank.position.y = -0.44;
-        kn.add(ank);
+        kn.add(this.part("fp_shin", lm));
         this.lg.push({ s, hip, kn });
       }
       lg.traverse((o) => {
@@ -6259,7 +6271,7 @@
         const c = document.createElement("canvas");
         c.width = c.height = 64;
         const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
-        gr.addColorStop(0, "rgba(0,0,0,0.55)");
+        gr.addColorStop(0, "rgba(0,0,0,0.5)");
         gr.addColorStop(1, "rgba(0,0,0,0)");
         x.fillStyle = gr;
         x.fillRect(0, 0, 64, 64);
@@ -6305,6 +6317,16 @@
       }
       this.t += dt;
       const t = this.t, n = P.speedN, sp = P.speed;
+      {
+        const k2 = Math.tan(G.camera.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180);
+        this.g.scale.set(k2, k2, 1);
+        const dy = Cam.yaw - (this._py0 === void 0 ? Cam.yaw : this._py0), dp = Cam.pitch - (this._pp0 === void 0 ? Cam.pitch : this._pp0);
+        this._py0 = Cam.yaw;
+        this._pp0 = Cam.pitch;
+        this.swY = damp(this.swY || 0, clamp(dy * 0.9 / Math.max(dt, 4e-3) * 0.02, -0.12, 0.12), 10, dt);
+        this.swP = damp(this.swP || 0, clamp(-dp / Math.max(dt, 4e-3) * 0.012, -0.1, 0.1), 10, dt);
+        this.g.rotation.set(this.swP + Math.sin(t * 1.4) * 4e-3, this.swY, 0);
+      }
       if (P.atkCd > this.prevAtk + 0.02) {
         this.punchHand ^= 1;
         this.punch[this.punchHand] = 1;
@@ -6332,7 +6354,7 @@
           sz = 0.04;
           glow = 0.45 + Math.sin(t * 30) * 0.15;
         }
-        A.sh.rotation.set(up, 0, sz);
+        A.sh.rotation.set(up, 0, sz * A.s);
         A.el.rotation.set(el2, 0, 0);
         A.sh.position.y = -0.22 + bob;
         A.glow.material.opacity = damp(A.glow.material.opacity, glow, 20, dt);
@@ -8677,6 +8699,8 @@
         const pl = new T.PointLight(new C3(s.accent).lerp(new C3(1, 1, 1), 0.65), s.high ? 70 : 42, s.high ? 34 : 22, 1.6);
         pl.position.set(x, H - 1.2, 0);
         g.add(pl);
+        (I.lights = I.lights || []).push(pl);
+        pl.userData.base = pl.intensity;
         box(2.4, 0.08, 1.2, x, H - 0.12, 0, new T.MeshBasicMaterial({ color: new C3(1, 0.97, 0.9).multiplyScalar(1.7), toneMapped: false }), false);
       }
       const ex = s.entry[0], ez = s.entry[1];
@@ -8845,6 +8869,15 @@
       for (const f of Interiors.hooks[I.name] || []) f(I, add);
       Bus.emit("interior", I.name, I, add);
     },
+    // performance lighting: one stronger light instead of several (fewer lights = cheaper shading on every surface)
+    applyLights(I) {
+      if (!I.lights) return;
+      const pf = !!Game.perfLight;
+      I.lights.forEach((l, i) => {
+        l.visible = !pf || i === 0;
+        l.intensity = l.userData.base * (pf && i === 0 ? 1.9 : 1);
+      });
+    },
     hooks: {},
     update(dt) {
       const I = this.active;
@@ -8882,6 +8915,7 @@
     }
     G.cars.length = 0;
     Player.teleport((spawn || I.pts.entry).clone().setY(I.O.y + 0.6), Math.PI);
+    Interiors.applyLights(I);
     Interiors.populate(I);
     Snd.music(I.spec.music);
     UI.zone && UI.zone(I.spec.label);
@@ -13782,7 +13816,7 @@
       const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S2[k]}"><span>${(+S2[k]).toFixed(2)}</span>`;
       const chk = (k) => `<input type="checkbox" data-k="${k}" ${S2[k] ? "checked" : ""}>`;
       const o = this.panelOpen(G.state === "menu" || G.state === "creator" ? "menu" : "paused", `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Invert Y ${chk("invertY")}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Subtitles ${chk("subtitles")}</label></div><button data-a="back">Back</button></div>`, "dark");
       const apply = (e) => {
         const k = e.target.dataset.k;
@@ -13791,7 +13825,8 @@
         S2[k] = v;
         if (e.target.type === "range") e.target.nextElementSibling.textContent = (+v).toFixed(2);
         S2.save();
-        if (/quality|scale|bloom|shadows/.test(k)) Game.applyQuality();
+        if (k === "perfLight") S2.perfAuto = false;
+        if (/quality|scale|bloom|shadows|perfLight/.test(k)) Game.applyQuality();
         Snd.applyVolume && Snd.applyVolume();
       };
       o.oninput = apply;
@@ -14301,14 +14336,17 @@
       float ca=0.0015+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
       // radial speed blur
       float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
+      if(bl<0.002){ vec2 q0=c; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
+      else {
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
-      col=acc/tw;
-      if(uMB>0.001){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
+      col=acc/tw; }
+      float vmz=lz(vUv); bool vm=vmz<1.1; // first-person arms live in the depth buffer; keep blur / AO off them
+      if(uMB>0.001&&!vm){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
         float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
         if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
       }
-      if(uAO>0.001){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
+      if(uAO>0.001&&!vm){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
         float d0=texture2D(tDepth,vUv).r;
         if(d0<0.99995){ float z0=2.*0.1*5000./(5000.1-(d0*2.-1.)*4999.9);
           float zl=lz(vUv-vec2(uTexel.x,0.)), zr=lz(vUv+vec2(uTexel.x,0.)), zu=lz(vUv+vec2(0.,uTexel.y)), zd=lz(vUv-vec2(0.,uTexel.y));
@@ -14335,7 +14373,6 @@
       col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
       col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));
       float vig=smoothstep(0.95,0.25,r); col*=mix(0.62,1.,vig);
-      col+=(h(uv*vec2(1920.,1080.)+uTime)-0.5)*0.025;
       gl_FragColor=vec4(col,1.);
     }`
   };
@@ -14380,7 +14417,8 @@
       Player.init();
       Player.setHero(false, true);
       const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
-      const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 });
+      this._msaa = this.msaaFor();
+      const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: this._msaa });
       rt.depthTexture = new T.DepthTexture(w, h);
       const comp = this.composer = new PP.EffectComposer(r, rt);
       this.renderPass = new PP.RenderPass(scene, cam);
@@ -14429,8 +14467,28 @@
       World.setQuality && World.setQuality(q);
       r.shadowMap.enabled = Settings.shadows;
       if (World.sun) World.sun.castShadow = Settings.shadows;
+      this.perfLight = !!Settings.perfLight;
+      if (this.perfLight) {
+        r.shadowMap.enabled = false;
+        if (World.sun) World.sun.castShadow = false;
+        this.bloom.enabled = false;
+      }
+      this.setMSAA(this.msaaFor());
       this.resize();
+      if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active);
     },
+    msaaFor() {
+      return Settings.perfLight || Settings.quality === "low" || Settings.quality === "medium" ? 2 : 4;
+    },
+    setMSAA(n) {
+      if (!this.composer || n >= this._msaa) return;
+      this._msaa = n;
+      const r = this.renderer, sz = r.getDrawingBufferSize(new T.Vector2());
+      const rt = new T.WebGLRenderTarget(sz.x, sz.y, { type: T.HalfFloatType, samples: n });
+      rt.depthTexture = new T.DepthTexture(sz.x, sz.y);
+      this.composer.reset(rt);
+    },
+    // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
     resize() {
       const r = this.renderer;
       if (!r) return;
@@ -14582,16 +14640,28 @@
         this.fps = this.fpsN / this.fpsAcc;
         this.fpsAcc = 0;
         this.fpsN = 0;
-        if (Settings.adaptive !== false && (G.state === "play" || G.state === "cutscene") && !this._noAdapt) {
-          const lo = this.fps < 40, hi = this.fps > 57;
+        const live = (G.state === "play" || G.state === "cutscene") && !this._noAdapt;
+        if (live && Settings.adaptive !== false) {
+          const lo = this.fps < 55, hi = this.fps > 58.5 && (this._dynCool = (this._dynCool || 0) + 1) > 6;
           this._dyn = this._dyn || 1;
-          const nd = lo ? Math.max(0.55, this._dyn - 0.1) : hi ? Math.min(1, this._dyn + 0.05) : this._dyn;
+          const floor = this.perfLight ? 0.4 : 0.5;
+          const nd = lo ? Math.max(floor, this._dyn - (this.fps < 40 ? 0.12 : 0.06)) : hi ? Math.min(1, this._dyn + 0.03) : this._dyn;
+          if (lo) this._dynCool = 0;
           if (Math.abs(nd - this._dyn) > 0.01) {
             this._dyn = nd;
             const q = Settings.quality;
             this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === "low" ? 0.75 : 1) * nd);
             this.composer.setPixelRatio(this.renderer.getPixelRatio());
             this.composer.setSize(innerWidth, innerHeight);
+          }
+        }
+        if (live && Settings.perfAuto !== false && !Settings.perfLight) {
+          this._lowN = this.fps < 48 && (this._dyn || 1) < 0.8 ? (this._lowN || 0) + 1 : 0;
+          if (this._lowN >= 6) {
+            Settings.perfLight = true;
+            Settings.save && Settings.save();
+            this.applyQuality();
+            UI.toast && UI.toast("PERFORMANCE LIGHTING ON", "Settings > Performance lighting to turn it off", "ok");
           }
         }
       }
@@ -14717,7 +14787,7 @@
       G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6);
       u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === "play" ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
       u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6);
-      u.uQ.value = Settings.quality === "low" ? 0 : 1;
+      u.uQ.value = Settings.quality === "low" || this.perfLight ? 0 : 1;
       {
         const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2()));
         u.uTexel.value.set(1 / rr.x, 1 / rr.y);
@@ -14725,7 +14795,7 @@
         sv.copy(this.camera.position).addScaledVector(World.sunDir, 800);
         const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3()));
         sv.project(this.camera);
-        const vis = fwd > 0 && !G.interior && Settings.quality !== "low" && st !== "menu" ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0;
+        const vis = fwd > 0 && !G.interior && Settings.quality !== "low" && !this.perfLight && st !== "menu" ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0;
         u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw));
       }
       u.uTime.value = performance.now() / 1e3;
@@ -14758,7 +14828,7 @@
         u.uMB.value = cr || cut || !Settings.motion ? 0 : Settings.mblur === void 0 ? 0.6 : Settings.mblur;
         u.uPrevVP.value.copy(this._pvOK ? pv : vp);
         u.uInvVP.value.copy(vp).invert();
-        u.uAO.value = cr || Settings.quality === "low" || Settings.ao === false ? 0 : 0.7;
+        u.uAO.value = cr || Settings.quality === "low" || this.perfLight || Settings.ao === false ? 0 : 0.7;
         u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
         const rbuf = this.composer.readBuffer;
         if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture;

@@ -15,14 +15,17 @@ const POST_SHADER = {
       float ca=0.0015+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
       // radial speed blur
       float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
+      if(bl<0.002){ vec2 q0=c; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
+      else {
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
-      col=acc/tw;
-      if(uMB>0.001){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
+      col=acc/tw; }
+      float vmz=lz(vUv); bool vm=vmz<1.1; // first-person arms live in the depth buffer; keep blur / AO off them
+      if(uMB>0.001&&!vm){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
         float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
         if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
       }
-      if(uAO>0.001){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
+      if(uAO>0.001&&!vm){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
         float d0=texture2D(tDepth,vUv).r;
         if(d0<0.99995){ float z0=2.*0.1*5000./(5000.1-(d0*2.-1.)*4999.9);
           float zl=lz(vUv-vec2(uTexel.x,0.)), zr=lz(vUv+vec2(uTexel.x,0.)), zu=lz(vUv+vec2(0.,uTexel.y)), zd=lz(vUv-vec2(0.,uTexel.y));
@@ -49,7 +52,6 @@ const POST_SHADER = {
       col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
       col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));
       float vig=smoothstep(0.95,0.25,r); col*=mix(0.62,1.,vig);
-      col+=(h(uv*vec2(1920.,1080.)+uTime)-0.5)*0.025;
       gl_FragColor=vec4(col,1.);
     }`,
 };
@@ -64,7 +66,7 @@ const Game = {
     Input.init(canvas); Snd.init(); FX.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
     // post
     const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
-    const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
+    this._msaa = this.msaaFor(); const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: this._msaa }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
     this.renderPass = new PP.RenderPass(scene, cam); comp.addPass(this.renderPass); this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.95); comp.addPass(this.bloom);
     this.post = new PP.ShaderPass(POST_SHADER); comp.addPass(this.post); comp.addPass(new PP.OutputPass());
     // preview scene (character creator)
@@ -76,7 +78,11 @@ const Game = {
     window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
-  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.resize(); },
+  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
+    if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
+    this.setMSAA(this.msaaFor()); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+  msaaFor() { return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
+  setMSAA(n) { if (!this.composer || n >= this._msaa) return; this._msaa = n; const r = this.renderer, sz = r.getDrawingBufferSize(new T.Vector2()); const rt = new T.WebGLRenderTarget(sz.x, sz.y, { type: T.HalfFloatType, samples: n }); rt.depthTexture = new T.DepthTexture(sz.x, sz.y); this.composer.reset(rt); },  // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
   resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
   slowmo(scale, dur) { if (dur > this.slowT || scale < this.slowS) { this.slowS = scale; } this.slowT = Math.max(this.slowT, dur); },
   // ---- states ----
@@ -99,7 +105,13 @@ const Game = {
     requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
-     this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (Settings.adaptive !== false && (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt) { const lo = this.fps < 40, hi = this.fps > 57; this._dyn = this._dyn || 1; const nd = lo ? Math.max(0.55, this._dyn - 0.1) : hi ? Math.min(1, this._dyn + 0.05) : this._dyn; if (Math.abs(nd - this._dyn) > 0.01) { this._dyn = nd; const q = Settings.quality; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1) * nd); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } } }
+     this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;
+      if (live && Settings.adaptive !== false) { // dynamic resolution aiming at a steady 60 fps; floor is lower once performance lighting is on
+        const lo = this.fps < 55, hi = this.fps > 58.5 && (this._dynCool = (this._dynCool || 0) + 1) > 6; this._dyn = this._dyn || 1; const floor = this.perfLight ? 0.4 : 0.5;
+        const nd = lo ? Math.max(floor, this._dyn - (this.fps < 40 ? 0.12 : 0.06)) : hi ? Math.min(1, this._dyn + 0.03) : this._dyn; if (lo) this._dynCool = 0;
+        if (Math.abs(nd - this._dyn) > 0.01) { this._dyn = nd; const q = Settings.quality; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1) * nd); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } }
+      // auto-enable performance lighting if the machine still can't hold ~50 fps with resolution already pulled down
+      if (live && Settings.perfAuto !== false && !Settings.perfLight) { this._lowN = this.fps < 48 && (this._dyn || 1) < 0.8 ? (this._lowN || 0) + 1 : 0; if (this._lowN >= 6) { Settings.perfLight = true; Settings.save && Settings.save(); this.applyQuality(); UI.toast && UI.toast('PERFORMANCE LIGHTING ON', 'Settings > Performance lighting to turn it off', 'ok'); } } }
     try { this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
     this.render(raw);
   },
@@ -128,7 +140,7 @@ const Game = {
     const u = this.post.uniforms; const P = Player; const st = G.state; const cr = st === 'creator';
     const sp = (st === 'play' || st === 'cutscene') && P.hero ? P.speedN : 0; u.uSpeed.value = damp(u.uSpeed.value, clamp((sp - 0.35) / 0.65, 0, 1) * (Settings.motion ? 1 : 0.3), 8, raw); u.uVision.value = damp(u.uVision.value, P.vision ? 1 : 0, 10, raw);
     G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6); u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === 'play' ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
-    u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6); u.uQ.value = Settings.quality === 'low' ? 0 : 1; { const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2())); u.uTexel.value.set(1 / rr.x, 1 / rr.y); const sv = this._sv || (this._sv = new T.Vector3()); sv.copy(this.camera.position).addScaledVector(World.sunDir, 800); const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3())); sv.project(this.camera); const vis = fwd > 0 && !G.interior && Settings.quality !== 'low' && st !== 'menu' ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0; u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw)); } u.uTime.value = performance.now() / 1000; u.uGlitch.value = World.dimension === 'alt' ? 1 : 0;
+    u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6); u.uQ.value = Settings.quality === 'low' || this.perfLight ? 0 : 1; { const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2())); u.uTexel.value.set(1 / rr.x, 1 / rr.y); const sv = this._sv || (this._sv = new T.Vector3()); sv.copy(this.camera.position).addScaledVector(World.sunDir, 800); const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3())); sv.project(this.camera); const vis = fwd > 0 && !G.interior && Settings.quality !== 'low' && !this.perfLight && st !== 'menu' ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0; u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw)); } u.uTime.value = performance.now() / 1000; u.uGlitch.value = World.dimension === 'alt' ? 1 : 0;
     G.phaseTint = Math.max(0, (G.phaseTint || 0) - raw * 0.8); G.rewindFx = Math.max(0, (G.rewindFx || 0) - raw * 1.1); G.frozenFx = Math.max(0, (G.frozenFx || 0) - raw); G.stasisFx = Math.max(0, (G.stasisFx || 0) - raw);
     const fx = u.uFx.value; if (G.rewindFx > 0) fx.set(0.6, 0.35, 1, G.rewindFx * 0.45); else if (G.frozenFx > 0) fx.set(0.6, 0.9, 1, 0.5); else if (G.stasisFx > 0) fx.set(0.2, 1, 0.8, 0.4); else if (G.phaseTint > 0) fx.set(0.5, 0.7, 1, G.phaseTint * 0.35); else fx.w = 0;
     if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
@@ -138,7 +150,7 @@ const Game = {
       const sig2 = G.state + (Cam.override ? 'o' : '') + (Cam.lookOverride ? 'l' : ''); const cut = sig2 !== this._pvSig || !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || (G.state !== 'play' && G.state !== 'cutscene' && G.state !== 'menu');
       u.uMB.value = cr || cut || !Settings.motion ? 0 : (Settings.mblur === undefined ? 0.6 : Settings.mblur);
       u.uPrevVP.value.copy(this._pvOK ? pv : vp); u.uInvVP.value.copy(vp).invert();
-      u.uAO.value = cr || Settings.quality === 'low' || Settings.ao === false ? 0 : 0.7; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
+      u.uAO.value = cr || Settings.quality === 'low' || this.perfLight || Settings.ao === false ? 0 : 0.7; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
       const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else { u.uMB.value = 0; u.uAO.value = 0; }
       pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true; this._pvSig = sig2;
     }
