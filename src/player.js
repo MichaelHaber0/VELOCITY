@@ -21,7 +21,7 @@ const Cam = {
       if (!this.fp && P.sprinting && P.speed > 14 && Math.abs(dx) + Math.abs(dy) < 0.0005 && P.mode !== 'wallrun') { const ty = Math.atan2(-P.vel.x, -P.vel.z); this.yaw = dampAng(this.yaw, ty, 1.1 * Math.min(1, P.speed / 60), dt); }
     }
     const sN = P.speedN, tgt = this.tgt.set(P.pos.x, P.pos.y + (P.sliding ? 0.9 : 1.5), P.pos.z);
-    this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === 'wallrun' ? 6 : 0), 6, dt); cam.fov = this.fov; cam.updateProjectionMatrix();
+    this.kick = (this.kick || 0) * Math.exp(-dt * 5.5); this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === 'wallrun' ? 6 : 0) + this.kick, 7, dt); cam.fov = this.fov; cam.updateProjectionMatrix();
     const cy = Math.cos(this.pitch), fwd = new V3(-Math.sin(this.yaw) * cy, -Math.sin(this.pitch), -Math.cos(this.yaw) * cy);
     this.dir.copy(fwd);
     if (this.override) { cam.position.copy(this.override.pos); cam.lookAt(this.override.look); if (this.override.roll) cam.rotateZ(this.override.roll); this.pos.copy(cam.position); return; }
@@ -245,7 +245,7 @@ const Player = {
     }
   },
   touchingWall(n) { const p = this.pos; const probe = p.clone().addScaledVector(n, -(this.r + 0.25)); const l = Col.near(probe.x, probe.z, 0.4, Col.tmp); for (const b of l) if (probe.x > b.x0 - 0.1 && probe.x < b.x1 + 0.1 && probe.z > b.z0 - 0.1 && probe.z < b.z1 + 0.1 && p.y < b.y1 + 0.2 && !b.noBlock) return true; return false; },
-  boom() { FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 28, 0.9, 0); FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0x99ddff, 40, 1.1, 0); FX.addShake(0.7); FX.flashScreen(0.18); Snd.sfx('boom'); G.stats.booms = (G.stats.booms || 0) + 1; for (const c of G.cars) if (c.pos.distanceTo(this.pos) < 30) c.knock(this.pos, 10); for (const n of G.npcs) if (n.pos.distanceTo(this.pos) < 25) n.startle(this.pos); },
+  boom() { Cam.kick = 14; FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 28, 0.9, 0); FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0x99ddff, 40, 1.1, 0); FX.addShake(0.7); FX.flashScreen(0.18); Snd.sfx('boom'); G.stats.booms = (G.stats.booms || 0) + 1; for (const c of G.cars) if (c.pos.distanceTo(this.pos) < 30) c.knock(this.pos, 10); for (const n of G.npcs) if (n.pos.distanceTo(this.pos) < 25) n.startle(this.pos); },
   // ------------------ combat --------------------------------------------------
   nearestFoe(range, cone) {
     let best = null, bd = range; const f = new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); if (Input.mouse.l || Input.mouse.r) f.set(-Math.sin(Cam.yaw), 0, -Math.cos(Cam.yaw));
@@ -279,7 +279,7 @@ const Player = {
   },
   speedPunch(st) {
     const t = this.nearestFoe(40, 0.5); const f = t ? new V3().subVectors(t.pos, this.pos).setY(0).normalize() : new V3(this.vel.x, 0, this.vel.z).normalize(); if (!f.lengthSq()) return; this.en -= 8 * st.enCost;
-    this.mode = 'dash'; this.dashT = 0.32; this.dashDir.copy(f); this.dashSpeed = Math.max(this.speed * 1.25, 46); this.dashHit.clear(); this.hum.a.atkKind = 0; this.hum.a.atkT = this.hum.a.atkDur = 0.4; this.yaw = Math.atan2(-f.x, -f.z); this.atkCd = 0.5; Snd.sfx('whoosh'); this.dashDmg = Math.min(150, 28 + this.speed * 0.9) * st.dmg; if (this.sk('c7')) this.dashDmg *= 1.3;
+    Cam.kick = 12; this.mode = 'dash'; this.dashT = 0.32; this.dashDir.copy(f); this.dashSpeed = Math.max(this.speed * 1.25, 46); this.dashHit.clear(); this.hum.a.atkKind = 0; this.hum.a.atkT = this.hum.a.atkDur = 0.4; this.yaw = Math.atan2(-f.x, -f.z); this.atkCd = 0.5; Snd.sfx('whoosh'); this.dashDmg = Math.min(150, 28 + this.speed * 0.9) * st.dmg; if (this.sk('c7')) this.dashDmg *= 1.3;
   },
   dashStrike(st) { for (const e of G.enemies.slice()) { if (e.ko || this.dashHit.has(e)) continue; if (e.pos.distanceTo(this.pos) < 2.3 + e.radius) { this.dashHit.add(e); Foes.hurt(e, this.dashDmg, 'speedpunch', this.pos, { knock: 16, stun: 1.0 }); FX.ring(e.pos, 0xffffff, 6, 0.35, 1); FX.addShake(0.6); Game.slowmo(0.4, 0.18); if (this.sk('c7')) { this.dashT += 0.12; } } } for (const c of G.cars) if (!c.thrown && c.pos.distanceTo(this.pos) < 3.2) { c.knock(this.pos, 22); FX.addShake(0.5); } if (World.hitProps) World.hitProps(this.pos, 3, true); },
   counterStrike(e, st) {
@@ -287,6 +287,7 @@ const Player = {
   },
   // ------------------ powers ----------------------------------------------------
   lightning(st) {
+    Cam.kick = 4;
     const from = this.pos.clone().add(new V3(0, 1.4, 0)); const aim = Cam.dir.clone(); this.hum.a.mode === 'run' ? 0 : 0; this.castT = 0.3; this.hum.a.atkKind = -1; let target = null, bd = 60;
     for (const e of G.enemies) { if (e.ko) continue; const to = new V3().subVectors(e.pos, from); const d = to.length(); if (d > bd) continue; if (to.clone().normalize().dot(aim) > 0.93) { target = e; bd = d; } }
     const col = new C3(G.prog.app.lightning).getHex(); let end;
@@ -296,6 +297,7 @@ const Player = {
     for (const c of G.cars) if (c.pos.distanceTo(end) < 4) c.knock(from, 8); if (World.hitProps) World.hitProps(end, 2.5, true); World.lightningAt && World.lightningAt(end); FX.addShake(0.15);
   },
   storm(st) {
+    Cam.kick = 8;
     const R = 16 * (this.sk('l3') ? 1.4 : 1), col = new C3(G.prog.app.lightning).getHex(); FX.ring(this.pos, col, R, 0.7); FX.ring(this.pos, 0xffffff, R * 0.6, 0.5); FX.explosionLite && 0; FX.addShake(0.8); FX.flashScreen(0.25); Snd.sfx('storm'); Snd.sfx('thunder', 0.7); this.hum.a.mode; this.castT = 0.5;
     for (let i = 0; i < 14; i++) { const a = rnd(0, TAU), d = rnd(2, R); const e = this.pos.clone().add(new V3(Math.cos(a) * d, 0, Math.sin(a) * d)); FX.bolt(e.clone().add(new V3(0, 30, 0)), e, i % 2 ? col : 0xffffff, 0.35, 3); FX.spark(e, col, 6, 6, 0.2, 0.5); }
     for (const e of G.enemies.slice()) if (!e.ko && e.pos.distanceTo(this.pos) < R + e.radius) Foes.hurt(e, 42 * st.lDmg * st.dmg, 'storm', this.pos, { knock: 12, stun: 1.8 });
@@ -314,6 +316,7 @@ const Player = {
     for (const c of G.cars) if (c.pos.distanceTo(this.pos) < R) c.knock(this.pos, 14); if (World.hitProps) World.hitProps(this.pos, R, true); for (const n of G.npcs) if (n.pos.distanceTo(this.pos) < R) n.startle(this.pos);
   },
   flashStep(st) {
+    Cam.kick = 16;
     const dir = new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), start = this.pos.clone(); let d = 0; const col = new C3(G.prog.app.lightning).getHex();
     while (d < 24) { const q = start.clone().addScaledVector(dir, d + 1); if (City.blocked(q.x, q.z, 0.5) && this.pos.y < 6) break; this.pos.copy(q); d++; }
     for (let i = 0; i < 6; i++) { const q = start.clone().lerp(this.pos, i / 6); this.addGhost(col, 0.5, i * 0.03); }
@@ -321,6 +324,7 @@ const Player = {
     for (const e of G.enemies.slice()) { if (e.ko) continue; const t = clamp(new V3().subVectors(e.pos, start).dot(dir), 0, d), c = start.clone().addScaledVector(dir, t); if (c.distanceTo(e.pos.clone().setY(c.y)) < 2.6 + e.radius) Foes.hurt(e, 26 * st.dmg, 'flash', c, { knock: 6, stun: 0.8 }); }
   },
   vortex(st) {
+    Cam.kick = -9;
     const R = 22; FX.ring(this.pos, 0x99bbff, R, 0.8); FX.addShake(0.5); Snd.sfx('storm', 0.4); this.castT = 0.6; this.vortexT = 1.6;
     for (const e of G.enemies.slice()) if (!e.ko && e.pos.distanceTo(this.pos) < R) { const d = new V3().subVectors(this.pos, e.pos).setY(0); if (!e.boss) { d.normalize(); e.vel.x += d.x * 22; e.vel.z += d.z * 22; } Foes.hurt(e, 12 * st.dmg, 'vortex', this.pos, { knock: 0, stun: 1.8 }); }
   },

@@ -119,6 +119,7 @@ const Game = {
     G.rawDt = raw; G.frame++; Input.pollPad && Input.pollPad();
     // slow motion and vision combine
     let ts = G.timeScale; if (this.slowT > 0) { this.slowT -= raw; ts = Math.min(ts, this.slowS); if (this.slowT <= 0) this.slowS = 1; }
+    if (this._tss === undefined) this._tss = 1; this._tss += (ts - this._tss) * Math.min(1, raw * 11); if (Math.abs(ts - this._tss) < 0.012) this._tss = ts; ts = this._tss;
     if (G.state === 'menu' || G.state === 'creator') ts = 1; if (G.state === 'paused' || G.state === 'map' || G.state === 'skills' || G.state === 'journal') { ts = 0; }
     const dt = raw * ts; G.dt = dt; if (ts > 0) G.time += dt;
     UI.hotkeys();

@@ -755,6 +755,7 @@
     life: null,
     size: null,
     grav: null,
+    a0: null,
     pts: null,
     geo: null,
     tmpC: new C3(),
@@ -774,6 +775,7 @@
       this.life = new Float32Array(N * 2);
       this.size = new Float32Array(N);
       this.grav = new Float32Array(N);
+      this.a0 = new Float32Array(N);
       const g = this.geo = new T.BufferGeometry();
       g.setAttribute("position", new T.BufferAttribute(this.pos, 3));
       g.setAttribute("color", new T.BufferAttribute(this.col, 4));
@@ -783,30 +785,69 @@
         depthWrite: false,
         blending: T.AdditiveBlending,
         uniforms: { uScale: { value: 600 } },
-        vertexShader: "attribute float size; attribute vec4 color; varying vec4 vC; uniform float uScale; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=size*uScale/max(0.5,-mv.z); }",
+        vertexShader: "attribute float size; attribute vec4 color; varying vec4 vC; uniform float uScale; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=size*(0.3+0.7*smoothstep(0.0,0.55,vC.a))*uScale/max(0.5,-mv.z); }",
         fragmentShader: "varying vec4 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float a=smoothstep(0.5,0.0,r); gl_FragColor=vec4(vC.rgb*a*vC.a*1.6, a*vC.a); }"
       });
       this.mat = m;
       this.pts = new T.Points(g, m);
       this.pts.frustumCulled = false;
       scene.add(this.pts);
-      const rg = new T.RingGeometry(0.85, 1, 48);
+      const rg = new T.PlaneGeometry(2, 2);
       rg.rotateX(-Math.PI / 2);
+      const rc = document.createElement("canvas");
+      rc.width = rc.height = 256;
+      {
+        const g2 = rc.getContext("2d"), gr = g2.createRadialGradient(128, 128, 0, 128, 128, 128);
+        gr.addColorStop(0, "rgba(255,255,255,0)");
+        gr.addColorStop(0.55, "rgba(255,255,255,0.05)");
+        gr.addColorStop(0.78, "rgba(255,255,255,0.22)");
+        gr.addColorStop(0.9, "rgba(255,255,255,1)");
+        gr.addColorStop(0.945, "rgba(255,255,255,0.55)");
+        gr.addColorStop(1, "rgba(255,255,255,0)");
+        g2.fillStyle = gr;
+        g2.fillRect(0, 0, 256, 256);
+      }
+      const rtex = new T.CanvasTexture(rc);
+      rtex.colorSpace = T.SRGBColorSpace;
       for (let i = 0; i < 24; i++) {
-        const mesh = new T.Mesh(rg, new T.MeshBasicMaterial({ color: 16777215, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+        const mesh = new T.Mesh(rg, new T.MeshBasicMaterial({ map: rtex, color: 16777215, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
         mesh.visible = false;
         scene.add(mesh);
         this.rings.push({ mesh, t: 0, dur: 1, r: 1, active: false });
       }
-      for (let i = 0; i < 40; i++) {
+      const BN = 28;
+      this.BN = BN;
+      const bmat = (w) => new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        side: T.DoubleSide,
+        uniforms: { uCol: { value: new C3(1, 1, 1) }, uOp: { value: 1 }, uBright: { value: w } },
+        vertexShader: "attribute float aE; varying float vE; void main(){ vE=aE; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+        fragmentShader: "varying float vE; uniform vec3 uCol; uniform float uOp, uBright; void main(){ float a=1.-abs(vE); a=pow(max(a,0.),uBright); gl_FragColor=vec4(uCol*a*uOp*1.5,a*uOp); }"
+      });
+      const ribbon = (mat) => {
         const geo2 = new T.BufferGeometry();
-        geo2.setAttribute("position", new T.BufferAttribute(new Float32Array(24 * 3), 3));
-        const line = new T.Line(geo2, new T.LineBasicMaterial({ color: 16777215, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
-        line.visible = false;
-        line.frustumCulled = false;
-        scene.add(line);
-        this.bolts.push({ line, t: 0, dur: 0.2, active: false });
-      }
+        geo2.setAttribute("position", new T.BufferAttribute(new Float32Array(BN * 2 * 3), 3));
+        const e = new Float32Array(BN * 2);
+        for (let k = 0; k < BN; k++) {
+          e[k * 2] = -1;
+          e[k * 2 + 1] = 1;
+        }
+        geo2.setAttribute("aE", new T.BufferAttribute(e, 1));
+        const idx = [];
+        for (let k = 0; k < BN - 1; k++) {
+          const a = k * 2;
+          idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        }
+        geo2.setIndex(idx);
+        const m2 = new T.Mesh(geo2, mat);
+        m2.visible = false;
+        m2.frustumCulled = false;
+        scene.add(m2);
+        return m2;
+      };
+      for (let i = 0; i < 40; i++) this.bolts.push({ glow: ribbon(bmat(1.6)), core: ribbon(bmat(3.2)), t: 0, dur: 0.2, active: false, a: new V3(), b: new V3(), base: new Float32Array(BN * 3), jag: 0.5, w: 0.1, jt: 0 });
       this.scene = scene;
       this.layer = document.getElementById("fxtext");
       this.slCanvas = document.getElementById("speedlines");
@@ -829,6 +870,7 @@
       this.life[i * 2] = life;
       this.life[i * 2 + 1] = life;
       this.grav[i] = grav;
+      this.a0[i] = a;
     },
     spark(p, color = 6737151, n = 12, spd = 6, size = 0.18, life = 0.5, grav = 8) {
       const c = this.tmpC.set(color);
@@ -878,22 +920,64 @@
       o.mesh.position.set(p.x, p.y + y, p.z);
       o.mesh.material.color.set(color);
     },
+    boltLayout(o) {
+      const N = this.BN, dir = new V3().subVectors(o.b, o.a), len = dir.length() || 1, d = dir.clone().divideScalar(len), up = Math.abs(d.y) > 0.95 ? new V3(1, 0, 0) : new V3(0, 1, 0), u = new V3().crossVectors(d, up).normalize(), v = new V3().crossVectors(d, u);
+      const off = new Float32Array(N * 2);
+      const sub = (l, r, amp) => {
+        if (r - l < 2) return;
+        const m = l + r >> 1;
+        off[m * 2] = (off[l * 2] + off[r * 2]) / 2 + rnd(-amp, amp);
+        off[m * 2 + 1] = (off[l * 2 + 1] + off[r * 2 + 1]) / 2 + rnd(-amp, amp);
+        sub(l, m, amp * 0.55);
+        sub(m, r, amp * 0.55);
+      };
+      const A = o.jag * Math.min(1, len / 18) * (0.6 + Math.min(len, 40) * 0.02);
+      sub(0, N - 1, A);
+      for (let i = 0; i < N; i++) {
+        const f = i / (N - 1), env = Math.sin(Math.PI * f) ** 0.6;
+        o.base[i * 3] = o.a.x + dir.x * f + (u.x * off[i * 2] + v.x * off[i * 2 + 1]) * env;
+        o.base[i * 3 + 1] = o.a.y + dir.y * f + (u.y * off[i * 2] + v.y * off[i * 2 + 1]) * env;
+        o.base[i * 3 + 2] = o.a.z + dir.z * f + (u.z * off[i * 2] + v.z * off[i * 2 + 1]) * env;
+      }
+    },
+    boltMesh(o) {
+      const N = this.BN, cam = G.camera ? G.camera.position : new V3(), B = o.base, w = o.w;
+      for (const [m, k] of [[o.glow, 3.2], [o.core, 1]]) {
+        const P = m.geometry.attributes.position.array;
+        for (let i = 0; i < N; i++) {
+          const i3 = i * 3, ia = Math.max(0, i - 1) * 3, ib = Math.min(N - 1, i + 1) * 3;
+          const tx = B[ib] - B[ia], ty = B[ib + 1] - B[ia + 1], tz = B[ib + 2] - B[ia + 2], vx = cam.x - B[i3], vy = cam.y - B[i3 + 1], vz = cam.z - B[i3 + 2];
+          let sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx;
+          const sl = Math.hypot(sx, sy, sz) || 1;
+          const f = i / (N - 1), taper = 0.25 + 0.75 * Math.sin(Math.PI * f) ** 0.5, hw = w * k * taper * 0.5 / sl;
+          P[i * 6] = B[i3] - sx * hw;
+          P[i * 6 + 1] = B[i3 + 1] - sy * hw;
+          P[i * 6 + 2] = B[i3 + 2] - sz * hw;
+          P[i * 6 + 3] = B[i3] + sx * hw;
+          P[i * 6 + 4] = B[i3 + 1] + sy * hw;
+          P[i * 6 + 5] = B[i3 + 2] + sz * hw;
+        }
+        m.geometry.attributes.position.needsUpdate = true;
+      }
+    },
     bolt(a, b, color = 6737151, dur = 0.18, jag = 0.6) {
       const o = this.bolts.find((x) => !x.active);
       if (!o) return;
       o.active = true;
       o.t = 0;
-      o.dur = dur;
-      o.line.visible = true;
-      o.line.material.color.set(color);
-      const arr = o.line.geometry.attributes.position.array, n = 24, dir = new V3().subVectors(b, a), len = dir.length();
-      for (let i = 0; i < n; i++) {
-        const f = i / (n - 1), j = i === 0 || i === n - 1 ? 0 : jag * Math.min(1, len / 30) * (1 + len * 0.02);
-        arr[i * 3] = a.x + dir.x * f + rnd(-j, j);
-        arr[i * 3 + 1] = a.y + dir.y * f + rnd(-j, j);
-        arr[i * 3 + 2] = a.z + dir.z * f + rnd(-j, j);
-      }
-      o.line.geometry.attributes.position.needsUpdate = true;
+      o.dur = Math.max(dur, 0.12);
+      o.jt = 0;
+      o.a.copy(a);
+      o.b.copy(b);
+      o.jag = jag * 0.55;
+      const len = a.distanceTo(b);
+      o.w = 0.16 + Math.min(len, 60) * 6e-3;
+      const c = this.tmpC.set(color);
+      o.glow.material.uniforms.uCol.value.copy(c);
+      o.core.material.uniforms.uCol.value.set(1, 1, 1).lerp(c, 0.25);
+      o.glow.visible = o.core.visible = true;
+      this.boltLayout(o);
+      this.boltMesh(o);
     },
     text(p, str, color = "#fff", size = 22) {
       if (!this.layer) return;
@@ -952,6 +1036,7 @@
             this.life[i * 2] = this.life[last * 2];
             this.life[i * 2 + 1] = this.life[last * 2 + 1];
             this.grav[i] = this.grav[last];
+            this.a0[i] = this.a0[last];
           }
           continue;
         }
@@ -965,7 +1050,10 @@
           this.vel[i3] *= 0.7;
           this.vel[i3 + 2] *= 0.7;
         }
-        this.col[i * 4 + 3] = Math.min(1, this.life[i * 2] / this.life[i * 2 + 1] * 1.4) * (this.col[i * 4 + 3] > 0.3 && this.size[i] > 0.9 ? 1 : 1);
+        {
+          const k = Math.min(1, this.life[i * 2] / this.life[i * 2 + 1] * 1.6), e = k * k * (3 - 2 * k), born = Math.min(1, (this.life[i * 2 + 1] - this.life[i * 2]) * 40);
+          this.col[i * 4 + 3] = this.a0[i] * e * born;
+        }
         i++;
       }
       this.geo.setDrawRange(0, this.n);
@@ -978,16 +1066,27 @@
           r.mesh.visible = false;
           continue;
         }
-        const s = r.r * (0.15 + f * 0.85);
+        const ef = 1 - Math.pow(1 - f, 3), s = r.r * (0.08 + ef * 0.92);
         r.mesh.scale.set(s, 1, s);
-        r.mesh.material.opacity = (1 - f) * 0.9;
+        const fa = f < 0.08 ? f / 0.08 : Math.pow(1 - f, 1.4);
+        r.mesh.material.opacity = fa * 0.95;
       }
       for (const b of this.bolts) if (b.active) {
         b.t += dt;
         if (b.t >= b.dur) {
           b.active = false;
-          b.line.visible = false;
-        } else b.line.material.opacity = 1 - b.t / b.dur;
+          b.glow.visible = b.core.visible = false;
+          continue;
+        }
+        b.jt += dt;
+        if (b.jt > 0.033) {
+          b.jt = 0;
+          this.boltLayout(b);
+        }
+        this.boltMesh(b);
+        const f = b.t / b.dur, op = (f < 0.1 ? f / 0.1 : Math.pow(1 - f, 0.8)) * (0.82 + Math.random() * 0.18);
+        b.glow.material.uniforms.uOp.value = op * 0.7;
+        b.core.material.uniforms.uOp.value = op;
       }
       for (const f of this.fires) {
         if (!f.on) continue;
@@ -4859,7 +4958,8 @@
         }
       }
       const sN = P.speedN, tgt = this.tgt.set(P.pos.x, P.pos.y + (P.sliding ? 0.9 : 1.5), P.pos.z);
-      this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === "wallrun" ? 6 : 0), 6, dt);
+      this.kick = (this.kick || 0) * Math.exp(-dt * 5.5);
+      this.fov = damp(this.fov, this.fovT || Settings.fov + sN * 26 + (P.vision ? -8 : 0) + (P.mode === "wallrun" ? 6 : 0) + this.kick, 7, dt);
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
       const cy = Math.cos(this.pitch), fwd = new V3(-Math.sin(this.yaw) * cy, -Math.sin(this.pitch), -Math.cos(this.yaw) * cy);
@@ -5580,6 +5680,7 @@
       return false;
     },
     boom() {
+      Cam.kick = 14;
       FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 16777215, 28, 0.9, 0);
       FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 10083839, 40, 1.1, 0);
       FX.addShake(0.7);
@@ -5702,6 +5803,7 @@
       const f = t ? new V3().subVectors(t.pos, this.pos).setY(0).normalize() : new V3(this.vel.x, 0, this.vel.z).normalize();
       if (!f.lengthSq()) return;
       this.en -= 8 * st.enCost;
+      Cam.kick = 12;
       this.mode = "dash";
       this.dashT = 0.32;
       this.dashDir.copy(f);
@@ -5756,6 +5858,7 @@
     },
     // ------------------ powers ----------------------------------------------------
     lightning(st) {
+      Cam.kick = 4;
       const from = this.pos.clone().add(new V3(0, 1.4, 0));
       const aim = Cam.dir.clone();
       this.hum.a.mode === "run" ? 0 : 0;
@@ -5811,6 +5914,7 @@
       FX.addShake(0.15);
     },
     storm(st) {
+      Cam.kick = 8;
       const R = 16 * (this.sk("l3") ? 1.4 : 1), col = new C3(G.prog.app.lightning).getHex();
       FX.ring(this.pos, col, R, 0.7);
       FX.ring(this.pos, 16777215, R * 0.6, 0.5);
@@ -5898,6 +6002,7 @@
       for (const n of G.npcs) if (n.pos.distanceTo(this.pos) < R) n.startle(this.pos);
     },
     flashStep(st) {
+      Cam.kick = 16;
       const dir = new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), start = this.pos.clone();
       let d = 0;
       const col = new C3(G.prog.app.lightning).getHex();
@@ -5922,6 +6027,7 @@
       }
     },
     vortex(st) {
+      Cam.kick = -9;
       const R = 22;
       FX.ring(this.pos, 10075135, R, 0.8);
       FX.addShake(0.5);
@@ -14774,6 +14880,10 @@
         ts = Math.min(ts, this.slowS);
         if (this.slowT <= 0) this.slowS = 1;
       }
+      if (this._tss === void 0) this._tss = 1;
+      this._tss += (ts - this._tss) * Math.min(1, raw * 11);
+      if (Math.abs(ts - this._tss) < 0.012) this._tss = ts;
+      ts = this._tss;
       if (G.state === "menu" || G.state === "creator") ts = 1;
       if (G.state === "paused" || G.state === "map" || G.state === "skills" || G.state === "journal") {
         ts = 0;

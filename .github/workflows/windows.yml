@@ -1,0 +1,21 @@
+name: windows-build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  win:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: node tools/build.mjs
+      - run: npm run dist:win
+      - run: cd dist && zip -qr ../VELOCITY-After-the-Strike-win64.zip win-unpacked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VELOCITY-win64
+          path: VELOCITY-After-the-Strike-win64.zip
