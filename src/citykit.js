@@ -99,7 +99,7 @@ Object.assign(City, {
     this.group.add(grp); this.roadGroup = grp; this.roadStats = { tiles, tris, chunks: chunks.size };
   },
   roadMat(src, kind) {
-    const m = new T.MeshStandardMaterial({ map: src.map || null, color: 0xffffff, roughness: kind === 'asphalt' ? 0.66 : 0.85, metalness: 0, vertexColors: true });
+    const m = new T.MeshStandardMaterial({ map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null, color: 0xffffff, roughness: kind === 'asphalt' ? 0.66 : 0.85, metalness: 0, vertexColors: true }); if (m.normalMap) m.normalScale.set(0.9, 0.9);
     if (m.map) { m.map.wrapS = m.map.wrapT = T.RepeatWrapping; m.map.anisotropy = 8; m.map.needsUpdate = true; }
     m.polygonOffset = true; m.polygonOffsetFactor = kind === 'asphalt' ? -1 : -2; m.polygonOffsetUnits = kind === 'asphalt' ? -1 : -3;
     m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWet: UNI.uWet, uTint: UNI.uTint });

@@ -64,3 +64,6 @@ If a model is missing the game falls back to its old procedural geometry.
 
 ## Contributing / GitHub workflow
 Source of truth is this repository. Edit `src/`; see `AGENTS.md`. Pushes rebuild `game/game.js` via GitHub Actions (`build.yml`, written but not yet run on GitHub). The "windows-build" workflow builds the unsigned Windows zip on demand (also not yet run on GitHub). Powers: bolts are now camera-facing glow ribbons, rings are soft and eased, particles fade smoothly, time-slow eases in/out, and the big powers add a camera FOV kick.
+
+## Quality overhaul (in progress)
+See `docs/QUALITY_PLAN.md` for the audit, engine decision, what changed and what is still unfinished.

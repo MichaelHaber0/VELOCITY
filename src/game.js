@@ -12,7 +12,7 @@ const POST_SHADER = {
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
       if(uGlitch>0.01){ float g=step(0.985,h(vec2(floor(uv.y*40.),floor(uTime*8.)))); uv.x+=g*0.03*uGlitch; }
-      float ca=0.0015+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
+      float ca=0.00025+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
       // radial speed blur
       float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
       if(bl<0.002){ vec2 q0=c; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }

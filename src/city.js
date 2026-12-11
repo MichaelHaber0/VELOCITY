@@ -180,8 +180,19 @@ const City = {
     for (const [n, sc, w] of sp) if (Assets.has(n)) { const f = Assets.field(n, { shadow: true, range: 380, cell: 160 }); f.sc = sc; this.tf.push(f); this.tfw.push(w); }
     this.lampF = Assets.has('street_lamp_01') ? Assets.field('street_lamp_01', { shadow: false, range: 330, cell: 160 }) : null;
   },
-  buildAssets() { for (const f of this.tf) Assets.build(f, this.group); if (this.lampF) Assets.build(this.lampF, this.group); },
+  buildAssets() { for (const f of this.tf) Assets.build(f, this.group); if (this.lampF) Assets.build(this.lampF, this.group); try { this.lampPools(); } catch (e) { console.warn('lamp pools', e); } },
+  // warm light pools under street lamps (additive soft discs, faded in at night): grounds the lamps and lights the empty asphalt
+  lampPools() {
+    const P = this.lampPts; if (!P || !P.length) return; const n = P.length / 3;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,214,150,0.85)'); gr.addColorStop(0.35, 'rgba(255,190,110,0.38)'); gr.addColorStop(0.7, 'rgba(255,170,90,0.1)'); gr.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; const geo = new T.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+    const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = new T.InstancedMesh(geo, mat, n), M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(15, 1, 15), Pp = new T.Vector3();
+    for (let i = 0; i < n; i++) { Pp.set(P[i * 3], P[i * 3 + 1] + 0.07, P[i * 3 + 2]); M.compose(Pp, Q, S); m.setMatrixAt(i, M); }
+    m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.renderOrder = 2; this.lampPool = m; this.group.add(m);
+  },
   lamp(x, gy, z, head) {
+    (this.lampPts = this.lampPts || []).push(x, gy, z);
     if (this.lampF) { this.lampF.add(x, gy, z, 1.8, this.r() * TAU); this.pLamp.add(x, gy + 5.9, z, 0.55, 0.7, 0.55, 0, 0xffe0a0); return; }
     this.pLamp.add(x, gy, z, 0.22, 8.2, 0.22, 0, 0x555a60); this.pLamp.add(head[0], gy + 8.1, head[1], head[2], 0.22, 0.45, 0, 0xffe0a0);
   },

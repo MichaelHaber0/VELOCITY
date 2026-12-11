@@ -20,23 +20,57 @@ def tn(n, beta=2.0):
 def save_tex(name, img):
     n = img.shape[0]; im = bpy.data.images.new(name, n, n, alpha=False)
     rgba = np.ones((n, n, 4), np.float32); rgba[..., :3] = np.clip(img, 0, 1); im.pixels.foreach_set(rgba.ravel()); im.pack(); return im
-def tex_asphalt(n=512):
-    g = 0.55 * tn(n, 2.6) + 0.3 * tn(n, 1.4) + 0.15 * tn(n, 0.6); v = 0.10 + 0.07 * g
-    sp = rng.random((n, n)); v = v + (sp > 0.985) * 0.12 * rng.random((n, n)) - (sp < 0.01) * 0.03
-    stain = np.clip(tn(n, 3.2) - 0.55, 0, 1) * 0.12; v = v - stain
-    return save_tex('asphalt_bc', np.stack([v * 1.0, v * 1.01, v * 1.05], -1))
+PBR = {}  # base image name -> (normal image, roughness/metal image)
+def save_data(name, img):
+    n = img.shape[0]; im = bpy.data.images.new(name, n, n, alpha=False); im.colorspace_settings.name = 'Non-Color'
+    rgba = np.ones((n, n, 4), np.float32); rgba[..., :3] = np.clip(img, 0, 1); im.pixels.foreach_set(rgba.ravel()); im.pack(); return im
+def register_pbr(base, height, rough, strength=6.0):
+    """height / rough: float arrays in 0..1 (same size as the base colour map). Builds a tangent-space normal map and a roughness(G) map."""
+    n = height.shape[0]; dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * 0.5 * n * 0.004 * strength; dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 0.5 * n * 0.004 * strength
+    nz = np.ones_like(height); l = np.sqrt(dx * dx + dy * dy + nz * nz); nm = np.stack([-dx / l * 0.5 + 0.5, -dy / l * 0.5 + 0.5, nz / l * 0.5 + 0.5], -1)
+    orm = np.stack([np.ones_like(height), np.clip(rough, 0.05, 1), np.zeros_like(height)], -1)
+    PBR[base.name] = (save_data(base.name + '_n', nm), save_data(base.name + '_orm', orm))
+def _crack(h, rough, n, count, length):
+    for _ in range(count):
+        x, y = rng.integers(0, n), rng.integers(0, n); a = rng.uniform(0, 6.28)
+        for _s in range(length):
+            a += rng.normal(0, 0.35); x = (x + math.cos(a) * 1.5) % n; y = (y + math.sin(a) * 1.5) % n; xi, yi = int(x), int(y)
+            for dx in (-1, 0, 1):
+                h[(yi + dx) % n, xi] -= 0.35; rough[(yi + dx) % n, xi] = 0.95
+def tex_asphalt(n=1024):
+    g = 0.5 * tn(n, 2.6) + 0.3 * tn(n, 1.4) + 0.2 * tn(n, 0.5); v = 0.165 + 0.09 * g
+    sp = rng.random((n, n)); v = v + (sp > 0.985) * 0.14 * rng.random((n, n)) - (sp < 0.012) * 0.03          # bright / dark aggregate
+    h = 0.5 * g + 0.5 * (sp > 0.97) * rng.random((n, n)); rough = 0.78 + 0.16 * tn(n, 1.2) - 0.1
+    # patched repairs: soft-edged darker, smoother areas (blurred masks so there are no hard rectangles)
+    mk = np.zeros((n, n), np.float32)
+    for _ in range(5):
+        w, hh = rng.integers(n // 7, n // 3), rng.integers(n // 7, n // 3); x0, y0 = rng.integers(0, n - w), rng.integers(0, n - hh); mk[y0:y0 + hh, x0:x0 + w] = 1.0
+    for _ in range(14): mk = (mk + np.roll(mk, 3, 0) + np.roll(mk, -3, 0) + np.roll(mk, 3, 1) + np.roll(mk, -3, 1)) / 5.0
+    v *= 1 - 0.22 * mk; rough -= 0.1 * mk; h += 0.1 * mk
+    # cracks
+    hc = h.copy(); rc = rough.copy(); _crack(hc, rc, n, 7, 260); v = v * (1 - 0.5 * np.clip(h - hc, 0, 1)); h, rough = hc, rc
+    # oil / stain drips: very dark and glossy
+    st = np.clip(tn(n, 3.2) - 0.62, 0, 1) * 4.0; v = v - np.clip(st, 0, 1) * 0.07; rough = rough - np.clip(st, 0, 1) * 0.35
+    # low-frequency wear / grime variation so the tile never reads as repeating
+    v = v * (0.88 + 0.24 * tn(n, 3.6))
+    img = save_tex('asphalt_bc', np.stack([v * 1.0, v * 1.01, v * 1.05], -1)); register_pbr(img, np.clip(h, 0, 1), rough, 5.0); return img
 def tex_paver(n=512):
-    img = np.zeros((n, n, 3), np.float32); s = n // 4; g = 0.6 * tn(n, 2.2) + 0.4 * tn(n, 0.8)
+    img = np.zeros((n, n, 3), np.float32); s = n // 4; g = 0.6 * tn(n, 2.2) + 0.4 * tn(n, 0.8); h = np.zeros((n, n), np.float32); rough = 0.8 + 0.15 * tn(n, 1.0)
     for j in range(4):
         for i in range(4):
-            t = 0.56 + 0.10 * rng.random(); img[j * s:(j + 1) * s, i * s:(i + 1) * s] = t
-    img *= (0.88 + 0.22 * g)[..., None]; img[..., 0] *= 1.0; img[..., 2] *= 0.96
+            t = 0.50 + 0.14 * rng.random(); img[j * s:(j + 1) * s, i * s:(i + 1) * s] = t; h[j * s:(j + 1) * s, i * s:(i + 1) * s] = 0.7 + 0.1 * rng.random()
+    img *= (0.84 + 0.28 * g)[..., None]; img[..., 0] *= 1.0; img[..., 2] *= 0.96
     for k in range(4):
-        img[k * s:k * s + 4, :] *= 0.55; img[:, k * s:k * s + 4] *= 0.55
-    return save_tex('paver_bc', img)
-def tex_concrete(n=512):
-    g = 0.6 * tn(n, 2.4) + 0.4 * tn(n, 0.9); v = 0.62 + 0.22 * g; v -= np.clip(tn(n, 3.0) - 0.6, 0, 1) * 0.15
-    return save_tex('concrete_bc', np.stack([v, v * 0.99, v * 0.96], -1))
+        img[k * s:k * s + 5, :] *= 0.45; img[:, k * s:k * s + 5] *= 0.45; h[k * s:k * s + 5, :] = 0.0; h[:, k * s:k * s + 5] = 0.0; rough[k * s:k * s + 5, :] = 1.0; rough[:, k * s:k * s + 5] = 1.0
+    h += 0.12 * tn(n, 1.4); st = np.clip(tn(n, 3.0) - 0.6, 0, 1); img *= (1 - st * 0.35)[..., None]
+    b = save_tex('paver_bc', img); register_pbr(b, np.clip(h, 0, 1), rough, 7.0); return b
+def tex_concrete(n=1024):
+    g = 0.6 * tn(n, 2.4) + 0.4 * tn(n, 0.9); v = 0.6 + 0.22 * g; v -= np.clip(tn(n, 3.0) - 0.6, 0, 1) * 0.16
+    pit = rng.random((n, n)) > 0.992; v -= pit * 0.12; h = 0.45 * g + 0.4 * tn(n, 0.6) - pit * 0.5; rough = 0.86 + 0.1 * tn(n, 1.1) - np.clip(tn(n, 3.0) - 0.65, 0, 1) * 0.25
+    s2 = n // 2; v[:3, :] *= 0.7; v[:, :3] *= 0.7; v[s2:s2 + 3, :] *= 0.8; v[:, s2:s2 + 3] *= 0.8; h[:3, :] -= 0.4; h[:, :3] -= 0.4; h[s2:s2 + 3, :] -= 0.3; h[:, s2:s2 + 3] -= 0.3  # expansion joints
+    hc = np.clip(h, 0, 1).copy(); rc = rough.copy(); _crack(hc, rc, n, 3, 180); v = v * (1 - 0.35 * np.clip(np.clip(h, 0, 1) - hc, 0, 1))
+    v = v * (0.9 + 0.2 * tn(n, 3.4))
+    img = save_tex('concrete_bc', np.stack([v, v * 0.99, v * 0.96], -1)); register_pbr(img, hc, rc, 5.0); return img
 def tex_shingle(n=256):
     img = np.zeros((n, n, 3), np.float32); row = n // 16; g = tn(n, 1.8)
     for r in range(16):
@@ -53,7 +87,12 @@ def material(name, texfn, rough, metal=0.0, vcol=False):
     if vcol:
         vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'; mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1.0
         nt.links.new(t.outputs['Color'], mx.inputs[6]); nt.links.new(vc.outputs['Color'], mx.inputs[7]); src = mx.outputs[2]
-    nt.links.new(src, b.inputs['Base Color']); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal; return m
+    nt.links.new(src, b.inputs['Base Color']); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    pb = PBR.get(t.image.name)
+    if pb:
+        nm = nt.nodes.new('ShaderNodeNormalMap'); ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = pb[0]; nm.inputs['Strength'].default_value = 1.0; nt.links.new(ti.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+        ro = nt.nodes.new('ShaderNodeTexImage'); ro.image = pb[1]; sp = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(ro.outputs['Color'], sp.inputs['Color']); nt.links.new(sp.outputs['Green'], b.inputs['Roughness'])
+    return m
 
 # ---------------------------------------------------------------- mesh builder (game coords: x east, y up, z south)
 def G(p): return (p[0], -p[2], p[1])  # game -> blender (Z up); glTF exporter maps back to y-up
@@ -264,13 +303,13 @@ def build_all():
     a = road_straight(mats); export([a], os.path.join(OUT, 'road_straight.glb')); clear()
     mats = [material('asphalt', tex_asphalt, 0.62), material('paver', tex_paver, 0.82), material('concrete', tex_concrete, 0.85, vcol=True)]
     a = road_cross(mats); export([a], os.path.join(OUT, 'road_cross.glb')); clear()
-    kmat = material('trim', tex_concrete, 0.85, vcol=True)
+    kmat = material('trim', lambda: tex_concrete(512), 0.85, vcol=True)
     K = kits([kmat]);
     for n, k in K.items(): export([k.finish([kmat])], os.path.join(OUT, 'bk_%s.glb' % n));
     clear()
     rmat = material('roof', tex_shingle, 0.9); kr = roof([rmat]); export([kr.finish([rmat])], os.path.join(OUT, 'roof_gable.glb'))
     gm = material('wglass', lambda: save_tex('wglass_bc', np.dstack([np.full((64, 64), 0.05), np.full((64, 64), 0.09), np.full((64, 64), 0.13)])), 0.06, 0.6)
-    fm = material('wframe', tex_concrete, 0.6, 0.3); kw = window_module(); export([kw.finish([fm, gm])], os.path.join(OUT, 'win_module.glb')); clear()
+    fm = material('wframe', lambda: tex_concrete(256), 0.6, 0.3); kw = window_module(); export([kw.finish([fm, gm])], os.path.join(OUT, 'win_module.glb')); clear()
     json.dump({'sref': SREF}, open(os.path.join(OUT, 'kit.json'), 'w'))
 if __name__ == '__main__':
     build_all()

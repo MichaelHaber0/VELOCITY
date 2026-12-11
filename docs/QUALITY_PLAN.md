@@ -1,0 +1,26 @@
+# VELOCITY: quality overhaul — plan, progress, honest status
+
+## Engine decision
+Stay on **Three.js + Electron**. Unreal/Unity/Godot would need multi-GB installs, licences and a GPU, and a full rewrite of the ~25k-line game. A Windows build could not be produced or verified from the Linux cloud container used for development. Rendering is improved in place instead (PBR textures, lighting, post-processing).
+
+## Audit (baseline screenshots, before)
+- Always-on chromatic aberration fringed window lights and edges.
+- Flat roads and plazas with no surface detail.
+- Pitch-black night streets.
+- Uniform window grids, blocky facades, blob trees, bald first-person hands, flat grey daytime haze.
+
+## Done in this pass
+- Chromatic-aberration base reduced to 1/6 (only grows with speed/damage/vision).
+- PBR road/paver/concrete textures generated in Blender (albedo + tangent-space normal + roughness): aggregate, patched repairs, cracks, oil stains, grime. Roads now use the normal and roughness maps.
+- Street-lamp light pools (1000+ instanced soft discs) fade in at night.
+- Night lighting: stronger moonlight and sky fill so asphalt is readable at night.
+- Earlier rounds: Blender models for props, gear, bosses, world pieces; ribbon-bolt powers; prop distance culling.
+
+## Not done / limits (do not treat as finished)
+- Research of reference games not carried out in this container; no Poly Haven/ambientCG downloads were added in this pass (the license record is ASSET_CREDITS.md).
+- Foliage, facade variation, street clutter, reflections, IK/foot-placement, audio redesign and UI redesign are NOT overhauled.
+- Night near-field road is still quite dark; only far road/plaza is clearly improved.
+- Performance: only headless SwiftShader proxies (draw calls/triangles) measured. Real FPS on real hardware was never measured; "steady 60 fps on low-end PCs" is a target, not a verified result.
+- The 100-point rubric was not scored, because scoring without a real-hardware playtest would be fabricated.
+- The Windows build is unsigned and has never been run on real Windows.
+- Desktop delivery is impossible from this container (no attached computer): the zip is delivered as a download.

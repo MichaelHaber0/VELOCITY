@@ -759,12 +759,12 @@ const World = {
     // sun direction
     const ang = ((this.hour - 6) / 12) * Math.PI, el = Math.sin(ang); const az = 0.6;
     const sx = Math.cos(ang) * Math.cos(az), sz = Math.cos(ang) * Math.sin(az); this.sunDir.set(sx, Math.max(el, -0.3), sz).normalize(); if (this.hour < 6 || this.hour > 18) this.sunDir.set(-sx * 0.5 + 0.3, 0.7, -sz * 0.5 + 0.2).normalize();
-    u.uSun.value.copy(this.sunDir); const night = sat((-el + 0.05) * 6 + (this.hour < 6 || this.hour > 18 ? 1 : 0)); UNI.uNight.value = night; u.uNight.value = night;
+    u.uSun.value.copy(this.sunDir); const night = sat((-el + 0.05) * 6 + (this.hour < 6 || this.hour > 18 ? 1 : 0)); UNI.uNight.value = night; u.uNight.value = night; if (City.lampPool) { City.lampPool.material.opacity = night * 0.6; City.lampPool.visible = night > 0.02; }
     u.uSunCol.value.setRGB(1, lerp(0.55, 0.95, sat(el * 2)), lerp(0.3, 0.85, sat(el * 2.2)));
     const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
-    this.sun.intensity = (isNight ? 0.95 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
+    this.sun.intensity = (isNight ? 6.5 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
     this.scene.environmentIntensity = this.interiorGroup ? 0.08 : (this.envInt || 0.8); if (this.interiorGroup) this.sun.intensity = 0;
-    this.hemi.intensity = sm.amb * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * (Game.perfLight ? 1.5 : 1.1); { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
+    this.hemi.intensity = sm.amb * (1 + night * 1.6) * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * (Game.perfLight ? 1.5 : 1.1); { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
     const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1) * (Game.perfLight || Settings.quality === 'low' ? 1.8 : 1);
     this.scene.background = null; this.skyMesh.position.copy(cam.position);
     // lightning
@@ -975,8 +975,19 @@ const City = {
     for (const [n, sc, w] of sp) if (Assets.has(n)) { const f = Assets.field(n, { shadow: true, range: 380, cell: 160 }); f.sc = sc; this.tf.push(f); this.tfw.push(w); }
     this.lampF = Assets.has('street_lamp_01') ? Assets.field('street_lamp_01', { shadow: false, range: 330, cell: 160 }) : null;
   },
-  buildAssets() { for (const f of this.tf) Assets.build(f, this.group); if (this.lampF) Assets.build(this.lampF, this.group); },
+  buildAssets() { for (const f of this.tf) Assets.build(f, this.group); if (this.lampF) Assets.build(this.lampF, this.group); try { this.lampPools(); } catch (e) { console.warn('lamp pools', e); } },
+  // warm light pools under street lamps (additive soft discs, faded in at night): grounds the lamps and lights the empty asphalt
+  lampPools() {
+    const P = this.lampPts; if (!P || !P.length) return; const n = P.length / 3;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,214,150,0.85)'); gr.addColorStop(0.35, 'rgba(255,190,110,0.38)'); gr.addColorStop(0.7, 'rgba(255,170,90,0.1)'); gr.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; const geo = new T.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+    const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = new T.InstancedMesh(geo, mat, n), M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(15, 1, 15), Pp = new T.Vector3();
+    for (let i = 0; i < n; i++) { Pp.set(P[i * 3], P[i * 3 + 1] + 0.07, P[i * 3 + 2]); M.compose(Pp, Q, S); m.setMatrixAt(i, M); }
+    m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.renderOrder = 2; this.lampPool = m; this.group.add(m);
+  },
   lamp(x, gy, z, head) {
+    (this.lampPts = this.lampPts || []).push(x, gy, z);
     if (this.lampF) { this.lampF.add(x, gy, z, 1.8, this.r() * TAU); this.pLamp.add(x, gy + 5.9, z, 0.55, 0.7, 0.55, 0, 0xffe0a0); return; }
     this.pLamp.add(x, gy, z, 0.22, 8.2, 0.22, 0, 0x555a60); this.pLamp.add(head[0], gy + 8.1, head[1], head[2], 0.22, 0.45, 0, 0xffe0a0);
   },
@@ -1291,7 +1302,7 @@ Object.assign(City, {
     this.group.add(grp); this.roadGroup = grp; this.roadStats = { tiles, tris, chunks: chunks.size };
   },
   roadMat(src, kind) {
-    const m = new T.MeshStandardMaterial({ map: src.map || null, color: 0xffffff, roughness: kind === 'asphalt' ? 0.66 : 0.85, metalness: 0, vertexColors: true });
+    const m = new T.MeshStandardMaterial({ map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null, color: 0xffffff, roughness: kind === 'asphalt' ? 0.66 : 0.85, metalness: 0, vertexColors: true }); if (m.normalMap) m.normalScale.set(0.9, 0.9);
     if (m.map) { m.map.wrapS = m.map.wrapT = T.RepeatWrapping; m.map.anisotropy = 8; m.map.needsUpdate = true; }
     m.polygonOffset = true; m.polygonOffsetFactor = kind === 'asphalt' ? -1 : -2; m.polygonOffsetUnits = kind === 'asphalt' ? -1 : -3;
     m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWet: UNI.uWet, uTint: UNI.uTint });
@@ -4358,7 +4369,7 @@ const POST_SHADER = {
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
       if(uGlitch>0.01){ float g=step(0.985,h(vec2(floor(uv.y*40.),floor(uTime*8.)))); uv.x+=g*0.03*uGlitch; }
-      float ca=0.0015+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
+      float ca=0.00025+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
       // radial speed blur
       float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
       if(bl<0.002){ vec2 q0=c; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
