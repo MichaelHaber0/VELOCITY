@@ -53,3 +53,5 @@ If a model is missing the game falls back to its old procedural geometry.
 - **Low-end work:** building cells are frustum- and distance-culled, smaller window/prop ranges, thicker fog on low settings, MSAA 2 on low/medium/perf-light, dynamic resolution targets 55-58 fps. MSAA changes apply on next launch.
 
 **Honesty:** none of this was run on a real GPU or Windows PC. Only headless software rendering was available, so a steady 60 fps on low-end hardware is a target, not a verified result. The measured proxy is about 35% fewer triangles and 17-20% fewer draw calls, plus fewer render passes under performance lighting.
+
+**Low-end round 2:** breakable street props (benches, bins, meters, bags...) were individual meshes drawn at any distance; they are now distance-culled (95 m low/perf-light, 150 m medium, 240 m high), and small instanced props have a tighter range on low tiers. In the software-render bench, draw calls in a typical street view fell from ~775 to ~220 (low + performance lighting) and ~920 to ~400 (ultra). Still not measured on real hardware.

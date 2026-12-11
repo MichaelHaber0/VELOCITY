@@ -33,7 +33,7 @@ const Assets = {
     g.scale.setScalar(s); g.userData.size = d.size.clone().multiplyScalar(s); return g;
   },
   // many copies: instanced per 150 m cell so frustum + distance culling work
-  field(n, o = {}) { const d = this.defs[n]; if (!d) return null; const f = { d, cells: new Map(), cell: o.cell || 150, shadow: !!o.shadow, built: null, range: o.range || 420 }; f.add = (x, y, z, s = 1, ry = 0, tilt = 0) => { const k = Math.floor(x / f.cell) + ',' + Math.floor(z / f.cell); let c = f.cells.get(k); if (!c) f.cells.set(k, c = []); c.push(x, y, z, s, ry, tilt); }; return f; },
+  field(n, o = {}) { const d = this.defs[n]; if (!d) return null; const f = { d, cells: new Map(), cell: o.cell || 150, shadow: !!o.shadow, built: null, range: o.range || 420, small: Math.max(d.size.x, d.size.y, d.size.z) < 2.6 }; f.add = (x, y, z, s = 1, ry = 0, tilt = 0) => { const k = Math.floor(x / f.cell) + ',' + Math.floor(z / f.cell); let c = f.cells.get(k); if (!c) f.cells.set(k, c = []); c.push(x, y, z, s, ry, tilt); }; return f; },
   build(f, parent) {
     const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3(); f.built = [];
     for (const [k, arr] of f.cells) {
@@ -48,6 +48,6 @@ const Assets = {
   },
   cull(cam, dt) {
     this._cullT -= dt; if (this._cullT > 0) return; this._cullT = 0.35; const rs = (typeof Game !== 'undefined' && Game.perfLight) || Settings.quality === 'low' ? 0.55 : Settings.quality === 'medium' ? 0.8 : 1;
-    for (const f of this.fields) for (const g of f.built) { const c = g.userData.c; g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range * rs + f.cell; }
+    for (const f of this.fields) for (const g of f.built) { const c = g.userData.c; g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < (rs < 1 && f.small ? Math.min(f.range * rs, 100) + f.cell * 0.5 : f.range * rs + f.cell); }
   },
 };

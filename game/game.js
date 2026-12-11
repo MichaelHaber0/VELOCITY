@@ -1116,7 +1116,7 @@
     field(n, o = {}) {
       const d = this.defs[n];
       if (!d) return null;
-      const f = { d, cells: /* @__PURE__ */ new Map(), cell: o.cell || 150, shadow: !!o.shadow, built: null, range: o.range || 420 };
+      const f = { d, cells: /* @__PURE__ */ new Map(), cell: o.cell || 150, shadow: !!o.shadow, built: null, range: o.range || 420, small: Math.max(d.size.x, d.size.y, d.size.z) < 2.6 };
       f.add = (x, y, z, s = 1, ry = 0, tilt = 0) => {
         const k = Math.floor(x / f.cell) + "," + Math.floor(z / f.cell);
         let c = f.cells.get(k);
@@ -1165,7 +1165,7 @@
       const rs = typeof Game !== "undefined" && Game.perfLight || Settings.quality === "low" ? 0.55 : Settings.quality === "medium" ? 0.8 : 1;
       for (const f of this.fields) for (const g of f.built) {
         const c = g.userData.c;
-        g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < f.range * rs + f.cell;
+        g.visible = Math.hypot(c[0] - cam.x, c[1] - cam.z) < (rs < 1 && f.small ? Math.min(f.range * rs, 100) + f.cell * 0.5 : f.range * rs + f.cell);
       }
     }
   };
@@ -1733,6 +1733,16 @@
       if (City.kitMeshes && (this._kc = (this._kc || 0) + dt) > 0.25) {
         this._kc = 0;
         City.kitDistCull(cam.position);
+      }
+      if ((this._pc = (this._pc || 0) + dt) > 0.3 && City.props) {
+        this._pc = 0;
+        const lo = Game.perfLight || Settings.quality === "low", far = lo ? 95 : Settings.quality === "medium" ? 150 : 240, f2 = far * far, cx = cam.position.x, cz = cam.position.z;
+        for (const p of City.props) {
+          const m = p.mesh;
+          if (!m) continue;
+          const dx = p.x - cx, dz = p.z - cz;
+          m.visible = p.alive !== false && dx * dx + dz * dz < f2;
+        }
       }
       try {
         City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z);

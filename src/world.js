@@ -295,6 +295,8 @@ const World = {
   update(dt, cam, player) {
     Assets.cull(cam.position, G.rawDt || 0.016);
     if (City.kitMeshes && (this._kc = (this._kc || 0) + dt) > 0.25) { this._kc = 0; City.kitDistCull(cam.position); }
+    if ((this._pc = (this._pc || 0) + dt) > 0.3 && City.props) { this._pc = 0; const lo = Game.perfLight || Settings.quality === 'low', far = lo ? 95 : Settings.quality === 'medium' ? 150 : 240, f2 = far * far, cx = cam.position.x, cz = cam.position.z;
+      for (const p of City.props) { const m = p.mesh; if (!m) continue; const dx = p.x - cx, dz = p.z - cz; m.visible = p.alive !== false && dx * dx + dz * dz < f2; } }
     try { City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z); } catch (e) { City.kitMat && console.warn('win', e); City._wi = null; }
     UNI.uTime.value += dt; this.waterNormal.offset.x += dt * 0.004; this.waterNormal.offset.y += dt * 0.0025;
     if (!this.freezeTime && G.state !== 'menu') this.hour = (this.hour + this.timeRate * dt) % 24; else if (G.state === 'menu') this.hour = (this.hour + this.timeRate * 0.5 * dt) % 24;
