@@ -515,6 +515,7 @@ const Char = {
     if (mode === 'slide' || mode === 'crash') { h.pelvis.position.y = (h.py || 0.93) * 0.59; }
     h.group.rotation.x = damp(h.group.rotation.x, rootPitch + a.pitch, 14, dt); h.group.rotation.z = damp(h.group.rotation.z, rootRoll + (a.roll || 0), 10, dt);
     h.inner = h.inner || 0; h.group.position.y += 0; if (rootYaw) h.spine.rotation.y += rootYaw;
+    if (h.blob) BlobShadow.place(h);
   },
   ghostMat: {},
   ghost(h, color = 0x66ccff, opacity = 0.5) {
@@ -524,6 +525,7 @@ const Char = {
       const a = [], b = []; h.group.traverse((o) => a.push(o)); g.traverse((o) => b.push(o)); const map = new Map(a.map((o, i) => [o, b[i]]));
       const sk = map.get(h.body); sk.bind(new T.Skeleton(h.bones.map((j) => map.get(j)), RB.inv), new T.Matrix4()); g.userData.sk = sk.skeleton;
     }
+    const bl = []; g.traverse((m) => { if (m.userData && m.userData.isBlob) bl.push(m); }); for (const m of bl) m.parent.remove(m);
     g.traverse((m) => { if (m.isMesh) { m.material = gm; m.castShadow = false; } }); return g;
   },
   // Release the GPU buffers of a figure's own (per-instance, merged) geometry when the figure despawns. Shared geometry (asset clones, ghosts, the toy colour cache) is never flagged `own`, so it is left alone.

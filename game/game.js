@@ -5609,6 +5609,7 @@
       h.inner = h.inner || 0;
       h.group.position.y += 0;
       if (rootYaw) h.spine.rotation.y += rootYaw;
+      if (h.blob) BlobShadow.place(h);
     },
     ghostMat: {},
     ghost(h, color = 6737151, opacity = 0.5) {
@@ -5624,6 +5625,11 @@
         sk.bind(new T.Skeleton(h.bones.map((j) => map.get(j)), RB.inv), new T.Matrix4());
         g.userData.sk = sk.skeleton;
       }
+      const bl = [];
+      g.traverse((m) => {
+        if (m.userData && m.userData.isBlob) bl.push(m);
+      });
+      for (const m of bl) m.parent.remove(m);
       g.traverse((m) => {
         if (m.isMesh) {
           m.material = gm;
@@ -5661,6 +5667,79 @@
   const _toyG = {};
   const _toyCol = /* @__PURE__ */ new Map();
   const _toyAtlas = /* @__PURE__ */ new Map();
+  const BlobShadow = {
+    geo: null,
+    mat: null,
+    drop: 6,
+    init() {
+      if (this.mat) return;
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d");
+      const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+      gr.addColorStop(0, "rgba(0,0,0,0.8)");
+      gr.addColorStop(0.55, "rgba(0,0,0,0.5)");
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+      const tex = new T.CanvasTexture(c);
+      tex.colorSpace = T.SRGBColorSpace;
+      this.mat = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false });
+      this.mat.visible = false;
+      this.geo = new T.PlaneGeometry(1, 1);
+      this.geo.rotateX(-Math.PI / 2);
+    },
+    make(h, scale) {
+      this.init();
+      const m = new T.Mesh(this.geo, this.mat);
+      m.userData.isBlob = true;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.renderOrder = 1;
+      m.frustumCulled = true;
+      m.scale.setScalar(1.25 / scale);
+      m.position.y = 0.07 / scale;
+      h.blob = m;
+      h.blobS = scale;
+      return m;
+    },
+    // shadow maps on -> hide the blobs (the real shadow does the job)
+    sync(renderer, sun) {
+      this.init();
+      this.mat.visible = !(renderer && renderer.shadowMap.enabled && sun && sun.castShadow);
+    },
+    // keep the disc flat on the ground while a figure pitches/rolls (flying, wall-run) or is airborne: h.blobDrop = metres to the ground
+    _q: null,
+    _v: null,
+    place(h) {
+      const b = h.blob;
+      if (!b || !this.mat || !this.mat.visible) return;
+      const g = h.group, drop = h.blobDrop || 0, tilt = Math.abs(g.rotation.x) + Math.abs(g.rotation.z);
+      if (!drop && tilt < 0.01) {
+        if (b.userData.moved) {
+          b.quaternion.identity();
+          b.position.set(0, 0.07 / h.blobS, 0);
+          b.scale.setScalar(1.25 / h.blobS);
+          b.userData.moved = false;
+        }
+        b.visible = true;
+        return;
+      }
+      b.userData.moved = true;
+      if (drop > this.drop) {
+        b.visible = false;
+        return;
+      }
+      b.visible = true;
+      const q = this._q || (this._q = new T.Quaternion()), v = this._v || (this._v = new T.Vector3());
+      const gs = g.scale;
+      q.copy(g.quaternion).invert();
+      b.quaternion.copy(q);
+      v.set(0, 0.07 - drop, 0).applyQuaternion(q);
+      b.position.copy(v).divide(gs);
+      b.scale.setScalar(1.25 / Math.max(0.2, (gs.x + gs.z) * 0.5) * Math.max(0.35, 1 - drop * 0.12));
+    }
+  };
   function toyGeo(n) {
     if (!Object.keys(_toyG).length) {
       const d = Assets.defs.toy_figure;
@@ -6186,6 +6265,7 @@
       root.traverse((m) => {
         if (m.isMesh) m.castShadow = true;
       });
+      root.add(BlobShadow.make(h, scale));
       return h;
     }
   });
@@ -7465,12 +7545,9 @@
       }
       this.hum.group.visible = !Cam.fp || this.mode === "ko";
       this.hum.group.position.y = this.pos.y - (this.swim ? 0.3 : 0);
-      if (this.phaseT > 0) {
-        this.hum.group.traverse((m) => {
-          if (m.isMesh && m.material && m.material.transparent !== void 0) {
-          }
-        });
-      }
+      if (this.grounded && this.vel.y < 2 || this.swim || G.interior !== this._blobInt || this.lastGroundY === void 0) this.lastGroundY = this.pos.y;
+      this._blobInt = G.interior;
+      this.hum.blobDrop = Math.max(0, this.pos.y - this.lastGroundY);
       Char.animate(h, dt);
       if (this.phaseT > 0) this.phaseT -= dt;
     },
@@ -7610,14 +7687,10 @@
       } else {
         G.phaseTint = damp(G.phaseTint || 0, 0, 6, dt);
       }
-      this.hum.group.traverse((m) => {
-        if (m.isMesh && m.material) {
-        }
-      });
       if (this.phaseT > 0 !== this._ph) {
         this._ph = this.phaseT > 0;
         this.hum.group.traverse((m) => {
-          if (m.isMesh) {
+          if (m.isMesh && !m.userData.isBlob) {
             const ms = Array.isArray(m.material) ? m.material : [m.material];
             for (const mm of ms) {
               mm.transparent = this._ph;
@@ -16559,6 +16632,7 @@ F3 hides this`;
         if (World.sun) World.sun.castShadow = false;
         this.bloom.enabled = false;
       }
+      BlobShadow.sync(r, World.sun);
       this.setMSAA(this.msaaFor());
       this.applyTexQuality();
       World.updateEnv && World.pmrem && World.updateEnv(true);

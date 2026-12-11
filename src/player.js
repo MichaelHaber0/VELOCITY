@@ -345,8 +345,7 @@ const Player = {
     let mode = 'idle'; if (this.downed) mode = 'ko'; else if (this.mode === 'crash') mode = 'crash'; else if (this.mode === 'wallrun') mode = 'wallrun'; else if (this.mode === 'dodge') mode = 'dodge'; else if (this.sliding) mode = 'slide'; else if (!this.grounded) mode = 'air'; else if (this.speed > (this.hero ? 6.5 : 4.2)) mode = 'run'; else if (this.speed > 0.8) mode = 'walk'; else if (this.castT > 0) mode = 'cast';
     if (this.castT > 0) { this.castT -= dt; if (mode === 'idle' || mode === 'walk') mode = 'cast'; } if (this.tornado && this.tornado.t > 0) mode = 'idle'; if (this.forceMode) mode = this.forceMode;
     if (this.swim) mode = this.speed > 1 ? 'walk' : 'idle'; a.mode = mode; a.fight = this.fightT > 0 && this.hero; a.pitch = this.mode === 'wallrun' ? -Math.PI / 2 * 0.0 : 0; if (this.mode === 'wallrun') { a.pitch = 0; }
-    this.hum.group.visible = !Cam.fp || this.mode === 'ko'; this.hum.group.position.y = this.pos.y - (this.swim ? 0.3 : 0);
-    if (this.phaseT > 0) { this.hum.group.traverse((m) => { if (m.isMesh && m.material && m.material.transparent !== undefined) { } }); }
+    this.hum.group.visible = !Cam.fp || this.mode === 'ko'; this.hum.group.position.y = this.pos.y - (this.swim ? 0.3 : 0); if ((this.grounded && this.vel.y < 2) || this.swim || G.interior !== this._blobInt || this.lastGroundY === undefined) this.lastGroundY = this.pos.y; this._blobInt = G.interior; this.hum.blobDrop = Math.max(0, this.pos.y - this.lastGroundY);
     Char.animate(h, dt);
     if (this.phaseT > 0) this.phaseT -= dt;
   },
@@ -383,8 +382,7 @@ const Player = {
     this.tickExtras(dt);
     for (let i = this.clones.length - 1; i >= 0; i--) { const c = this.clones[i]; c.t -= dt; c.pos.addScaledVector(c.vel, dt); const g = Col.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 0.3, 1); c.pos.y = g; c.g.position.copy(c.pos); c.g.rotation.y += 0; if (Math.random() < dt * 8) FX.spark(c.pos.clone().add(new V3(0, 1, 0)), col, 1, 2, 0.12, 0.3); c.vel.multiplyScalar(1 - dt * 0.2); if (c.t <= 0) { G.scene.remove(c.g); Char.freeGhost(c.g); FX.burst(c.pos.clone().add(new V3(0, 1, 0)), col, 10, 3, 0.15, 0.4); this.clones.splice(i, 1); } }
     if (this.phaseT > 0) { if (Math.random() < dt * 40) FX.spark(p.clone().add(new V3(rnd(-0.3, 0.3), rnd(0.2, 1.7), rnd(-0.3, 0.3))), 0xaaccff, 1, 1, 0.1, 0.4); G.phaseTint = damp(G.phaseTint || 0, 1, 8, dt); } else { G.phaseTint = damp(G.phaseTint || 0, 0, 6, dt); }
-    this.hum.group.traverse((m) => { if (m.isMesh && m.material) { } });
-    if (this.phaseT > 0 !== this._ph) { this._ph = this.phaseT > 0; this.hum.group.traverse((m) => { if (m.isMesh) { const ms = Array.isArray(m.material) ? m.material : [m.material]; for (const mm of ms) { mm.transparent = this._ph; mm.opacity = this._ph ? 0.35 : 1; } } }); if (!this._ph) this.ejectFromSolids(); }
+    if (this.phaseT > 0 !== this._ph) { this._ph = this.phaseT > 0; this.hum.group.traverse((m) => { if (m.isMesh && !m.userData.isBlob) { const ms = Array.isArray(m.material) ? m.material : [m.material]; for (const mm of ms) { mm.transparent = this._ph; mm.opacity = this._ph ? 0.35 : 1; } } }); if (!this._ph) this.ejectFromSolids(); }
     if (this.vision && Math.random() < dt * 10) FX.spark(p.clone().add(new V3(rnd(-1, 1), rnd(0, 2), rnd(-1, 1))), 0x88bbff, 1, 0.5, 0.1, 0.6);
     if (this.tornado) { }
   },

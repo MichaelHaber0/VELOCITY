@@ -84,7 +84,7 @@ const Game = {
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
     if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
-    this.setMSAA(this.msaaFor()); this.applyTexQuality(); World.updateEnv && World.pmrem && World.updateEnv(true); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+    BlobShadow.sync(r, World.sun); this.setMSAA(this.msaaFor()); this.applyTexQuality(); World.updateEnv && World.pmrem && World.updateEnv(true); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
   // Light mode: scene -> one half-float target (no MSAA/depth texture/bloom/AO) -> ONE cheap pass: edge anti-aliasing + tone mapping + soft vignette. Far cheaper than the full chain, much cleaner than raw output.
   liteRender() {
     const r = this.renderer, v = this._lv2 || (this._lv2 = new T.Vector2()); r.getDrawingBufferSize(v);

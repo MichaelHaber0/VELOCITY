@@ -2122,6 +2122,7 @@ const Char = {
     if (mode === 'slide' || mode === 'crash') { h.pelvis.position.y = (h.py || 0.93) * 0.59; }
     h.group.rotation.x = damp(h.group.rotation.x, rootPitch + a.pitch, 14, dt); h.group.rotation.z = damp(h.group.rotation.z, rootRoll + (a.roll || 0), 10, dt);
     h.inner = h.inner || 0; h.group.position.y += 0; if (rootYaw) h.spine.rotation.y += rootYaw;
+    if (h.blob) BlobShadow.place(h);
   },
   ghostMat: {},
   ghost(h, color = 0x66ccff, opacity = 0.5) {
@@ -2131,6 +2132,7 @@ const Char = {
       const a = [], b = []; h.group.traverse((o) => a.push(o)); g.traverse((o) => b.push(o)); const map = new Map(a.map((o, i) => [o, b[i]]));
       const sk = map.get(h.body); sk.bind(new T.Skeleton(h.bones.map((j) => map.get(j)), RB.inv), new T.Matrix4()); g.userData.sk = sk.skeleton;
     }
+    const bl = []; g.traverse((m) => { if (m.userData && m.userData.isBlob) bl.push(m); }); for (const m of bl) m.parent.remove(m);
     g.traverse((m) => { if (m.isMesh) { m.material = gm; m.castShadow = false; } }); return g;
   },
   // Release the GPU buffers of a figure's own (per-instance, merged) geometry when the figure despawns. Shared geometry (asset clones, ghosts, the toy colour cache) is never flagged `own`, so it is left alone.
@@ -2156,6 +2158,31 @@ function randomNPCApp(kind) {
 const TOY_S = 1.1;
 const TOY_HAIR = [null, 'toy_hair_buzz', 'toy_hair_short', 'toy_hair_swept', 'toy_hair_long', 'toy_hair_mohawk', 'toy_hair_curly', 'toy_hair_pony'];
 const _toyG = {}, _toyCol = new Map(), _toyAtlas = new Map();
+// Contact shadow for toy figures. Real shadow maps are the first thing the Low preset / performance lighting turn off, and
+// without them figures float. One shared soft disc (one shared material, so a single flag shows/hides every blob; no list to
+// maintain) hangs under each figure. It is only visible while shadow maps are off.
+const BlobShadow = {
+  geo: null, mat: null, drop: 6,
+  init() {
+    if (this.mat) return; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.8)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
+    this.mat = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false }); this.mat.visible = false;
+    this.geo = new T.PlaneGeometry(1, 1); this.geo.rotateX(-Math.PI / 2);
+  },
+  make(h, scale) { this.init(); const m = new T.Mesh(this.geo, this.mat); m.userData.isBlob = true; m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1; m.frustumCulled = true; m.scale.setScalar(1.25 / scale); m.position.y = 0.07 / scale; h.blob = m; h.blobS = scale; return m; },
+  // shadow maps on -> hide the blobs (the real shadow does the job)
+  sync(renderer, sun) { this.init(); this.mat.visible = !(renderer && renderer.shadowMap.enabled && sun && sun.castShadow); },
+  // keep the disc flat on the ground while a figure pitches/rolls (flying, wall-run) or is airborne: h.blobDrop = metres to the ground
+  _q: null, _v: null,
+  place(h) {
+    const b = h.blob; if (!b || !this.mat || !this.mat.visible) return; const g = h.group, drop = h.blobDrop || 0, tilt = Math.abs(g.rotation.x) + Math.abs(g.rotation.z);
+    if (!drop && tilt < 0.01) { if (b.userData.moved) { b.quaternion.identity(); b.position.set(0, 0.07 / h.blobS, 0); b.scale.setScalar(1.25 / h.blobS); b.userData.moved = false; } b.visible = true; return; }
+    b.userData.moved = true; if (drop > this.drop) { b.visible = false; return; } b.visible = true;
+    const q = this._q || (this._q = new T.Quaternion()), v = this._v || (this._v = new T.Vector3());
+    const gs = g.scale; q.copy(g.quaternion).invert(); b.quaternion.copy(q); v.set(0, 0.07 - drop, 0).applyQuaternion(q); b.position.copy(v).divide(gs);
+    b.scale.setScalar((1.25 / Math.max(0.2, (gs.x + gs.z) * 0.5)) * Math.max(0.35, 1 - drop * 0.12));
+  },
+};
 function toyGeo(n) { if (!Object.keys(_toyG).length) { const d = Assets.defs.toy_figure; if (d) for (const p of d.parts) _toyG[p.name] = p.geo; } return _toyG[n] || null; }
 // geometry clone with a colour attribute (uv-dependent for the printed parts: print region keeps white so the atlas shows exactly)
 function toyColored(n, hex, mode) {
@@ -2294,7 +2321,7 @@ Object.assign(Char, {
     if (hero && mask === 2) add(headJ, 'toy_cowl', app.c1); else if (hero && mask === 3) { add(headJ, 'toy_helmet', app.c1); add(headJ, 'toy_visor_glow', '#ffffff', null, glowM); }
     else if (hero && mask === 4) { add(headJ, 'toy_visor', app.c1); add(headJ, 'toy_visor_glow', '#ffffff', null, glowM); } else if (hero && mask === 5) { add(headJ, 'toy_fullmask', app.c1); add(headJ, 'toy_visor_glow', '#ffffff', null, glowM); }
     P.flush(); h.B = { w: 0.385, t: 0.215, lr: 0.08, ar: 0.05 }; h.fv = [1, 1, 1];
-    root.scale.set(scale * bw, scale, scale * bw); h.scale = scale; h.shoW = 0.215; root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    root.scale.set(scale * bw, scale, scale * bw); h.scale = scale; h.shoW = 0.215; root.traverse((m) => { if (m.isMesh) m.castShadow = true; }); root.add(BlobShadow.make(h, scale));
     return h;
   },
 });
@@ -2648,8 +2675,7 @@ const Player = {
     let mode = 'idle'; if (this.downed) mode = 'ko'; else if (this.mode === 'crash') mode = 'crash'; else if (this.mode === 'wallrun') mode = 'wallrun'; else if (this.mode === 'dodge') mode = 'dodge'; else if (this.sliding) mode = 'slide'; else if (!this.grounded) mode = 'air'; else if (this.speed > (this.hero ? 6.5 : 4.2)) mode = 'run'; else if (this.speed > 0.8) mode = 'walk'; else if (this.castT > 0) mode = 'cast';
     if (this.castT > 0) { this.castT -= dt; if (mode === 'idle' || mode === 'walk') mode = 'cast'; } if (this.tornado && this.tornado.t > 0) mode = 'idle'; if (this.forceMode) mode = this.forceMode;
     if (this.swim) mode = this.speed > 1 ? 'walk' : 'idle'; a.mode = mode; a.fight = this.fightT > 0 && this.hero; a.pitch = this.mode === 'wallrun' ? -Math.PI / 2 * 0.0 : 0; if (this.mode === 'wallrun') { a.pitch = 0; }
-    this.hum.group.visible = !Cam.fp || this.mode === 'ko'; this.hum.group.position.y = this.pos.y - (this.swim ? 0.3 : 0);
-    if (this.phaseT > 0) { this.hum.group.traverse((m) => { if (m.isMesh && m.material && m.material.transparent !== undefined) { } }); }
+    this.hum.group.visible = !Cam.fp || this.mode === 'ko'; this.hum.group.position.y = this.pos.y - (this.swim ? 0.3 : 0); if ((this.grounded && this.vel.y < 2) || this.swim || G.interior !== this._blobInt || this.lastGroundY === undefined) this.lastGroundY = this.pos.y; this._blobInt = G.interior; this.hum.blobDrop = Math.max(0, this.pos.y - this.lastGroundY);
     Char.animate(h, dt);
     if (this.phaseT > 0) this.phaseT -= dt;
   },
@@ -2686,8 +2712,7 @@ const Player = {
     this.tickExtras(dt);
     for (let i = this.clones.length - 1; i >= 0; i--) { const c = this.clones[i]; c.t -= dt; c.pos.addScaledVector(c.vel, dt); const g = Col.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 0.3, 1); c.pos.y = g; c.g.position.copy(c.pos); c.g.rotation.y += 0; if (Math.random() < dt * 8) FX.spark(c.pos.clone().add(new V3(0, 1, 0)), col, 1, 2, 0.12, 0.3); c.vel.multiplyScalar(1 - dt * 0.2); if (c.t <= 0) { G.scene.remove(c.g); Char.freeGhost(c.g); FX.burst(c.pos.clone().add(new V3(0, 1, 0)), col, 10, 3, 0.15, 0.4); this.clones.splice(i, 1); } }
     if (this.phaseT > 0) { if (Math.random() < dt * 40) FX.spark(p.clone().add(new V3(rnd(-0.3, 0.3), rnd(0.2, 1.7), rnd(-0.3, 0.3))), 0xaaccff, 1, 1, 0.1, 0.4); G.phaseTint = damp(G.phaseTint || 0, 1, 8, dt); } else { G.phaseTint = damp(G.phaseTint || 0, 0, 6, dt); }
-    this.hum.group.traverse((m) => { if (m.isMesh && m.material) { } });
-    if (this.phaseT > 0 !== this._ph) { this._ph = this.phaseT > 0; this.hum.group.traverse((m) => { if (m.isMesh) { const ms = Array.isArray(m.material) ? m.material : [m.material]; for (const mm of ms) { mm.transparent = this._ph; mm.opacity = this._ph ? 0.35 : 1; } } }); if (!this._ph) this.ejectFromSolids(); }
+    if (this.phaseT > 0 !== this._ph) { this._ph = this.phaseT > 0; this.hum.group.traverse((m) => { if (m.isMesh && !m.userData.isBlob) { const ms = Array.isArray(m.material) ? m.material : [m.material]; for (const mm of ms) { mm.transparent = this._ph; mm.opacity = this._ph ? 0.35 : 1; } } }); if (!this._ph) this.ejectFromSolids(); }
     if (this.vision && Math.random() < dt * 10) FX.spark(p.clone().add(new V3(rnd(-1, 1), rnd(0, 2), rnd(-1, 1))), 0x88bbff, 1, 0.5, 0.1, 0.6);
     if (this.tornado) { }
   },
@@ -5068,7 +5093,7 @@ const Game = {
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
     if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
-    this.setMSAA(this.msaaFor()); this.applyTexQuality(); World.updateEnv && World.pmrem && World.updateEnv(true); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+    BlobShadow.sync(r, World.sun); this.setMSAA(this.msaaFor()); this.applyTexQuality(); World.updateEnv && World.pmrem && World.updateEnv(true); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
   // Light mode: scene -> one half-float target (no MSAA/depth texture/bloom/AO) -> ONE cheap pass: edge anti-aliasing + tone mapping + soft vignette. Far cheaper than the full chain, much cleaner than raw output.
   liteRender() {
     const r = this.renderer, v = this._lv2 || (this._lv2 = new T.Vector2()); r.getDrawingBufferSize(v);

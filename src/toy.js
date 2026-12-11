@@ -9,6 +9,31 @@
 const TOY_S = 1.1;
 const TOY_HAIR = [null, 'toy_hair_buzz', 'toy_hair_short', 'toy_hair_swept', 'toy_hair_long', 'toy_hair_mohawk', 'toy_hair_curly', 'toy_hair_pony'];
 const _toyG = {}, _toyCol = new Map(), _toyAtlas = new Map();
+// Contact shadow for toy figures. Real shadow maps are the first thing the Low preset / performance lighting turn off, and
+// without them figures float. One shared soft disc (one shared material, so a single flag shows/hides every blob; no list to
+// maintain) hangs under each figure. It is only visible while shadow maps are off.
+const BlobShadow = {
+  geo: null, mat: null, drop: 6,
+  init() {
+    if (this.mat) return; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.8)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
+    this.mat = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false }); this.mat.visible = false;
+    this.geo = new T.PlaneGeometry(1, 1); this.geo.rotateX(-Math.PI / 2);
+  },
+  make(h, scale) { this.init(); const m = new T.Mesh(this.geo, this.mat); m.userData.isBlob = true; m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1; m.frustumCulled = true; m.scale.setScalar(1.25 / scale); m.position.y = 0.07 / scale; h.blob = m; h.blobS = scale; return m; },
+  // shadow maps on -> hide the blobs (the real shadow does the job)
+  sync(renderer, sun) { this.init(); this.mat.visible = !(renderer && renderer.shadowMap.enabled && sun && sun.castShadow); },
+  // keep the disc flat on the ground while a figure pitches/rolls (flying, wall-run) or is airborne: h.blobDrop = metres to the ground
+  _q: null, _v: null,
+  place(h) {
+    const b = h.blob; if (!b || !this.mat || !this.mat.visible) return; const g = h.group, drop = h.blobDrop || 0, tilt = Math.abs(g.rotation.x) + Math.abs(g.rotation.z);
+    if (!drop && tilt < 0.01) { if (b.userData.moved) { b.quaternion.identity(); b.position.set(0, 0.07 / h.blobS, 0); b.scale.setScalar(1.25 / h.blobS); b.userData.moved = false; } b.visible = true; return; }
+    b.userData.moved = true; if (drop > this.drop) { b.visible = false; return; } b.visible = true;
+    const q = this._q || (this._q = new T.Quaternion()), v = this._v || (this._v = new T.Vector3());
+    const gs = g.scale; q.copy(g.quaternion).invert(); b.quaternion.copy(q); v.set(0, 0.07 - drop, 0).applyQuaternion(q); b.position.copy(v).divide(gs);
+    b.scale.setScalar((1.25 / Math.max(0.2, (gs.x + gs.z) * 0.5)) * Math.max(0.35, 1 - drop * 0.12));
+  },
+};
 function toyGeo(n) { if (!Object.keys(_toyG).length) { const d = Assets.defs.toy_figure; if (d) for (const p of d.parts) _toyG[p.name] = p.geo; } return _toyG[n] || null; }
 // geometry clone with a colour attribute (uv-dependent for the printed parts: print region keeps white so the atlas shows exactly)
 function toyColored(n, hex, mode) {
@@ -147,7 +172,7 @@ Object.assign(Char, {
     if (hero && mask === 2) add(headJ, 'toy_cowl', app.c1); else if (hero && mask === 3) { add(headJ, 'toy_helmet', app.c1); add(headJ, 'toy_visor_glow', '#ffffff', null, glowM); }
     else if (hero && mask === 4) { add(headJ, 'toy_visor', app.c1); add(headJ, 'toy_visor_glow', '#ffffff', null, glowM); } else if (hero && mask === 5) { add(headJ, 'toy_fullmask', app.c1); add(headJ, 'toy_visor_glow', '#ffffff', null, glowM); }
     P.flush(); h.B = { w: 0.385, t: 0.215, lr: 0.08, ar: 0.05 }; h.fv = [1, 1, 1];
-    root.scale.set(scale * bw, scale, scale * bw); h.scale = scale; h.shoW = 0.215; root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    root.scale.set(scale * bw, scale, scale * bw); h.scale = scale; h.shoW = 0.215; root.traverse((m) => { if (m.isMesh) m.castShadow = true; }); root.add(BlobShadow.make(h, scale));
     return h;
   },
 });
