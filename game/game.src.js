@@ -4606,6 +4606,82 @@ Cinema.define({
 });
 
 
+// ===== bench.js =====
+// ============================================================================
+// PERFORMANCE TOOLS  (Perf)
+//  - records the real, unclamped time of every rendered frame
+//  - F3 / Settings > "Show FPS and frame times": small overlay with FPS, 1 % low, p95/p99 frame time
+//  - Settings > "Run 60-second benchmark" (from the pause menu): a scripted pass (look around, sprint the streets, fight + destruction)
+//    that reports real numbers from the player's own PC. Nothing is sent anywhere: results are shown on screen, kept in local storage
+//    and can be copied to the clipboard.  The numbers are only as good as the machine they ran on; they were never measured on a real GPU by the author.
+// ============================================================================
+const Perf = {
+  ring: new Float32Array(1800), n: 0, i: 0, hud: null, hudT: 0, B: null,
+  push(dt) {
+    this.ring[this.i] = dt; this.i = (this.i + 1) % this.ring.length; if (this.n < this.ring.length) this.n++;
+    const B = this.B; if (B && B.t > B.warm && B.t <= B.secs) B.frames.push(dt);
+  },
+  // FPS = frames / seconds; "1 % low" = FPS equivalent of the mean of the slowest 1 % of frames; p95/p99 = frame-time percentiles in ms
+  stats(arr) {
+    const n = arr.length; if (!n) return null; const a = Array.from(arr).sort((x, y) => x - y); let sum = 0; for (const v of a) sum += v;
+    const q = (p) => a[Math.min(n - 1, Math.floor(p * (n - 1)))], k = Math.max(1, Math.ceil(n * 0.01)); let worst = 0; for (let j = n - k; j < n; j++) worst += a[j];
+    return { frames: n, seconds: sum, avgFps: n / sum, low1Fps: k / worst, p50ms: q(0.5) * 1000, p95ms: q(0.95) * 1000, p99ms: q(0.99) * 1000, maxMs: a[n - 1] * 1000, over33ms: a.filter((v) => v > 0.0334).length, over50ms: a.filter((v) => v > 0.05).length };
+  },
+  recent() { const n = Math.min(this.n, 300), a = new Float32Array(n); for (let j = 0; j < n; j++) a[j] = this.ring[(this.i - 1 - j + this.ring.length * 2) % this.ring.length]; return a; },
+  gpu() { try { const gl = Game.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown (extension unavailable)'; } catch (e) { return 'unknown'; } },
+  env() { return { gpu: this.gpu(), screen: innerWidth + 'x' + innerHeight, dpr: +(window.devicePixelRatio || 1).toFixed(2), quality: Settings.quality, renderScale: Settings.scale, dynamicResStep: +(Game._dyn || 1).toFixed(2), perfLighting: !!(Game.perfLight || Settings.perfLight), toy: Settings.toy !== false, reduceFx: !!Settings.reduceFx, fpsCap: Settings.fpsCap, aa: Settings.aa, texQ: Settings.texQ, reflQ: Settings.reflQ, shadowQ: Settings.shadowQ, ua: navigator.userAgent.replace(/\s+/g, ' ').slice(0, 140) }; },
+  fmt(s) { return s ? `${s.avgFps.toFixed(1)} FPS avg | ${s.low1Fps.toFixed(1)} FPS 1% low | p95 ${s.p95ms.toFixed(1)} ms | p99 ${s.p99ms.toFixed(1)} ms | worst ${s.maxMs.toFixed(1)} ms | ${s.over33ms} frames > 33 ms` : 'no frames'; },
+  step(dt) { // once per processed frame (Game.frame)
+    if (Input.pressedKeys && Input.pressedKeys.F3) { Settings.showFps = !Settings.showFps; Settings.save && Settings.save(); }
+    if (Settings.showFps) { this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.5; this.draw(); } } else if (this.hud && this.hud.style.display !== 'none') this.hud.style.display = 'none';
+    if (this.B) this.stepBench(dt);
+  },
+  draw() {
+    if (!this.hud) { const e = this.hud = document.createElement('div'); e.id = 'perfHud'; e.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:60;padding:6px 9px;font:600 12px/1.4 Consolas,Menlo,monospace;color:#d8ffe0;background:rgba(0,0,0,.6);border-radius:6px;pointer-events:none;white-space:pre'; document.body.appendChild(e); }
+    const s = this.stats(this.recent()); if (!s) return;
+    this.hud.textContent = `${s.avgFps.toFixed(0)} FPS (${(1000 / s.avgFps).toFixed(1)} ms)\n1% low ${s.low1Fps.toFixed(0)}   p95 ${s.p95ms.toFixed(1)} ms   p99 ${s.p99ms.toFixed(1)} ms   worst ${s.maxMs.toFixed(0)} ms\n${innerWidth}x${innerHeight} @ ${Math.round(100 * Settings.scale * (Game._dyn || 1))}% res | ${Settings.quality}${Game.perfLight ? ' + perf lighting' : ''}${Settings.fpsCap && Settings.fpsCap !== 'off' ? ' | cap ' + Settings.fpsCap : ''}\nF3 hides this`;
+    this.hud.style.display = 'block';
+  },
+  // ---- scripted benchmark --------------------------------------------------------------------------------------------
+  start(secs = 60) {
+    if (this.B) return false; if (G.interior || G.boss || G.state !== 'paused') { UI.toast && UI.toast('BENCHMARK', 'Start it from the pause menu while outdoors and not in a boss fight', 'bad'); return false; }
+    const P = Player; this.B = { t: 0, secs, warm: 1.5, frames: [], foes: [], phase: -1, k: 0, nextTurn: 0, nextHit: 0, nextBang: 0, snap: { pos: P.pos.clone(), yaw: P.yaw, hour: World.hour, weather: World.weather, hp: P.hp, camYaw: Cam.yaw } };
+    UI.closePanels(); G.state = 'play'; Input.virt = { down: {}, pressed: {} }; World.setTime(12); World.setWeather(0, true); P.teleport(new V3(122, 0, 40), 0); Cam.yaw = 0; UI.toast && UI.toast('BENCHMARK', `${secs} s scripted run — press Esc to cancel`, 'info'); return true;
+  },
+  stepBench(dt) {
+    const B = this.B, P = Player, V = Input.virt, T = B.t += dt; if (!V) return this.finish(true);
+    if (Input.keys.Escape) return this.finish(true);
+    UI.clickToPlay && UI.clickToPlay(false); P.hp = P.maxHp; P.en = P.maxEn; V.down = {}; V.pressed = {};
+    if (T < 15) { Cam.yaw += 0.42 * dt; } // A: stand still, slow 360 degree pan (static scene cost)
+    else if (T < 45) { V.down.forward = true; V.down.sprint = T > 22; if (T >= B.nextTurn) { Cam.yaw += (B.k++ % 2 ? -1 : 1) * Math.PI / 2; B.nextTurn = T + 5; } } // B: run the streets
+    else { // C: three tough enemies, attacks, brick destruction
+      if (B.phase < 2) { B.phase = 2; for (let j = 0; j < 3; j++) { const a = j * 2.1, e = Foes.spawn('thug', P.pos.clone().add(new V3(Math.cos(a) * 7, 0.5, Math.sin(a) * 7)), { hpMul: 1e5 }); if (e) B.foes.push(e); } }
+      if (T >= B.nextHit) { B.nextHit = T + 0.45; Input.mouse.lp = true; Input.mouse.l = true; }
+      if (T >= B.nextBang) { B.nextBang = T + 0.6; const p = P.pos.clone().add(new V3((Math.random() - 0.5) * 10, 1.5, (Math.random() - 0.5) * 10)); Bricks.shatter(p, 2, 2, 2, [0xcc3333, 0x3366cc, 0xf0c020, 0x33aa55][(T * 10 | 0) % 4], 24); FX.burst && FX.burst(p, 0xffaa44, 18, 9, 0.18, 0.6, 2); }
+    }
+    if (T >= B.secs) this.finish(false);
+  },
+  finish(aborted) {
+    const B = this.B; this.B = null; if (!B) return; const P = Player; Input.virt = null; for (const e of B.foes) Foes.remove(e); Bricks.clear && Bricks.clear();
+    P.teleport(B.snap.pos, B.snap.yaw); Cam.yaw = B.snap.camYaw; World.setTime(B.snap.hour); World.setWeather(B.snap.weather, true); P.hp = B.snap.hp;
+    if (aborted) { UI.toast && UI.toast('BENCHMARK', 'Cancelled', 'info'); return; }
+    const s = this.stats(B.frames), res = { when: new Date().toISOString(), seconds: B.secs, stats: s, env: this.env() };
+    try { Store.set('vats_bench', JSON.stringify(res)); } catch (e) { /* storage full: still show the numbers */ }
+    this.show(res);
+  },
+  text(res) {
+    const s = res.stats, e = res.env; if (!s) return 'Benchmark produced no frames.';
+    return [`VELOCITY benchmark (${res.seconds} s scripted run: look around -> sprint streets -> fight + destruction)`, this.fmt(s), `frames ${s.frames} over ${s.seconds.toFixed(1)} s, median ${s.p50ms.toFixed(1)} ms, > 50 ms: ${s.over50ms}`,
+      `GPU: ${e.gpu}`, `Screen ${e.screen} @ dpr ${e.dpr} | preset ${e.quality} | render scale ${e.renderScale} | dynamic-res step ${e.dynamicResStep} | perf lighting ${e.perfLighting}`,
+      `toy style ${e.toy} | reduce FX ${e.reduceFx} | fps cap ${e.fpsCap} | AA ${e.aa} | textures ${e.texQ} | reflections ${e.reflQ} | shadows ${e.shadowQ}`, `${e.ua}`].join('\n');
+  },
+  show(res) {
+    Game.pause(); const txt = this.text(res); const o = UI.panelOpen('paused', `<div class="pbox wide"><h2>BENCHMARK RESULT</h2><pre style="white-space:pre-wrap;text-align:left;font:13px/1.5 Consolas,Menlo,monospace;max-width:880px;margin:8px auto">${txt.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</pre><p class="hint">Targets (1080p High): 60 FPS average, 50 FPS 1 % low, p95 ≤ 20 ms, p99 ≤ 25 ms. These numbers are measured on this PC only.</p><button data-a="copy">Copy to clipboard</button> <button data-a="back">Back</button></div>`, 'dark');
+    UI.sub = 1; o.onclick = (e) => { const a = e.target.dataset.a; if (a === 'copy') { try { navigator.clipboard.writeText(txt); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Copy failed — select the text and copy it'; } } else if (a === 'back') UI.showPause(true); };
+  },
+};
+
+
 // ===== ui.js =====
 'use strict';
 // ============================================================================
@@ -4716,9 +4792,9 @@ const UI = {
   settingsMenu(back) {
     this.sub = 1; const S = Settings; const sel = (k, opts) => `<select data-k="${k}">${opts.map((o) => `<option ${S[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`; const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span>${(+S[k]).toFixed(2)}</span>`; const chk = (k) => `<input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}>`;
     const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Camera view ${sel('view', ['third', 'first'])}</label><label>Frame-rate limit (fps) ${sel('fpsCap', ['off', '30', '60', '120'])}</label><label>Antialiasing (restart to raise) ${sel('aa', ['auto', 'off', '2x', '4x'])}</label><label>Shadow resolution (restart to apply) ${sel('shadowQ', ['auto', 'low', 'medium', 'high'])}</label><label>Texture quality ${sel('texQ', ['auto', 'low', 'medium', 'high'])}</label><label>Reflection quality ${sel('reflQ', ['auto', 'low', 'medium', 'high'])}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Gore (blood, gibs) ${chk('gore')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
-      <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Controller look sensitivity ${rng('padSens', 0.3, 3, 0.05)}</label><label>Controller dead zone ${rng('padDead', 0, 0.4, 0.01)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Toy-brick style (restart world to apply to props) ${chk('toy')}</label><label>Reduce effects (no brick debris, fewer particles) ${chk('reduceFx')}</label></div><button data-a="back">Back</button></div>`, 'dark');
-    const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (k === 'perfLight') S.perfAuto = false; if (/quality|scale|bloom|shadows|perfLight|texQ|reflQ|^aa$/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
+      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Camera view ${sel('view', ['third', 'first'])}</label><label>Frame-rate limit (fps) ${sel('fpsCap', ['off', '30', '60', '120'])}</label><label>Antialiasing (restart to raise) ${sel('aa', ['auto', 'off', '2x', '4x'])}</label><label>Shadow resolution ${sel('shadowQ', ['auto', 'low', 'medium', 'high'])}</label><label>Texture quality ${sel('texQ', ['auto', 'low', 'medium', 'high'])}</label><label>Reflection quality ${sel('reflQ', ['auto', 'low', 'medium', 'high'])}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Gore (blood, gibs) ${chk('gore')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
+      <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Controller look sensitivity ${rng('padSens', 0.3, 3, 0.05)}</label><label>Controller dead zone ${rng('padDead', 0, 0.4, 0.01)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Toy-brick style (restart world to apply to props) ${chk('toy')}</label><label>Reduce effects (no brick debris, fewer particles) ${chk('reduceFx')}</label><label>Show FPS and frame times (F3) ${chk('showFps')}</label></div>${G.state === 'paused' ? '<button data-a="bench">Run 60-second benchmark</button> ' : ''}<button data-a="back">Back</button></div>`, 'dark');
+    const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (k === 'perfLight') S.perfAuto = false; if (/quality|scale|bloom|shadows|shadowQ|perfLight|texQ|reflQ|^aa$/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); else if (e.target.dataset.a === 'bench') Perf.start(60); };
   },
   controlsMenu(back) {
     this.sub = 1; const draw = () => { const rows = Object.keys(DEFAULT_BIND).map((a) => `<div class="krow"><span>${BIND_LABELS[a]}</span><button data-act="${a}">${Settings.bind[a].map((c) => c.replace('Key', '').replace('Digit', '')).join(' / ')}</button></div>`).join(''); const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>CONTROLS</h2><p class="hint">Click a binding, then press a key. Mouse: LMB light attack · RMB heavy / speed punch · Wheel: throttle. Gamepad: left stick move, right stick look, RT sprint, A jump, X attack, Y interact.</p><div class="kgrid">${rows}</div><button data-a="reset">Reset to defaults</button> <button data-a="back">Back</button></div>`, 'dark'); o.onclick = (e) => { const a = e.target.dataset.act; if (a) { e.target.textContent = 'press a key…'; Input.rebinding = (code) => { if (code !== 'Escape') { for (const k in Settings.bind) Settings.bind[k] = Settings.bind[k].filter((c) => c !== code || k === a); Settings.bind[a] = [code]; Settings.save(); } draw(); }; } else if (e.target.dataset.a === 'reset') { Settings.bind = JSON.parse(JSON.stringify(DEFAULT_BIND)); Settings.save(); draw(); } else if (e.target.dataset.a === 'back') back(); }; }; draw();
@@ -4888,7 +4964,7 @@ const Game = {
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
-    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp };
+    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
@@ -4950,7 +5026,7 @@ const Game = {
   quitToMenu() { Prog.save(0, true); UI.closePanels(); this.resetWorld(); this.menu(); },
   // ---- frame ----
   frame(ts) {
-    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; { const cap = +Settings.fpsCap || 0; if (cap > 0 && this.last && now - this.last < 1 / cap - 0.002) return; } let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
+    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; { const cap = +Settings.fpsCap || 0; if (cap > 0 && this.last && now - this.last < 1 / cap - 0.002) return; } { const td = now - (this.last || now); if (this.last && td > 0) Perf.push(td); } let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
      this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;
@@ -4962,7 +5038,7 @@ const Game = {
         if (ch) { this._loN = 0; this._hiN = 0; this._dyn = steps[this._di]; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * this._dyn); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } }
       // auto-enable performance lighting if the machine still can't hold ~50 fps with resolution already pulled down
       if (live && Settings.perfAuto !== false && !Settings.perfLight) { this._lowN = this.fps < 48 && (this._dyn || 1) < 0.8 ? (this._lowN || 0) + 1 : 0; if (this._lowN >= 6) { Settings.perfLight = true; Settings.save && Settings.save(); this.applyQuality(); UI.toast && UI.toast('PERFORMANCE LIGHTING ON', 'Settings > Performance lighting to turn it off', 'ok'); } } }
-    try { this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
+    try { Perf.step(raw); this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
     this.render(raw);
   },
   tick(raw) {

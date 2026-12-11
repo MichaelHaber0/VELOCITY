@@ -4,13 +4,13 @@ The automated tests in `test/browser/` run in headless Chromium with a **softwar
 that logic is correct. They cannot prove frame rate, GPU cost, how anything sounds or feels, or that the Windows build starts.
 Every item below is **UNVERIFIED** in `docs/RELEASE_REPORT.md` until someone runs it and records the result.
 
-Record results in a copy of this file (date, PC, build/manifest version from Settings → About or `game/manifest.json`).
+Record results in a copy of this file (date, PC, build version from Check for Updates or `game/manifest.json`).
 
 ## 0. Setup
-1. Unzip `VELOCITY-After-the-Strike-win64.zip` to a folder you can write to (not Program Files). Run `VELOCITY.exe`.
+1. Unzip `VELOCITY-After-the-Strike-win64.zip` to a folder you can write to (not Program Files). Run `VELOCITY After the Strike.exe`.
    Windows SmartScreen will warn (the build is unsigned): *More info → Run anyway*. Do not disable antivirus.
 2. Note the PC: CPU, RAM, GPU, driver version, display resolution/refresh rate, Windows version.
-3. Note the build version shown in the main menu.
+3. Note the build version (main menu → Check for Updates → shows the installed version).
 
 ## 1. Launch and basics (Checklist §40, §39)
 - [ ] Game window opens to the main menu in under 15 s (stopwatch from double-click).
@@ -20,9 +20,13 @@ Record results in a copy of this file (date, PC, build/manifest version from Set
 - [ ] Kill the process during play (Task Manager), relaunch: Continue still works (save is written with a backup).
 
 ## 2. Performance measurement (Checklist §26, §29, §30) — the only valid source of FPS numbers
-Use the in-game FPS display (Settings → Show FPS) and, if you can, a frame-time logger (PresentMon, CapFrameX or MSI Afterburner — all free).
+Two built-in tools (both local-only; nothing is sent anywhere):
+- **F3** (or Settings → Show FPS and frame times) shows a live overlay: FPS, 1 % low, p95/p99 frame time, resolution scale, preset.
+- **Pause → Settings → Run 60-second benchmark**: a scripted run (15 s look around, 30 s sprint through the streets, 15 s fight + brick destruction) that ends with a result panel
+  (average FPS, 1 % low, p95/p99, worst frame, GPU name, settings) and a *Copy to clipboard* button. Esc cancels. Run it once per preset and paste the results into your copy of this file.
+If you can, also use an external frame-time logger (PresentMon, CapFrameX or MSI Afterburner — all free) to cross-check.
 For each preset (Low, Medium, High, Ultra) at your display resolution:
-1. Load the save at the Downtown start, stand still 30 s, then sprint down Main Street 60 s, then fight 3 enemies 60 s.
+1. Run the built-in benchmark (above), then also play normally for a few minutes in each district with the overlay on.
 2. Record average FPS, 1 % low, p95 / p99 frame time, and whether the dynamic-resolution step changed (shown in the FPS overlay).
 3. Repeat with **Settings → Toy-brick style** off, and with **Reduce effects** on, to see what each costs.
 4. Note stutter you can *see* (a number can hide a hitch): where it happened and what you were doing.

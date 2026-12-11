@@ -14,7 +14,7 @@ PAL = dict(
     dark=((0.13, 0.14, 0.17), 0.55, 0), steel=((0.58, 0.61, 0.66), 0.35, 0), red=((0.82, 0.12, 0.1), 0.35, 0), yellow=((0.98, 0.78, 0.08), 0.35, 0),
     blue=((0.1, 0.34, 0.78), 0.35, 0), green=((0.14, 0.52, 0.2), 0.4, 0), orange=((1.0, 0.45, 0.08), 0.35, 0), white=((0.94, 0.94, 0.94), 0.4, 0),
     wood=((0.55, 0.34, 0.17), 0.6, 0), grey=((0.46, 0.48, 0.52), 0.5, 0), glass=((0.45, 0.68, 0.85), 0.1, 0), lamp=((1.0, 0.86, 0.55), 0.3, 1), leaf=((0.18, 0.6, 0.16), 0.4, 0),
-    soil=((0.3, 0.2, 0.12), 0.8, 0), black=((0.05, 0.05, 0.06), 0.6, 0),
+    soil=((0.3, 0.2, 0.12), 0.8, 0), black=((0.05, 0.05, 0.06), 0.6, 0), olive=((0.34, 0.4, 0.2), 0.5, 0), tan=((0.76, 0.56, 0.34), 0.65, 0), cream=((0.93, 0.86, 0.68), 0.6, 0),
 )
 
 
@@ -98,6 +98,20 @@ class Prop:
         bevel_sharp(t, min(bevel, length * 0.4, r * 0.4), 2, 0.6)
         bmesh.ops.translate(t, vec=(cx, cy, cz), verts=t.verts[:])
         merge_into(self.bm(key), t)
+
+    def plate(self, key, cx, cy, cz, r, thick, seg=8, bevel=0.012):
+        """vertical flat polygon (stop-sign style) facing +z, centred at (cx,cy,cz)"""
+        t = bmesh.new()
+        bmesh.ops.create_cone(t, cap_ends=True, cap_tris=False, segments=seg, radius1=r, radius2=r, depth=thick, calc_uvs=False)
+        bmesh.ops.rotate(t, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / seg, 3, 'Z'), verts=t.verts[:])
+        bevel_sharp(t, min(bevel, thick * 0.4, r * 0.3), 2, 0.5)
+        bmesh.ops.translate(t, vec=(cx, cy, cz), verts=t.verts[:])
+        merge_into(self.bm(key), t)
+
+    def scale_z(self, f):
+        for bm in self.b.values():
+            for v in bm.verts:
+                v.co.z *= f
 
     def stud(self, key, cx, y, cz, r=0.07, h=0.05):
         self.disc(key, cx, y, cz, r, r, h, 12, 0.008)
@@ -278,6 +292,92 @@ SPECS = {
 }
 
 
+# ---- second batch: crates, boxes, bag, sign pole, bike rack (footprints = the old props at scale 1, see City.propMeshes) ----
+def mil_crate():  # 1.26 x 0.49 x 0.56
+    p = Prop()
+    p.box('olive', 0, 0, 0, 1.26, 0.44, 0.56, 0.04)
+    p.box('wood', 0, 0.40, 0, 1.2, 0.09, 0.5, 0.03)
+    for x in (-0.52, 0.52):
+        p.box('dark', x, 0, 0, 0.1, 0.46, 0.58, 0.02)
+    p.box('dark', 0, 0.2, 0.285, 0.6, 0.06, 0.02, 0.008)
+    p.box('yellow', 0, 0.2, -0.285, 0.34, 0.1, 0.02, 0.008)
+    p.studs('olive', -0.5, 0.5, -0.2, 0.2, 0.49, 6, 2, 0.06, 0.04)
+    return p
+
+
+def wood_crate():  # 0.82 x 0.35 x 0.40
+    p = Prop()
+    p.box('wood', 0, 0, 0, 0.82, 0.3, 0.4, 0.035)
+    for x in (-0.34, 0.34):
+        p.box('dark', x, 0, 0, 0.09, 0.33, 0.42, 0.015)
+    p.box('dark', 0, 0.15, 0.205, 0.6, 0.05, 0.015, 0.006)
+    p.studs('wood', -0.3, 0.3, -0.12, 0.12, 0.3, 4, 2, 0.055, 0.04)
+    return p
+
+
+def plastic_crate():  # 0.33 x 0.26 x 0.45
+    p = Prop()
+    p.box('red', 0, 0, 0, 0.33, 0.22, 0.45, 0.025)
+    p.box('dark', 0, 0.2, 0, 0.27, 0.03, 0.39, 0.01)
+    for z in (-0.12, 0, 0.12):
+        p.box('dark', 0, 0.06, z, 0.335, 0.1, 0.05, 0.008)
+    p.studs('red', -0.1, 0.1, -0.17, 0.17, 0.22, 2, 4, 0.045, 0.04)
+    return p
+
+
+def card_box():  # 0.38 x 0.34 x 0.52
+    p = Prop()
+    p.box('tan', 0, 0, 0, 0.38, 0.3, 0.52, 0.03)
+    p.box('cream', 0, 0.29, 0, 0.08, 0.02, 0.53, 0.006)
+    p.box('cream', 0, 0.12, 0.265, 0.2, 0.1, 0.012, 0.005)
+    p.studs('tan', -0.1, 0.1, -0.18, 0.18, 0.31, 2, 3, 0.05, 0.03)
+    return p
+
+
+def trashbag():  # 0.52 x 0.59 x 0.45
+    p = Prop()
+    p.disc('dark', 0, 0, 0, 0.2, 0.25, 0.14, 10, 0.04)
+    p.disc('dark', 0, 0.12, 0, 0.25, 0.26, 0.2, 10, 0.05)
+    p.disc('dark', 0, 0.3, 0, 0.26, 0.17, 0.16, 10, 0.04)
+    p.disc('dark', 0, 0.44, 0, 0.13, 0.07, 0.1, 10, 0.02)
+    p.disc('yellow', 0, 0.49, 0, 0.085, 0.085, 0.045, 10, 0.01)
+    p.disc('dark', 0, 0.52, 0, 0.05, 0.1, 0.07, 10, 0.012)
+    p.stud('grey', 0, 0.58, 0, 0.04, 0.03)
+    p.stud('dark', -0.12, 0.3, 0.19, 0.05, 0.03)
+    p.stud('dark', 0.13, 0.22, 0.2, 0.05, 0.03)
+    p.scale_z(0.84)
+    return p
+
+
+def signpole():  # 0.92 x 3.2 x 0.10
+    p = Prop()
+    p.disc('steel', 0, 0, 0, 0.07, 0.06, 0.1, 12, 0.012)
+    p.disc('steel', 0, 0.08, 0, 0.045, 0.045, 3.0, 12, 0.012)
+    p.stud('steel', 0, 3.08, 0, 0.055, 0.1)
+    p.box('green', 0.0, 2.84, 0, 0.92, 0.26, 0.06, 0.02)
+    p.box('white', 0.0, 2.91, 0.035, 0.7, 0.08, 0.02, 0.006)
+    p.stud('white', -0.32, 2.97, 0.045, 0.03, 0.025)
+    p.plate('red', 0, 2.3, 0, 0.27, 0.07, 8, 0.012)
+    p.box('white', 0, 2.26, 0.03, 0.34, 0.07, 0.02, 0.006)
+    return p
+
+
+def bikerack():  # 1.25 x 0.81 x 0.40
+    p = Prop()
+    p.box('steel', 0, 0, 0, 1.2, 0.05, 0.4, 0.015)
+    for x in (-0.42, 0, 0.42):
+        p.box('steel', x - 0.16, 0.03, 0, 0.06, 0.74, 0.06, 0.012)
+        p.box('steel', x + 0.16, 0.03, 0, 0.06, 0.74, 0.06, 0.012)
+        p.box('steel', x, 0.71, 0, 0.38, 0.06, 0.06, 0.012)
+        p.stud('blue', x, 0.77, 0, 0.04, 0.03)
+    return p
+
+
+SPECS2 = {'toy_wooden_military_crate': mil_crate, 'toy_wooden_crate_01': wood_crate, 'toy_plastic_crate_01': plastic_crate, 'toy_cardboard_box_01': card_box,
+          'toy_trashbag': trashbag, 'toy_sign_pole': signpole, 'toy_bike_rack': bikerack}
+SPECS.update(SPECS2)
+
+
 def finish(name, p):
     R = Matrix.Rotation(math.pi / 2, 4, 'X')
     objs = []
@@ -320,6 +420,9 @@ def finish(name, p):
 
 
 if __name__ == '__main__':
+    ONLY = os.environ.get('ONLY')  # optional: comma-separated names to build just a few
     for n, fn in SPECS.items():
+        if ONLY and n not in ONLY.split(','):
+            continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         finish(n, fn())

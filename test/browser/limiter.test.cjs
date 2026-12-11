@@ -19,5 +19,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(tq.low <= 1 && tq.lowCap === 1, `texture quality low caps anisotropy to 1 (max seen ${tq.low}, hardware max ${tq.hwMax})`);
   ok(tq.back >= Math.min(tq.high, tq.hwMax, 8) && tq.back > tq.low - 1, `texture quality can be raised again (low ${tq.low} -> high ${tq.back})`);
   ok(tq.rl === 64 && tq.rm === 128 && tq.rh === 256, `reflection quality maps to environment-map size (${tq.rl} / ${tq.rm} / ${tq.rh})`);
+  const sh = await p.evaluate(() => { const g = GAME, G = g.Game, S = g.Settings, out = {}; for (const v of ['low', 'medium', 'high']) { S.shadowQ = v; G.applyQuality(); out[v] = g.World.sun.shadow.mapSize.x; } S.shadowQ = 'auto'; G.applyQuality(); return out; });
+  ok(sh.low === 1024 && sh.medium === 2048 && sh.high === 4096, `shadow resolution setting applies live (${sh.low} / ${sh.medium} / ${sh.high})`);
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : '')); await b.close(); process.exit(fails ? 1 : 0);
 })();

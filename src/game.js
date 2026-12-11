@@ -79,7 +79,7 @@ const Game = {
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
-    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp };
+    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
@@ -141,7 +141,7 @@ const Game = {
   quitToMenu() { Prog.save(0, true); UI.closePanels(); this.resetWorld(); this.menu(); },
   // ---- frame ----
   frame(ts) {
-    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; { const cap = +Settings.fpsCap || 0; if (cap > 0 && this.last && now - this.last < 1 / cap - 0.002) return; } let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
+    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; { const cap = +Settings.fpsCap || 0; if (cap > 0 && this.last && now - this.last < 1 / cap - 0.002) return; } { const td = now - (this.last || now); if (this.last && td > 0) Perf.push(td); } let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
      this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;
@@ -153,7 +153,7 @@ const Game = {
         if (ch) { this._loN = 0; this._hiN = 0; this._dyn = steps[this._di]; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * this._dyn); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } }
       // auto-enable performance lighting if the machine still can't hold ~50 fps with resolution already pulled down
       if (live && Settings.perfAuto !== false && !Settings.perfLight) { this._lowN = this.fps < 48 && (this._dyn || 1) < 0.8 ? (this._lowN || 0) + 1 : 0; if (this._lowN >= 6) { Settings.perfLight = true; Settings.save && Settings.save(); this.applyQuality(); UI.toast && UI.toast('PERFORMANCE LIGHTING ON', 'Settings > Performance lighting to turn it off', 'ok'); } } }
-    try { this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
+    try { Perf.step(raw); this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
     this.render(raw);
   },
   tick(raw) {

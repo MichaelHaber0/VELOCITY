@@ -23,5 +23,6 @@ story2.js
 base.js
 cinematics.js
 cinedefs.js
+bench.js
 ui.js
 game.js

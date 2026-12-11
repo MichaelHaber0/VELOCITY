@@ -9,8 +9,10 @@ Third person is now the default camera; press **V** (or Settings → Camera view
 ## Controls (defaults, remappable in Settings)
 W A S D move · Shift super-speed sprint · Space jump · Ctrl/B brake-slide · E interact · Q Speed Vision · R lightning · F phase · G tornado · X clones · T time · Z dodge · 1–7 special powers · H heal · Y temporal · V camera view · C outfit · M map · J journal · Tab skills · Esc pause. A gamepad is read through the browser Gamepad API (untested on real controllers here).
 
+F3 shows a live FPS / frame-time overlay. Pause → Settings → *Run 60-second benchmark* plays a scripted run and reports FPS, 1 % low and p95/p99 frame time for *your* PC (local only, nothing is uploaded).
+
 ## Tests
-`npm test` runs the updater tests (no extra dependencies). `npm run test:browser` runs the headless-Chromium checks in `test/browser/` (save system, interiors, all 25 mission scripts); it needs Playwright. These use software rendering and say nothing about real-GPU frame rate.
+`npm test` runs the updater tests (no extra dependencies). `npm run test:browser` runs the headless-Chromium checks in `test/browser/` (save + settings persistence, interiors, real keyboard/gamepad input, frame limiter and quality settings, procedural animation, resource growth across transitions, the benchmark tool, all 25 mission scripts); it needs Playwright. These use software rendering and say nothing about real-GPU frame rate.
 
 ## Run (Windows)
 Unzip `VELOCITY-After-the-Strike-win64.zip` and run `VELOCITY After the Strike.exe`.
