@@ -942,6 +942,114 @@ SPECS4 = {'toy_collect_shard': shard, 'toy_race_gate': race_gate, 'toy_quest_bea
 SPECS.update(SPECS4)
 
 
+# ---- interior structure pieces (5th batch) -----------------------------------------------------------------------------------------------
+def ug_pillar():  # 0.95 x 5.6 x 0.95: brick-course support column with a hazard band
+    p = Prop()
+    p.box('dark', 0, 0, 0, 0.95, 0.22, 0.95, 0.04)
+    for i in range(5):
+        p.box('grey' if i % 2 == 0 else 'steel', 0, 0.22 + i * 1.0, 0, 0.8, 0.98, 0.8, 0.05)
+    p.box('yellow', 0, 0.45, 0, 0.84, 0.28, 0.84, 0.03)
+    p.box('black', 0, 0.73, 0, 0.84, 0.1, 0.84, 0.02)
+    p.box('yellow', 0, 1.35, 0, 0.84, 0.28, 0.84, 0.03)
+    p.box('dark', 0, 5.22, 0, 0.95, 0.38, 0.95, 0.05)
+    return p
+
+
+def base_pillar():  # 1.35 x 4.0 x 1.35 with glowing light strips
+    p = Prop()
+    p.box('steel', 0, 0, 0, 1.35, 0.2, 1.35, 0.04)
+    p.box('white', 0, 0.2, 0, 1.0, 3.5, 1.0, 0.06)
+    for sx, sz, w, d in ((0.505, 0, 0.04, 0.22), (-0.505, 0, 0.04, 0.22), (0, 0.505, 0.22, 0.04), (0, -0.505, 0.22, 0.04)):
+        p.box('neon', sx, 0.5, sz, w, 2.9, d, 0.01)
+    p.box('steel', 0, 3.7, 0, 1.35, 0.3, 1.35, 0.04)
+    return p
+
+
+def hosp_partition():  # 0.15 x 3.0 x 12.08, long axis z: mint panels with a window band
+    p = Prop()
+    L, n = 12.08, 6
+    seg = L / n
+    for i in range(n):
+        z = -L / 2 + seg * (i + 0.5)
+        p.box('mint', 0, 0, z, 0.15, 1.05, seg - 0.06, 0.02)
+        p.box('glass', 0, 1.05, z, 0.08, 1.4, seg - 0.2, 0.01)
+        p.box('mint', 0, 2.45, z, 0.15, 0.55, seg - 0.06, 0.02)
+    for i in range(1, n):
+        p.box('white', 0, 0, -L / 2 + seg * i, 0.15, 3.0, 0.12, 0.02)
+    p.studs('white', -0.0, 0.0, -L / 2 + 0.4, L / 2 - 0.4, 3.0, 1, 12, 0.045, 0.04)
+    return p
+
+
+def wh_corepod():  # 5.2 x 5.0 x 5.2 open frame around the reactor core
+    p = Prop()
+    p.box('dark', 0, 0, 0, 5.2, 0.3, 5.2, 0.05)
+    p.box('steel', 0, 0.3, 0, 4.4, 0.12, 4.4, 0.03)
+    for sx in (-2.2, 2.2):
+        for sz in (-2.2, 2.2):
+            p.box('steel', sx, 0.3, sz, 0.4, 4.3, 0.4, 0.05)
+            p.box('yellow', sx, 0.7, sz, 0.44, 0.3, 0.44, 0.03)
+    p.box('dark', 0, 4.6, 0, 5.2, 0.4, 0.4, 0.05)
+    p.box('dark', 0, 4.6, 2.4, 5.2, 0.4, 0.4, 0.05)
+    p.box('dark', 0, 4.6, -2.4, 5.2, 0.4, 0.4, 0.05)
+    p.box('dark', 2.4, 4.6, 0, 0.4, 0.4, 5.2, 0.05)
+    p.box('dark', -2.4, 4.6, 0, 0.4, 0.4, 5.2, 0.05)
+    p.studs('neon', -1.8, 1.8, -1.8, 1.8, 0.42, 4, 4, 0.18, 0.08)
+    return p
+
+
+def ug_track():  # 62 x 0.15 x 4.6 sleepers and two rails
+    p = Prop()
+    n = 66
+    for i in range(n):
+        p.box('brown', -31 + 62 * (i + 0.5) / n, 0, 0, 0.34, 0.09, 4.6, 0.015, 1)
+    for sz in (-1.0, 1.0):
+        p.box('steel', 0, 0.09, sz, 62, 0.06, 0.12, 0.01, 1)
+    return p
+
+
+def lab_platform():  # 10.2 x 1.45 x 10.2 raised studded platform with a hazard edge
+    p = Prop()
+    p.box('grey', 0, 0, 0, 10.2, 1.2, 10.2, 0.08)
+    p.box('dark', 0, 1.2, 0, 10.2, 0.2, 10.2, 0.05)
+    p.box('yellow', 0, 1.2, 5.0, 10.2, 0.2, 0.2, 0.02)
+    p.box('yellow', 0, 1.2, -5.0, 10.2, 0.2, 0.2, 0.02)
+    p.box('yellow', 5.0, 1.2, 0, 0.2, 0.2, 10.2, 0.02)
+    p.box('yellow', -5.0, 1.2, 0, 0.2, 0.2, 10.2, 0.02)
+    for i in range(7):  # 7 x 7 low-poly studs
+        for j in range(7):
+            p.disc('steel', -4.2 + i * 1.4, 1.4, -4.2 + j * 1.4, 0.2, 0.2, 0.05, 8, 0.008)
+    return p
+
+
+def reactor_core(key):  # 3.5 x 3.39 x 3.4 centred: glowing studded gem
+    def build():
+        p = Prop()
+        p.disc(key, 0, -1.69, 0, 0.3, 1.5, 0.9, 8, 0.04)
+        p.disc(key, 0, -0.79, 0, 1.5, 1.7, 1.2, 8, 0.04)
+        p.disc(key, 0, 0.41, 0, 1.7, 0.9, 0.9, 8, 0.04)
+        p.disc(key, 0, 1.31, 0, 0.9, 0.25, 0.38, 8, 0.03)
+        for a in range(0, 360, 60):
+            r = math.radians(a)
+            p.stud('white', 1.7 * math.cos(r), -0.2, 1.7 * math.sin(r), 0.2, 0.14)
+        return p
+    return build
+
+
+def reactor_ring():  # 7.6 x 7.57 x 0.8 centred, faces +z
+    p = Prop()
+    n, R = 20, 3.3
+    L = 2 * R * math.tan(math.pi / n) * 0.97
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        rbox(p, 'steel' if i % 2 == 0 else 'neon', R * math.cos(a), R * math.sin(a), 0, L, 0.8, 0.8, a - math.pi / 2, 0.05)
+    return p
+
+
+SPECS5 = {'toy_ug_pillar': ug_pillar, 'toy_base_pillar': base_pillar, 'toy_hosp_partition': hosp_partition, 'toy_wh_corepod': wh_corepod, 'toy_ug_track': ug_track,
+          'toy_lab_platform': lab_platform, 'toy_reactor_core_blue': reactor_core('neon'), 'toy_reactor_core_orange': reactor_core('amber'), 'toy_reactor_ring': reactor_ring}
+SPECS.update(SPECS5)
+
+
 def finish(name, p):
     R = Matrix.Rotation(math.pi / 2, 4, 'X')
     objs = []

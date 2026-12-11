@@ -5,7 +5,7 @@
 
 | Item | Source | Licence | Notes |
 |---|---|---|---|
-| 3D models (224 in `game/assets.pack.js`) | Generated here with Blender/bpy scripts in `tools/blender_*.py` | Original work | Inventory with SHA-256: `ASSET_MANIFEST.json` |
+| 3D models (233 in `game/assets.pack.js`) | Generated here with Blender/bpy scripts in `tools/blender_*.py` | Original work | Inventory with SHA-256: `ASSET_MANIFEST.json` |
 | Textures | Procedural (canvas, GLSL, numpy) | Original | — |
 | Player body base mesh | Derived from the user-supplied ZBrush sculpt (`full_body.zip`) | Supplied by the project owner | See `ASSET_CREDITS.md` |
 | Audio | Procedurally synthesised (Python/numpy) in `tools/audio/` | Original | See `AUDIO_MANIFEST.json` once merged |

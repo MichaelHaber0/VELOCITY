@@ -10338,7 +10338,7 @@
       st("news", 16, 4);
       hb(4, 5, 4, 0, 0, 0, IM("#10242e", 0.2, 0.8), true);
       this.deco(I, "wh_corepod", 0, 0, 0, {});
-      const core = Assets.has("reactor_core_blue") ? Assets.make("reactor_core_blue", { shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(1.2, 1), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(3), toneMapped: false }));
+      const core = Assets.has("reactor_core_blue") ? Assets.make(Assets.tn("reactor_core_blue"), { shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(1.2, 1), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(3), toneMapped: false }));
       core.position.set(0, 5.8, 0);
       I.g.add(core);
       I.core = core;
@@ -10363,7 +10363,7 @@
     dress_lab(I, box, am, wm, O, W, D, H, hb) {
       const m = IM("#9aa4ac", 0.4, 0.5), gl = new T.MeshBasicMaterial({ color: new C3(0.2, 0.55, 1).multiplyScalar(2), toneMapped: false });
       hb(10, 1, 10, 0, 0, -2, IM("#dde2e6", 0.5, 0.2));
-      const ring2 = Assets.has("reactor_ring") ? Assets.make("reactor_ring", { shadow: false }) : new T.Mesh(new T.TorusGeometry(3.4, 0.35, 12, 40), gl);
+      const ring2 = Assets.has("reactor_ring") ? Assets.make(Assets.tn("reactor_ring"), { shadow: false }) : new T.Mesh(new T.TorusGeometry(3.4, 0.35, 12, 40), gl);
       ring2.position.set(0, 4, -2);
       I.g.add(ring2);
       I.ring = ring2;
@@ -10379,7 +10379,7 @@
     },
     dress_ruinlab(I, box, am, wm, O) {
       const gl = new T.MeshBasicMaterial({ color: new C3(1, 0.4, 0.15).multiplyScalar(2), toneMapped: false });
-      const core = Assets.has("reactor_core_orange") ? Assets.make("reactor_core_orange", { s: 1.08, shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(1.3, 1), gl);
+      const core = Assets.has("reactor_core_orange") ? Assets.make(Assets.tn("reactor_core_orange"), { s: 1.08, shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(1.3, 1), gl);
       core.position.set(0, 3, -4);
       I.g.add(core);
       I.core = core;
