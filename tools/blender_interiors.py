@@ -23,6 +23,18 @@ def _lab(n=256):
     g = tn(n, 2.2); v = 0.86 + 0.06 * g; img = np.dstack([v, v * 1.01, v * 1.03]); s = n // 4; img[::s, :] *= 0.78; img[:, ::s] *= 0.78; return save_tex('i_lab', img)
 for k, f in (('planks', _planks), ('brick', _brick), ('grate', _grate), ('plaster', _plaster), ('conc', _conc), ('lab', _lab)): TEX[k] = (bp._t(f), 0.75 if k != 'grate' else 0.5, 0.3 if k == 'grate' else 0.0)
 PAL.update({'hazard': (0.9, 0.7, 0.04), 'teal2': (0.12, 0.45, 0.5), 'pipe': (0.28, 0.3, 0.33), 'cream2': (0.85, 0.82, 0.72), 'sheet': (0.88, 0.9, 0.92), 'mint': (0.35, 0.75, 0.65), 'panel': (0.2, 0.22, 0.26)})
+def tint_tex(key, base, tint, rough=0.8, metal=0.0):
+    def mk():
+        im = TEX[base][0](); n = im.size[0]; arr = np.array(im.pixels[:], np.float32).reshape(n, n, 4)[..., :3] * np.array(tint, np.float32)
+        return save_tex('t_' + key, arr)
+    TEX[key] = (bp._t(mk), rough, metal)
+tint_tex('apt_wall', 'plaster', (0.62, 0.58, 0.5)); tint_tex('apt_floor', 'planks', (0.8, 0.8, 0.8)); tint_tex('apt_ceil', 'plaster', (0.9, 0.9, 0.9))
+tint_tex('hos_wall', 'plaster', (0.92, 0.97, 0.97)); tint_tex('hos_floor', 'tile', (0.8, 0.86, 0.88), 0.4); tint_tex('hos_ceil', 'tile', (0.95, 0.95, 0.95))
+tint_tex('lab_wall', 'lab', (0.95, 0.97, 1.0)); tint_tex('lab_floor', 'lab', (0.85, 0.88, 0.92), 0.35); tint_tex('lab_ceil', 'lab', (0.8, 0.82, 0.86))
+tint_tex('ug_wall', 'conc', (0.8, 0.8, 0.85)); tint_tex('ug_floor', 'conc', (0.55, 0.55, 0.6)); tint_tex('ug_ceil', 'conc', (0.5, 0.5, 0.55))
+tint_tex('bs_wall', 'metal', (0.45, 0.5, 0.55), 0.5, 0.6); tint_tex('bs_floor', 'grate', (0.6, 0.65, 0.7), 0.5, 0.3); tint_tex('bs_ceil', 'conc', (0.3, 0.32, 0.36))
+tint_tex('rn_wall', 'conc', (0.45, 0.45, 0.5)); tint_tex('rn_floor', 'conc', (0.4, 0.4, 0.42)); tint_tex('rn_ceil', 'conc', (0.35, 0.35, 0.38))
+tint_tex('wh_wall', 'metal', (0.55, 0.6, 0.65), 0.55, 0.5); tint_tex('wh_floor', 'conc', (0.6, 0.62, 0.65)); tint_tex('wh_ceil', 'metal', (0.4, 0.42, 0.46), 0.6, 0.5)
 MODELS = {}
 def model(f): MODELS[f.__name__] = f; return f
 def room(p, W, D, H, floor, wall_tex=None, skirt='dark', t=0.04):
@@ -166,6 +178,34 @@ def wh_corepod():
     p = PM('wh_corepod'); Y(p, 0, 0.0, 0, 2.6, 0.4, 'dark', 20, 2.4); Y(p, 0, 0.4, 0, 2.2, 3.8, 'panel', 20, 1.7); Y(p, 0, 4.2, 0, 1.9, 0.5, 'steel', 20, 2.1); Y(p, 0, 4.7, 0, 1.2, 0.3, 'dark', 20, 1.0)
     for i in range(8): a = i * TAU / 8; B(p, math.cos(a) * 2.0, 0.6, math.sin(a) * 2.0, 0.12, 3.0, 0.12, 'neon')
     return p
+SHELLS = {'apartment': (18, 12, 4, 'apt', 5.0, 0), 'hospital': (34, 22, 4, 'hos', 6.0, 1), 'lab': (40, 30, 9, 'lab', 8.0, 1), 'ruinlab': (54, 34, 10, 'rn', 9.0, 1),
+          'underground': (64, 20, 6, 'ug', 7.0, 0), 'base': (46, 34, 9, 'bs', 6.0, 1), 'nexus': (44, 34, 8, 'wh', 5.5, 0)}
+def make_shell(name):
+    W, D, H, k, pit, beams = SHELLS[name]; p = PM('shell_' + name); T = 0.6
+    B(p, 0, -0.4, 0, W + 2 * T, 0.4, D + 2 * T, k + '_floor', 2.0)
+    B(p, 0, H, 0, W + 2 * T, 0.5, D + 2 * T, k + '_ceil', 2.0)
+    B(p, 0, 0.0, -D / 2 - T / 2, W + 2 * T, H, T, k + '_wall', 2.0, ('+y', '-y')); B(p, 0, 0.0, D / 2 + T / 2, W + 2 * T, H, T, k + '_wall', 2.0, ('+y', '-y'))
+    B(p, -W / 2 - T / 2, 0.0, 0, T, H, D, k + '_wall', 2.0); B(p, W / 2 + T / 2, 0.0, 0, T, H, D, k + '_wall', 2.0)
+    # wall ribs / pilasters
+    n = max(2, int(W / pit))
+    for i in range(n + 1):
+        x = -W / 2 + i * W / n
+        for sz in (-1, 1): B(p, x, 0.0, sz * (D / 2 - 0.1), 0.4, H, 0.2, k + '_wall', 1.0)
+    m = max(2, int(D / pit))
+    for i in range(m + 1):
+        z = -D / 2 + i * D / m
+        for sx in (-1, 1): B(p, sx * (W / 2 - 0.1), 0.0, z, 0.2, H, 0.4, k + '_wall', 1.0)
+    # cornice
+    for sz in (-1, 1): B(p, 0, H - 0.25, sz * (D / 2 - 0.08), W, 0.25, 0.16, k + '_ceil')
+    for sx in (-1, 1): B(p, sx * (W / 2 - 0.08), H - 0.25, 0, 0.16, 0.25, D, k + '_ceil')
+    # ceiling beams
+    if beams:
+        for i in range(m + 1): B(p, 0, H - 0.5, -D / 2 + i * D / m, W, 0.5, 0.35, k + '_ceil')
+    else:
+        for i in range(n + 1): B(p, -W / 2 + i * W / n, H - 0.3, 0, 0.3, 0.3, D, k + '_ceil')
+    return p
+for _n in SHELLS:
+    MODELS['shell_' + _n] = (lambda n: (lambda: make_shell(n)))(_n)
 def run():
     for n, f in MODELS.items():
         clear(); p = f(); export([p.done()], os.path.join(OUT, n + '.glb'))
