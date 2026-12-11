@@ -1765,7 +1765,7 @@ const UG = {};
 function ug() { if (UG.sph) return UG; UG.sph = new T.SphereGeometry(1, 16, 11); UG.sphL = new T.SphereGeometry(1, 9, 6); UG.box = new T.BoxGeometry(1, 1, 1); UG.cyl = new T.CylinderGeometry(1, 1, 1, 10, 1); UG.cone = new T.ConeGeometry(1, 1, 8, 1); return UG; }
 const _mx = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new V3(), _sc = new V3();
 function MX(x, y, z, rx, ry, rz, sx, sy, sz) { _e.set(rx, ry, rz); _q.setFromEuler(_e); _p.set(x, y, z); _sc.set(sx, sy, sz); return _mx.compose(_p, _q, _sc).clone(); }
-function Parts() { const m = new Map(); return { mute: false, pre: new Map(), add(j, g, mat, mx) { if (this.mute) return; const pm = this.pre.get(j); if (pm) mx = mx ? pm.clone().multiply(mx) : pm; let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { x.userData.own = true; const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } g.userData.own = true; const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
+function Parts() { const m = new Map(); return { mute: false, pre: new Map(), add(j, g, mat, mx) { if (this.mute) return; const pm = this.pre.get(j); if (pm) mx = mx ? pm.clone().multiply(mx) : pm; let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); c.userData = {}; /* clone() shares userData with the source: keep the 'own' (dispose) flag per figure */ if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { x.userData.own = true; const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } g.userData.own = true; const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
 
 // ---------- sculpted realistic hero body (skinned mesh from src/bodydata.js, built by tools/make_body.py) ----------
 const RB = (() => {
@@ -2159,7 +2159,7 @@ function toyGeo(n) { if (!Object.keys(_toyG).length) { const d = Assets.defs.toy
 // geometry clone with a colour attribute (uv-dependent for the printed parts: print region keeps white so the atlas shows exactly)
 function toyColored(n, hex, mode) {
   const key = n + '|' + hex + '|' + (mode || ''); let g = _toyCol.get(key); if (g) return g; const src = toyGeo(n); if (!src) return null;
-  g = src.clone(); const c = new C3(hex), pos = g.getAttribute('position'), uv = g.getAttribute('uv'), col = new Float32Array(pos.count * 3);
+  g = src.clone(); g.userData = {}; const c = new C3(hex), pos = g.getAttribute('position'), uv = g.getAttribute('uv'), col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     let r = c.r, gg = c.g, b = c.b;
     if (mode && uv) { const u = uv.getX(i), v = uv.getY(i); if (mode === 'torso' ? u >= 0.5 : (u <= 0.5 && v <= 0.5)) { r = gg = b = 1; } }

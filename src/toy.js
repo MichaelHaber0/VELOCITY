@@ -13,7 +13,7 @@ function toyGeo(n) { if (!Object.keys(_toyG).length) { const d = Assets.defs.toy
 // geometry clone with a colour attribute (uv-dependent for the printed parts: print region keeps white so the atlas shows exactly)
 function toyColored(n, hex, mode) {
   const key = n + '|' + hex + '|' + (mode || ''); let g = _toyCol.get(key); if (g) return g; const src = toyGeo(n); if (!src) return null;
-  g = src.clone(); const c = new C3(hex), pos = g.getAttribute('position'), uv = g.getAttribute('uv'), col = new Float32Array(pos.count * 3);
+  g = src.clone(); g.userData = {}; const c = new C3(hex), pos = g.getAttribute('position'), uv = g.getAttribute('uv'), col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     let r = c.r, gg = c.g, b = c.b;
     if (mode && uv) { const u = uv.getX(i), v = uv.getY(i); if (mode === 'torso' ? u >= 0.5 : (u <= 0.5 && v <= 0.5)) { r = gg = b = 1; } }

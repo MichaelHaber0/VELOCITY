@@ -1,6 +1,6 @@
 {
- "version": "20261211-bfc732ed",
- "built": "2026-12-11T22:00:25Z",
+ "version": "20261211-a4bf14e2",
+ "built": "2026-12-11T22:12:53Z",
  "shell": 1,
  "files": {
   "index.html": {
@@ -16,8 +16,8 @@
    "size": 26276003
   },
   "game.js": {
-   "sha256": "d56d15452fb679a6ab0e692f5f44074b455169f16c3e06dc075f3cc7b979bf5a",
-   "size": 1984869
+   "sha256": "98669fb426d6430ff30bc99f10e6381006aa9db0a5b4c8192ff754c3aeae0774",
+   "size": 1984913
   }
  }
 }

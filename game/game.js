@@ -4558,6 +4558,7 @@
       let l = jm.get(mat);
       if (!l) jm.set(mat, l = []);
       const c = g.clone();
+      c.userData = {};
       if (mx) c.applyMatrix4(mx);
       l.push(c);
     }, flush() {
@@ -5670,6 +5671,7 @@
     const src = toyGeo(n);
     if (!src) return null;
     g = src.clone();
+    g.userData = {};
     const c = new C3(hex), pos = g.getAttribute("position"), uv = g.getAttribute("uv"), col = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
       let r = c.r, gg = c.g, b = c.b;

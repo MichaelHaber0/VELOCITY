@@ -52,7 +52,7 @@ for assets we generate anyway. Cost: $0.
 * Crowd draw-call budget for toy figures not measured on real hardware (each figure ≈ 11 draw calls).
 * Full destruction of buildings (debris is effect-level; buildings are not deformable).
 * Controller/gamepad play is only tested against a stubbed gamepad object; gamepad menu navigation is not implemented; no accessibility audit beyond the existing toggles.
-* **Open defect:** renderer geometry grows linearly by ≈ 0.7 per interior entry (Warehouse ≈ 2.5, ruin lab ≈ 1.3, other interiors 0; 40-pass run 607 → 787), from un-owned figure-part geometry. Not root-caused. Small, but unbounded in very long sessions.
+* **Fixed (was an open defect):** renderer geometry used to grow linearly by ≈ 0.7 per interior entry (607 → 787 over 40 passes) because the figure-geometry `own` flag was shared between clones (`BufferGeometry.clone()` shares `userData`); fixed in `Parts.add`/`toyColored`, regression-tested with 12 simultaneous figures (`transitions.test.cjs`), 100-pass churn now flat. No 2-hour soak has been run.
 * The toy facade/stud shaders' cost on the target GT 710 is unmeasured; mitigation is Settings → Toy-brick style off, or the Low preset.
 
 ## Next action (for session recovery)

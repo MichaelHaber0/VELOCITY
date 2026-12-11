@@ -10,6 +10,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const npc = await p.evaluate(() => { const g = GAME, r = g.Game.renderer.info; g.NPCs.clearAll(); g.Game.render(1 / 60); const rows = [];
     for (let i = 0; i < 5; i++) { const c0 = r.memory.geometries; const n = g.NPCs.make(g.randomNPCApp(), {}); n.pos.set(g.Player.pos.x + 2, 0, g.Player.pos.z + 3); n.mesh.position.copy(n.pos); g.G.npcs.push(n); g.Game.render(1 / 60); const c1 = r.memory.geometries; g.NPCs.clearAll(); rows.push({ up: c1 - c0, left: r.memory.geometries - c0 }); } return rows; });
   ok(npc.every((x) => x.up >= 5) && npc.every((x) => x.left === 0), `NPC spawn -> render -> despawn returns renderer geometry count to baseline (${npc.map((x) => '+' + x.up + '/' + x.left).join(' ')})`);
+  // Regression: several figures alive at once. BufferGeometry.clone() shares userData with its source, so the 'own' dispose flag used to be shared between figures:
+  // the first figure removed cleared it for all the others and their single-piece parts (arms, legs, torso) leaked 5 geometries per figure.
+  const multi = await p.evaluate(() => { const g = GAME, r = g.Game.renderer.info; g.NPCs.clearAll(); g.Game.render(1 / 60); const rows = [];
+    for (let round = 0; round < 3; round++) { const c0 = r.memory.geometries; const ns = []; for (let i = 0; i < 12; i++) { const n = g.NPCs.make(g.randomNPCApp(), {}); n.pos.set(g.Player.pos.x + 2 + i * 0.5, 0, g.Player.pos.z + 3); n.mesh.position.copy(n.pos); g.G.npcs.push(n); ns.push(n); } g.Game.render(1 / 60); const c1 = r.memory.geometries;
+      for (const n of ns) { n.removed = true; g.G.scene.remove(n.mesh); g.Char.disposeFigure(n.mesh); } g.NPCs.clearAll(); g.Game.render(1 / 60); rows.push({ up: c1 - c0, left: r.memory.geometries - c0 }); } return rows; });
+  ok(multi.every((x) => x.up >= 12 * 5) && multi.every((x) => x.left === 0), `12 simultaneous figures spawn -> render -> despawn x 3 rounds returns geometry count to baseline (${multi.map((x) => '+' + x.up + '/' + x.left).join(' ')})`);
   await cycleInteriors(2); const a = await snap();
   const bad = await cycleInteriors(8); const c = await snap();
   ok(bad === 0, 'interior enter/exit x 8 passes over all 7 interiors without exceptions');

@@ -132,7 +132,7 @@ STATUS = {
      1: (P, 'Assets.field instancing, Bricks InstancedMesh, per-cell building batches'), 3: (P, 'three.js frustum culling + per-cell distance culling'),
      4: (F, 'no occlusion culling'), 8: (F, 'textures are uncompressed (no KTX2/basis)'), 17: (F, 'only software-GL geometry proxies, no GPU profiling')}},
  28: {'default': (U, 'not verified'), 'items': {3: (P, 'Bricks ring buffer and FX particle buffer are pooled'),
-     13: (U, 'transitions.test.cjs: a leak of 11 GPU geometries per despawned figure was found and fixed (deterministic check); a small residual growth remains (40-pass interior churn: renderer geometries 607 -> 787, about +0.7 per entry, linear, from the Warehouse and ruin-lab entries; textures and JS heap flat) - NOT leveling off, root cause not found, so no soak claim'),
+     13: (U, 'transitions.test.cjs: two real GPU-geometry leaks were found and fixed (11 per despawned figure; then 5 per figure when several figures are alive because clone() shared the dispose flag), both with deterministic regression checks; a 100-pass interior churn is now flat within noise, but no 2-hour soak was run, so no soak claim'),
      9: (P, 'automated resource-count monitoring in transitions.test.cjs (software GL)')}},
  29: {'default': (U, 'not verified'), 'items': {
      1: (P, 'Low'), 2: (P, 'Medium'), 3: (P, 'High'), 4: (P, 'Ultra (4096 shadow map, MSAA 4)'), 5: (F, 'no resolution picker (render scale + fullscreen only)'),
