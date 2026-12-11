@@ -5,6 +5,13 @@ import crypto from 'crypto';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const minify = process.argv.includes('--min');
 await build({ entryPoints: [path.join(root, 'src/vendor.js')], bundle: true, format: 'iife', outfile: path.join(root, 'game/vendor.js'), minify: true, logLevel: 'warning' });
+// audio packs (tools/audio -> assets/audio/pack/*.pack.js, window.AUDIO_MANIFEST / AUDIO_PACK / MUSIC_PACK) are appended to vendor.js: the in-game updater
+// only distributes index.html, vendor.js, assets.pack.js and game.js, so the manifest hashes cover the audio too. Missing packs = legacy synth audio.
+{
+  let extra = ''; const sizes = [];
+  for (const f of ['audio.pack.js', 'music.pack.js']) { const p = path.join(root, 'assets/audio/pack', f); if (fs.existsSync(p)) { const t = fs.readFileSync(p, 'utf8'); extra += '\n' + t; sizes.push(f + ' ' + (t.length / 1048576).toFixed(1) + 'MB'); } }
+  if (extra) { fs.appendFileSync(path.join(root, 'game/vendor.js'), extra); console.log('audio packs appended to vendor.js:', sizes.join(', ')); }
+}
 const order = fs.readFileSync(path.join(root, 'src/order.txt'), 'utf8').split(/\s+/).filter(Boolean);
 let code = '';
 for (const f of order) code += `\n// ===== ${f} =====\n` + fs.readFileSync(path.join(root, 'src', f), 'utf8') + '\n';

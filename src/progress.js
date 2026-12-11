@@ -49,7 +49,7 @@ const Prog = {
   setTier(t, silent) { const p = G.prog; if (t <= p.tier && !silent) return; p.tier = t; if (!silent) { UI.toast('SPEED TIER: ' + TIERS[t].name.toUpperCase(), 'Your top speed has increased dramatically.', 'good'); Snd.sfx('levelup'); } },
   nodeOf(id) { for (const k in SKILLS) for (let i = 0; i < SKILLS[k].nodes.length; i++) if (SKILLS[k].nodes[i][0] === id) return { tree: k, idx: i, n: SKILLS[k].nodes[i] }; return null; },
   canBuy(id) { const p = G.prog, o = this.nodeOf(id); if (!o || p.skills[id]) return false; if (p.sp < o.n[3]) return false; if (o.idx > 0 && !p.skills[SKILLS[o.tree].nodes[o.idx - 1][0]]) return false; return true; },
-  buy(id) { if (!this.canBuy(id)) return false; const o = this.nodeOf(id); G.prog.sp -= o.n[3]; G.prog.skills[id] = true; Snd.sfx('levelup'); if (id === 'c6') { Player.maxHp += 25; Player.hp += 25; } return true; },
+  buy(id) { if (!this.canBuy(id)) return false; const o = this.nodeOf(id); G.prog.sp -= o.n[3]; G.prog.skills[id] = true; Snd.sfx('unlock'); if (id === 'c6') { Player.maxHp += 25; Player.hp += 25; } return true; },
   reset() { const p = G.prog; let refund = 0; for (const id in p.skills) refund += this.nodeOf(id).n[3]; p.skills = {}; p.sp += refund; Player.maxHp = 100 + p.level * 3; Player.hp = Math.min(Player.hp, Player.maxHp); },
   // ---- saving ----
   slotKey(i) { return 'vats_save_' + i; },

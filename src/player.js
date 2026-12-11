@@ -86,14 +86,14 @@ const Player = {
     if (this.mode === 'dash') return false;
     const d = Settings.difficulty, mul = d === 'easy' ? 0.6 : d === 'hard' ? 1.4 : 1; dmg *= mul * (this.sk('c6') ? 0.9 : 1);
     if (opts.cap) dmg = Math.min(dmg, Math.max(0, this.hp - this.maxHp * 0.1)); // environmental hits can't kill
-    this.hp -= dmg; this.lastHurt = 0; this.noDmgT = 0; this.hum.a.hit = 0.25; FX.addShake(clamp(dmg / 25, 0.15, 0.7)); FX.flashScreen(0.1); Snd.sfx('hit'); G.hurtFlash = 1; Bus.emit('hurt', dmg); Gore.playerHurt(dmg);
+    this.hp -= dmg; this.lastHurt = 0; this.noDmgT = 0; this.hum.a.hit = 0.25; FX.addShake(clamp(dmg / 25, 0.15, 0.7)); FX.flashScreen(0.1); Snd.hurt(dmg); G.hurtFlash = 1; Bus.emit('hurt', dmg); Gore.playerHurt(dmg);
     if (src && kind !== 'fall') { const k = new V3().subVectors(this.pos, src).setY(0).normalize().multiplyScalar(opts.knock || 4); this.vel.x += k.x; this.vel.z += k.z; }
     if (this.hp <= 0) { this.hp = 0; this.down(); }
     return true;
   },
   perfectDodge(src) { if (this.counterT > 0) return; this.counterT = 1.4 + (this.sk('t6') ? 0.8 : 0); Snd.sfx('perfect'); FX.text(this.pos.clone().add(new V3(0, 2.2, 0)), 'PERFECT DODGE', '#7ff', 24); Game.slowmo(0.28, 0.9 + (this.sk('t6') ? 0.6 : 0)); FX.ring(this.pos, 0x66ddff, 4, 0.5); G.stats.perfect = (G.stats.perfect || 0) + 1; this.en = Math.min(this.maxEn, this.en + 20); },
   down() {
-    if (this.downed) return; this.downed = true; this.koT = 0; this.hum.a.mode = 'ko'; Snd.sfx('crash'); G.stats.defeats = (G.stats.defeats || 0) + 1; UI.fade(true, 0.8); Timers.after(1.6, () => { this.respawn(); }, true);
+    if (this.downed) return; this.downed = true; this.koT = 0; this.hum.a.mode = 'ko'; Snd.ev('combat.player_ko', null, 'crash'); G.stats.defeats = (G.stats.defeats || 0) + 1; UI.fade(true, 0.8); Timers.after(1.6, () => { this.respawn(); }, true);
     UI.toast('KNOCKED OUT', 'Regroup and try again.', 'bad');
   },
   respawn() {
@@ -197,7 +197,7 @@ const Player = {
       // ceiling
       if (v.y > 0) { const c = Col.ceilingAt(p.x, p.z, p.y, hgt, this.r * 0.8); if (p.y + hgt > c) { p.y = c - hgt; v.y = Math.min(0, v.y); } }
       const g = phase ? groundHeight(p.x, p.z) : Col.groundAt(p.x, p.z, p.y, this.r, 0.75);
-      if (p.y <= g + 0.02 && v.y <= 0 && this.mode !== 'wallrun') { if (!this.grounded && v.y < -18) this.land(-v.y); p.y = g; v.y = 0; this.grounded = true; this.lastGround = 0; }
+      if (p.y <= g + 0.02 && v.y <= 0 && this.mode !== 'wallrun') { if (!this.grounded && v.y < -18) this.land(-v.y); else if (!this.grounded && v.y < -5) Snd.sfx('land', clamp(-v.y / 40, 0.15, 0.5)); p.y = g; v.y = 0; this.grounded = true; this.lastGround = 0; }
       else if (this.grounded && p.y > g + 0.65) { this.grounded = false; }
       else if (this.grounded && p.y > g + 0.02 && v.y <= 0) { p.y = Math.max(g, p.y - 14 * sub); if (p.y - g < 0.05) p.y = g; }
     }
@@ -279,7 +279,7 @@ const Player = {
   },
   speedPunch(st) {
     const t = this.nearestFoe(40, 0.5); const f = t ? new V3().subVectors(t.pos, this.pos).setY(0).normalize() : new V3(this.vel.x, 0, this.vel.z).normalize(); if (!f.lengthSq()) return; this.en -= 8 * st.enCost;
-    Cam.kick = 12; this.mode = 'dash'; this.dashT = 0.32; this.dashDir.copy(f); this.dashSpeed = Math.max(this.speed * 1.25, 46); this.dashHit.clear(); this.hum.a.atkKind = 0; this.hum.a.atkT = this.hum.a.atkDur = 0.4; this.yaw = Math.atan2(-f.x, -f.z); this.atkCd = 0.5; Snd.sfx('whoosh'); this.dashDmg = Math.min(150, 28 + this.speed * 0.9) * st.dmg; if (this.sk('c7')) this.dashDmg *= 1.3;
+    Cam.kick = 12; this.mode = 'dash'; this.dashT = 0.32; this.dashDir.copy(f); this.dashSpeed = Math.max(this.speed * 1.25, 46); this.dashHit.clear(); this.hum.a.atkKind = 0; this.hum.a.atkT = this.hum.a.atkDur = 0.4; this.yaw = Math.atan2(-f.x, -f.z); this.atkCd = 0.5; Snd.sfx('dash'); this.dashDmg = Math.min(150, 28 + this.speed * 0.9) * st.dmg; if (this.sk('c7')) this.dashDmg *= 1.3;
   },
   dashStrike(st) { for (const e of G.enemies.slice()) { if (e.ko || this.dashHit.has(e)) continue; if (e.pos.distanceTo(this.pos) < 2.3 + e.radius) { this.dashHit.add(e); Foes.hurt(e, this.dashDmg, 'speedpunch', this.pos, { knock: 16, stun: 1.0 }); FX.ring(e.pos, 0xffffff, 6, 0.35, 1); FX.addShake(0.6); Game.slowmo(0.4, 0.18); if (this.sk('c7')) { this.dashT += 0.12; } } } for (const c of G.cars) if (!c.thrown && c.pos.distanceTo(this.pos) < 3.2) { c.knock(this.pos, 22); FX.addShake(0.5); } if (World.hitProps) World.hitProps(this.pos, 3, true); },
   counterStrike(e, st) {
@@ -306,7 +306,7 @@ const Player = {
   phase(st) { this.phaseT = 2.4 + (this.sk('t3') ? 1.4 : 0); Snd.sfx('phase'); FX.ring(this.pos, 0xaaccff, 4, 0.5); G.phaseTint = 1; },
   makeTornado(st) {
     const f = new V3(-Math.sin(Cam.yaw), 0, -Math.cos(Cam.yaw)); const pos = this.pos.clone().addScaledVector(f, 9); pos.y = groundHeight(pos.x, pos.z); this.castT = 0.4; this.hum.a.mode; const dur = 6 + (this.sk('l4') ? 3 : 0), R = 11 + (this.sk('l4') ? 4 : 0);
-    Tornadoes.spawn(pos, R, dur); Snd.sfx('whoosh', 1); FX.addShake(0.3);
+    Tornadoes.spawn(pos, R, dur); Snd.sfx('vortex'); FX.addShake(0.3);
   },
   makeClones(st) { Snd.sfx('clone'); const n = this.sk('t2') ? 5 : 3, dur = this.sk('t2') ? 7 : 5; for (let i = 0; i < n; i++) { const a = this.yaw + (i - (n - 1) / 2) * 0.8; const g = Char.ghost(this.hum, new C3(G.prog.app.lightning).getHex(), 0.45); g.position.copy(this.pos); g.rotation.y = a; G.scene.add(g); this.clones.push({ g, pos: this.pos.clone(), vel: new V3(-Math.sin(a), 0, -Math.cos(a)).multiplyScalar(14 + this.speed * 0.4), t: dur, taunt: true }); } },
   mirage(st) { Snd.sfx('clone'); Snd.sfx('zap'); const targets = G.enemies.filter((e) => !e.ko && e.pos.distanceTo(this.pos) < 40).slice(0, this.sk('t5') ? 10 : 6); const col = new C3(G.prog.app.lightning).getHex(); if (!targets.length) { this.makeClones(st); return; } targets.forEach((e, i) => { Timers.after(i * 0.1, () => { if (e.ko) return; const a = rnd(0, TAU), p = e.pos.clone().add(new V3(Math.cos(a) * 1.8, 0, Math.sin(a) * 1.8)); const g = Char.ghost(this.hum, col, 0.6); g.position.copy(p); g.rotation.y = Math.atan2(-(e.pos.x - p.x), -(e.pos.z - p.z)); G.scene.add(g); FX.bolt(this.pos.clone().add(new V3(0, 1, 0)), p.clone().add(new V3(0, 1, 0)), col, 0.15); Foes.hurt(e, 24 * st.dmg * st.lDmg, 'mirage', p, { knock: 6, stun: 0.5 }); Timers.after(0.45, () => G.scene.remove(g)); }); }); },
@@ -365,7 +365,7 @@ const Player = {
     this.swT -= dt; if (this.swT <= 0) { this.swT = 0.05; this.swHist.push(this.pos.clone()); if (this.swHist.length > 4) this.swHist.shift(); }
     this.swCD -= dt; const col = new C3(G.prog.app.lightning).getHex(), chest = (q) => q.clone().add(new V3(0, 1.1, 0));
     if (prev < 0.45 && s >= 0.45 && this.swCD <= 0) { // the moment you whip into a new direction
-      this.swCD = 0.3; Snd.sfx('whoosh', 0.9); Cam.kick = Math.max(Cam.kick || 0, 7); const a = this.swHist[0] || this.pos;
+      this.swCD = 0.3; Snd.sfx('swoosh'); Cam.kick = Math.max(Cam.kick || 0, 7); const a = this.swHist[0] || this.pos;
       FX.bolt(chest(a), chest(this.pos), 0xffffff, 0.28, 0.06); FX.bolt(chest(a), chest(this.pos), col, 0.4, 0.12); FX.ring(this.pos, col, 4.5, 0.35, 0.1); FX.burst(chest(this.pos), col, 10, 5, 0.14, 0.3);
       if (!Game.perfLight) for (let i = 0; i < 4; i++) this.addGhost(col, 0.5 - i * 0.08, i * 0.035);
     }
