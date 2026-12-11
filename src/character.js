@@ -328,6 +328,7 @@ const Char = {
   ball(r, mat, sx = 1, sy = 1, sz = 1) { const m = new T.Mesh(geo('ball', () => new T.SphereGeometry(1, 14, 10)), mat); m.scale.set(r * sx, r * sy, r * sz); m.castShadow = true; return m; },
   boxm(w, h, d, mat) { const m = new T.Mesh(geo('box', () => new T.BoxGeometry(1, 1, 1)), mat); m.scale.set(w, h, d); m.castShadow = true; return m; },
   build(app, o = {}) {
+    if (!o.noToy && this.toyOK && this.toyOK()) return this.buildToy(app, o);
     app = Object.assign({}, DEFAULT_APP, app || {}); const hero = !!o.hero, detail = o.detail !== false; const B = BODY[app.body] || BODY[1]; ug();
     const civil = !!(o.real && o.civil && !hero && RB); const real = !!(o.real && RB && (hero || civil)); const root = new T.Group(); const scale = lerp(0.92, 1.08, app.height) * (o.scale || 1); const h = { group: root, app, hero, a: { mode: 'idle', phase: Math.random() * 6, spd: 0, spdN: 0, atkT: 0, atkKind: 0, hit: 0, pitch: 0, aim: 0, fight: false }, cur: {}, mats: {} };
     const SEG = detail ? 18 : 10, skinHex = app.skinHex || SKINS[app.skin % SKINS.length] || '#d9a37c';
