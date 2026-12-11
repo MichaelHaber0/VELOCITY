@@ -310,11 +310,12 @@ const FX = {
   smoke(p, n = 6, size = 1.2, color = 0x555555, life = 1.5) { const c = this.tmpC.set(color); for (let i = 0; i < n; i++) this.emit(p.x + rnd(-1, 1), p.y, p.z + rnd(-1, 1), rnd(-1, 1), rnd(1, 3), rnd(-1, 1), c.r * 0.6, c.g * 0.6, c.b * 0.6, 0.35, size * rnd(0.7, 1.5), life * rnd(0.7, 1.3), -0.5); },
   debris(p, color = 0x888888, n = 14) {
     const c = this.tmpC.set(color);
-    for (let i = 0; i < n; i++) { const a = rnd(0, TAU), s = rnd(2, 9); this.emit(p.x, p.y + 0.3, p.z, Math.cos(a) * s, rnd(2, 8), Math.sin(a) * s, c.r * 1.5, c.g * 1.5, c.b * 1.5, 0.9, rnd(0.15, 0.4), rnd(0.8, 1.6), 14); }
+    const nb = typeof Bricks !== 'undefined' && Bricks.on() ? Math.ceil(n * 0.5) : 0; for (let i = 0; i < n - nb; i++) { const a = rnd(0, TAU), s = rnd(2, 9); this.emit(p.x, p.y + 0.3, p.z, Math.cos(a) * s, rnd(2, 8), Math.sin(a) * s, c.r * 1.5, c.g * 1.5, c.b * 1.5, 0.9, rnd(0.15, 0.4), rnd(0.8, 1.6), 14); }
+    if (nb) Bricks.burst(p, color, nb);
   },
   explosion(p, big = 1) {
     this.burst(p, 0xffaa33, 50 * big, 14 * big, 0.5 * big, 0.8); this.burst(p, 0xff4411, 30 * big, 9 * big, 0.8 * big, 1.1); this.smoke(p, 12, 2.2 * big, 0x444444, 2.5);
-    this.ring(p, 0xffbb55, 10 * big, 0.5); this.addShake(0.6 * big, p); this.flashScreen(0.25 * big); Snd.sfx('explosion');
+    this.ring(p, 0xffbb55, 10 * big, 0.5); if (Bricks.on()) Bricks.burst(p, 0xf07a14, 22 * big, { spd: 1.5 * big, up: 1.5, size: 1.2 }); this.addShake(0.6 * big, p); this.flashScreen(0.25 * big); Snd.sfx('explosion');
   },
   ring(p, color, r, dur = 0.5, y = 0.2) {
     const o = this.rings.find((x) => !x.active) || this.rings[0]; o.active = true; o.t = 0; o.dur = dur; o.r = r; o.mesh.visible = true; o.mesh.position.set(p.x, p.y + y, p.z); o.mesh.material.color.set(color);
@@ -493,6 +494,91 @@ const Gore = {
     if (this.vigA > 0) { this.vigA = Math.max(0, this.vigA - dt * 0.7); this.vig.style.opacity = this.on() ? Math.min(0.7, this.vigA) : 0; }
   },
   clear() { if (!this.inited) return; this.parts.length = 0; this.nP = 0; this.pMesh.count = 0; this.dMesh.count = 0; this.dHead = 0; this.decals = []; this.bleeders.length = 0; },
+};
+
+
+// ===== bricks.js =====
+'use strict';
+// ============================================================================
+// BRICKS: pooled toy-brick debris. One InstancedMesh (2x2 brick + studs), cheap Euler physics with ground/roof
+// bounce, dust puffs, shrink-out. Spawn with Bricks.burst / shatter / reassemble. FX.debris, FX.explosion, crashes,
+// thrown cars and the hero transformation all feed it. Everything is gated by Settings.toy and Settings.reduceFx.
+// ============================================================================
+const BRICK_PAL = [0xd01012, 0x0d5fc4, 0xf5c518, 0x1f9a43, 0xf2f2f0, 0xf07a14, 0x1a1a1c, 0x7a3fc0];
+const Bricks = {
+  N: 420, total: 0, head: 0, mesh: null, ready: false, sndT: 0, stats: { spawned: 0, active: 0, peak: 0 },
+  init(scene) {
+    if (this.ready) return; const N = this.N;
+    const body = new T.BoxGeometry(1, 0.62, 1); body.translate(0, 0.31, 0); const parts = [body];
+    for (const sx of [-0.25, 0.25]) for (const sz of [-0.25, 0.25]) { const s = new T.CylinderGeometry(0.16, 0.16, 0.13, 10); s.translate(sx, 0.685, sz); parts.push(s); }
+    const geo = PP.mergeGeometries(parts); geo.translate(0, -0.34, 0);
+    const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0, envMapIntensity: 1.25 });
+    const m = this.mesh = new T.InstancedMesh(geo, mat, N); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.count = 0;
+    m.setColorAt(0, new C3(1, 1, 1)); m.instanceColor.setUsage(T.DynamicDrawUsage); scene.add(m);
+    this.px = new Float32Array(N * 3); this.v = new Float32Array(N * 3); this.rot = new Float32Array(N * 3); this.ang = new Float32Array(N * 3); this.scl = new Float32Array(N * 3);
+    this._rest = new Uint8Array(N); this.tgt = new Float32Array(N * 3); this.life = new Float32Array(N * 2); this.st = new Uint8Array(N);
+    this.dummy = new T.Object3D(); this.zero = new T.Matrix4().makeScale(0, 0, 0); this.tmpC = new C3(); this.ready = true;
+  },
+  clear() { if (!this.ready) return; this.st.fill(0); this.total = 0; this.head = 0; this.mesh.count = 0; this.stats.active = 0; },
+  on() { return this.ready && Settings.toy !== false && !Settings.reduceFx; },
+  q() { return Settings.quality === 'low' ? 0.5 : Settings.quality === 'medium' ? 0.75 : 1; },
+  slot() { const i = this.head; this.head = (this.head + 1) % this.N; if (this.total < this.N) this.total++; this.mesh.count = this.total; return i; },
+  colorFor(i, base, k) {
+    const c = this.tmpC; if (base !== undefined && base !== null && k % 3 !== 0) { c.set(base); const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, Math.min(1, hsl.s * 1.2 + 0.1), clamp(hsl.l * rnd(0.9, 1.15), 0.1, 0.8)); } else c.set(BRICK_PAL[(Math.random() * BRICK_PAL.length) | 0]);
+    this.mesh.setColorAt(i, c);
+  },
+  spawn(x, y, z, vx, vy, vz, base, k, size, life) {
+    const i = this.slot(), i3 = i * 3, s = size * rnd(0.55, 1.15), kind = Math.random();
+    this.px[i3] = x; this.px[i3 + 1] = y; this.px[i3 + 2] = z; this.v[i3] = vx; this.v[i3 + 1] = vy; this.v[i3 + 2] = vz;
+    this.rot[i3] = rnd(0, TAU); this.rot[i3 + 1] = rnd(0, TAU); this.rot[i3 + 2] = rnd(0, TAU); this.ang[i3] = rnd(-9, 9); this.ang[i3 + 1] = rnd(-9, 9); this.ang[i3 + 2] = rnd(-9, 9);
+    this.scl[i3] = s * (kind < 0.35 ? 2 : 1); this.scl[i3 + 1] = s * (kind > 0.85 ? 0.55 : 1); this.scl[i3 + 2] = s; this.life[i * 2] = this.life[i * 2 + 1] = life; this.st[i] = 1; this._rest[i] = 0;
+    this.colorFor(i, base, k); this.stats.spawned++; return i;
+  },
+  // radial burst (impacts, crashes, explosions)
+  burst(p, color, n = 10, o = {}) {
+    if (!this.on()) return; n = Math.min(48, Math.round(n * this.q() * (o.amount || 1))); if (n < 1) return; const sp = o.spd || 1, up = o.up || 1, size = (o.size || 1) * 0.3;
+    for (let k = 0; k < n; k++) { const a = rnd(0, TAU), s = rnd(2, 8) * sp; let vx = Math.cos(a) * s, vz = Math.sin(a) * s; if (o.dir) { vx += o.dir.x * 5; vz += o.dir.z * 5; } this.spawn(p.x + rnd(-0.3, 0.3), p.y + rnd(0, 0.5), p.z + rnd(-0.3, 0.3), vx, rnd(3, 9) * up, vz, color, k, size, rnd(7, 12)); }
+    if (n >= 5) { FX.smoke(p, 1 + (n > 14 ? 1 : 0), 0.9 + n * 0.03, 0x9a9a98, 0.9); this.sound(p, Math.min(1, n / 24)); }
+  },
+  // fill a volume with falling bricks (a wall, prop or car coming apart)
+  shatter(p, w, h, d, color, n = 16) {
+    if (!this.on()) return; n = Math.min(48, Math.round(n * this.q())); const size = Math.max(0.18, Math.min(0.5, Math.cbrt(w * h * d) * 0.18));
+    for (let k = 0; k < n; k++) this.spawn(p.x + rnd(-w, w) * 0.5, p.y + rnd(0, h), p.z + rnd(-d, d) * 0.5, rnd(-4, 4), rnd(1, 6), rnd(-4, 4), color, k, size, rnd(8, 13));
+    FX.smoke(new V3(p.x, p.y + h * 0.3, p.z), 2, Math.max(1, w * 0.5), 0x9a9a98, 1.1); this.sound(p, Math.min(1, n / 20));
+  },
+  // bricks fly in from around p and snap together at p (suit change, respawn, repairs)
+  reassemble(p, color, n = 20, dur = 0.8, h = 1.1) {
+    if (!this.on()) return; n = Math.min(40, Math.round(n * this.q())); const size = 0.2;
+    for (let k = 0; k < n; k++) { const a = rnd(0, TAU), r = rnd(1.4, 3.2), i = this.spawn(p.x + Math.cos(a) * r, p.y + rnd(0.2, 2.6), p.z + Math.sin(a) * r, 0, 0, 0, color, k, size, dur + 0.2); const i3 = i * 3; this.st[i] = 3; this.tgt[i3] = p.x + rnd(-0.25, 0.25); this.tgt[i3 + 1] = p.y + h + rnd(-0.5, 0.5); this.tgt[i3 + 2] = p.z + rnd(-0.25, 0.25); this.v[i3] = this.px[i3]; this.v[i3 + 1] = this.px[i3 + 1]; this.v[i3 + 2] = this.px[i3 + 2]; this.life[i * 2 + 1] = dur + 0.2; }
+    this.sound(p, 0.35);
+  },
+  sound(p, v) { if (this.sndT > 0) return; this.sndT = 0.08; if (typeof Snd.debris === 'function') Snd.debris(p, v); else Snd.sfx('land', 0.25 + v * 0.4); },
+  update(dt) {
+    if (!this.ready) return; this.sndT -= dt; const m = this.mesh, d = this.dummy; let dirty = false, act = 0, clicks = 0;
+    for (let i = 0; i < this.total; i++) {
+      const st = this.st[i]; if (st === 0) continue; const i3 = i * 3, i2 = i * 2; this.life[i2] -= dt;
+      if (this.life[i2] <= 0) { this.st[i] = 0; m.setMatrixAt(i, this.zero); dirty = true; continue; }
+      act++; const left = this.life[i2], tot = this.life[i2 + 1];
+      if (st === 1) {
+        const v = this.v, P = this.px; v[i3 + 1] -= 24 * dt; P[i3] += v[i3] * dt; P[i3 + 1] += v[i3 + 1] * dt; P[i3 + 2] += v[i3 + 2] * dt;
+        this.rot[i3] += this.ang[i3] * dt; this.rot[i3 + 1] += this.ang[i3 + 1] * dt; this.rot[i3 + 2] += this.ang[i3 + 2] * dt;
+        const half = this.scl[i3 + 1] * 0.3, gy = Col.groundAt(P[i3], P[i3 + 2], P[i3 + 1] + 0.7, 0.15, 1.4);
+        if (P[i3 + 1] - half < gy) {
+          P[i3 + 1] = gy + half;
+          if (v[i3 + 1] < -2.8) { v[i3 + 1] = -v[i3 + 1] * 0.36; v[i3] *= 0.65; v[i3 + 2] *= 0.65; for (let k = 0; k < 3; k++) this.ang[i3 + k] *= 0.55; if (clicks < 2 && this.sndT <= 0 && Math.random() < 0.3 && typeof Snd.brick === 'function') { Snd.brick(new V3(P[i3], P[i3 + 1], P[i3 + 2]), clamp(-v[i3 + 1] / 8, 0.2, 1)); clicks++; } }
+          else { this.st[i] = 2; const q = Math.PI / 2; this.rot[i3] = Math.round(this.rot[i3] / q) * q; this.rot[i3 + 2] = Math.round(this.rot[i3 + 2] / q) * q; }
+        }
+      } else if (st === 3) {
+        const t = clamp(1 - left / (tot - 0.2), 0, 1), e = 1 - (1 - t) * (1 - t) * (1 - t), P = this.px, V = this.v, T3 = this.tgt;
+        P[i3] = V[i3] + (T3[i3] - V[i3]) * e; P[i3 + 1] = V[i3 + 1] + (T3[i3 + 1] - V[i3 + 1]) * e; P[i3 + 2] = V[i3 + 2] + (T3[i3 + 2] - V[i3 + 2]) * e;
+        const k = 1 - e; this.rot[i3] += this.ang[i3] * dt * k; this.rot[i3 + 1] += this.ang[i3 + 1] * dt * k; this.rot[i3 + 2] += this.ang[i3 + 2] * dt * k;
+      }
+      const sc = Math.min(1, left / 0.9); d.position.set(this.px[i3], this.px[i3 + 1], this.px[i3 + 2]); d.rotation.set(this.rot[i3], this.rot[i3 + 1], this.rot[i3 + 2]); d.scale.set(this.scl[i3] * sc, this.scl[i3 + 1] * sc, this.scl[i3 + 2] * sc);
+      if (st !== 2 || sc < 1) { d.updateMatrix(); m.setMatrixAt(i, d.matrix); dirty = true; } else if (!this._rest[i]) { this._rest[i] = 1; d.updateMatrix(); m.setMatrixAt(i, d.matrix); dirty = true; }
+    }
+    if (dirty) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    this.stats.active = act; if (act > this.stats.peak) this.stats.peak = act;
+  },
 };
 
 
@@ -2265,7 +2351,7 @@ const Player = {
     const app = G.prog.app; this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true, civil: true }); G.scene.add(this.hum.group); this.hum.group.position.copy(this.pos); this.hum.group.visible = !Cam.fp;
     this.h = 1.8 * this.hum.scale; this.r = 0.42;
   },
-  setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); } },
+  setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); Bricks.reassemble(this.pos, v ? G.prog.app.c1 : G.prog.app.outfitCol, 22, 0.8, 1.0); } },
   teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); },
   mph() { const t = TIERS[this.tier()], st = this.stats(); if (t.mph === 0) return 0.2 + 0.79 * clamp(this.speed / st.cap, 0, 1.2); return t.mph * (this.speed / st.cap); },
   speedLabel() { const t = TIERS[this.tier()]; const m = this.mph(); if (t.mph === 0) return { v: (m * 100).toFixed(1), u: '% c' }; if (m >= 767) return { v: (m / 767).toFixed(m / 767 < 10 ? 1 : 0), u: 'MACH' }; return { v: Math.round(m), u: 'MPH' }; },
@@ -2419,7 +2505,7 @@ const Player = {
     v.x += n.x * into * 1.0; v.z += n.z * into * 1.0;
   },
   crash(spd, n, box) {
-    this.mode = 'crash'; this.crashT = clamp(0.6 + spd / 90, 0.7, 1.6); this.sliding = false; const v = this.vel; v.x = n.x * 8; v.z = n.z * 8; v.y = 4; this.grounded = false; this.hurt(clamp(spd * 0.14, 4, 28), null, 'crash', { cap: true, force: true, knock: 0 }); FX.addShake(clamp(spd / 60, 0.3, 1)); FX.debris(this.pos.clone().add(new V3(0, 1, 0)), 0x999999, 20); FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 6, 0.4); Snd.sfx('crash'); this.hum.a.mode = 'crash'; G.stats.crashes = (G.stats.crashes || 0) + 1;
+    this.mode = 'crash'; this.crashT = clamp(0.6 + spd / 90, 0.7, 1.6); this.sliding = false; const v = this.vel; v.x = n.x * 8; v.z = n.z * 8; v.y = 4; this.grounded = false; this.hurt(clamp(spd * 0.14, 4, 28), null, 'crash', { cap: true, force: true, knock: 0 }); FX.addShake(clamp(spd / 60, 0.3, 1)); FX.debris(this.pos.clone().add(new V3(0, 1, 0)), 0x999999, 20); if (spd > 28) Bricks.burst(this.pos.clone().add(new V3(0, 1, 0)), undefined, 12 + (spd * 0.2 | 0), { dir: n, spd: 1.2 }); FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 6, 0.4); Snd.sfx('crash'); this.hum.a.mode = 'crash'; G.stats.crashes = (G.stats.crashes || 0) + 1;
     if (spd > 36 && box && box.kind === 'bld') World.damageWall && World.damageWall(this.pos);
   },
   wallrun(dt, st, wish, wl, inp) {
@@ -3112,7 +3198,7 @@ const Cars = {
     const P = Player; const cap = Settings.quality === 'low' ? 10 : 24; if (G.cars.length < cap && !G.interior && G.dimension === 'city' && Math.random() < dt * 4) this.spawn();
     for (let i = G.cars.length - 1; i >= 0; i--) {
       const c = G.cars[i]; const dist = c.pos.distanceTo(P.pos); if (dist > 320 && !c.persistent) { G.scene.remove(c.g); G.cars.splice(i, 1); continue; } c.g.visible = dist < 280; if (c.removed) { G.scene.remove(c.g); G.cars.splice(i, 1); continue; }
-      if (c.thrown) { c.vel.y -= 26 * dt; c.pos.addScaledVector(c.vel, dt); const g = Col.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 1, 2); if (c.pos.y < g) { c.pos.y = g; if (c.vel.y < -4) { Snd.sfx('crash', 0.4); FX.debris(c.pos, 0x777777, 6); } c.vel.y *= -0.3; c.vel.x *= 0.7; c.vel.z *= 0.7; c.spin.multiplyScalar(0.6); } Col.resolve(c.pos, 1.3, 1.2, 0.3, false); c.yaw += c.spin.y * dt; c.g.rotation.x += c.spin.x * dt; c.g.rotation.z += c.spin.z * dt; if (c.vel.lengthSq() < 0.6 && c.pos.y <= groundHeight(c.pos.x, c.pos.z) + 0.2) { c.thrown = false; c.wreck = 25; c.persistent = false; c.g.rotation.x = 0; c.g.rotation.z = (Math.random() < 0.3 ? Math.PI : 0) * 0 + c.g.rotation.z * 0.3; c.speed = 0; } }
+      if (c.thrown) { c.vel.y -= 26 * dt; c.pos.addScaledVector(c.vel, dt); const g = Col.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 1, 2); if (c.pos.y < g) { c.pos.y = g; if (c.vel.y < -4) { Snd.sfx('crash', 0.4); FX.debris(c.pos, 0x777777, 6); Bricks.shatter(c.pos, 2, 1, 4, undefined, 12); } c.vel.y *= -0.3; c.vel.x *= 0.7; c.vel.z *= 0.7; c.spin.multiplyScalar(0.6); } Col.resolve(c.pos, 1.3, 1.2, 0.3, false); c.yaw += c.spin.y * dt; c.g.rotation.x += c.spin.x * dt; c.g.rotation.z += c.spin.z * dt; if (c.vel.lengthSq() < 0.6 && c.pos.y <= groundHeight(c.pos.x, c.pos.z) + 0.2) { c.thrown = false; c.wreck = 25; c.persistent = false; c.g.rotation.x = 0; c.g.rotation.z = (Math.random() < 0.3 ? Math.PI : 0) * 0 + c.g.rotation.z * 0.3; c.speed = 0; } }
       else if (c.wreck > 0) { c.wreck -= dt; if (Math.random() < dt * 4) FX.smoke(c.pos.clone().add(new V3(0, 1, 0)), 1, 1, 0x333333, 1.5); if (c.fire && c.wreck < 3) c.fire.on = false; if (c.wreck <= 0) { if (c.fire) c.fire.on = false; G.scene.remove(c.g); G.cars.splice(i, 1); continue; } }
       else if (c.mode === 'scripted') { c.scripted && c.scripted(c, dt); }
       else {
@@ -4747,7 +4833,7 @@ const Game = {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale); r.setSize(innerWidth, innerHeight, false); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
     const scene = this.scene = new T.Scene(); const cam = this.camera = new T.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000); scene.add(cam);
     G.scene = scene; G.camera = cam; G.renderer = r; G.settings = Settings; G.prog = Prog.blank(); G.stats = G.prog.stats;
-    Input.init(canvas); Snd.init(); FX.init(scene); Gore.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
+    Input.init(canvas); Snd.init(); FX.init(scene); Gore.init(scene); Bricks.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
     // post
     const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
     this._msaa = this.msaaFor(); const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: this._msaa }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
@@ -4759,7 +4845,7 @@ const Game = {
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
-    window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
+    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
@@ -4800,7 +4886,7 @@ const Game = {
   menu() { if (!this._warm) { this._warm = 1; try { this.renderer.compile(this.scene, this.camera); } catch (e) { } } G.state = 'menu'; Player.setHero(false, true); Player.locked = true; Player.hum.group.visible = false; Player.teleport(new V3(0, 0.5, -40)); World.setTime(21.5); World.setWeather(3, true); World.stormLock = true; Snd.music('menu'); UI.showMenu(); Input.unlock(); },
   startCreator(kind, done) { G.state = 'creator'; UI.openCreator(kind, done); },
   newGame() { G.prog = Prog.blank(); G.stats = G.prog.stats; G.checkpoint = null; this.resetWorld(); this.startCreator('civilian', () => { G.prog.created = true; this.beginPlay(); Missions.start(0); }); },
-  resetWorld() { Foes.clear(); Proj.clear(); Tele.clear(); NPCs.clearAll(); Player.clones.length = 0; Interact.clear('step'); Interact.clear('crime'); Interact.clear('int'); Bosses.clear(); if (G.interior) { World.exitInterior(); } G.interior = null; World.setDimension('city'); World.stormLock = false; Player.hum && (Player.hum.group.visible = true); Player.locked = false; Player.downed = false; Player.rebuild(); Player.hp = Player.maxHp; Player.en = Player.maxEn; Missions.reset && Missions.reset(); },
+  resetWorld() { Bricks.clear(); Foes.clear(); Proj.clear(); Tele.clear(); NPCs.clearAll(); Player.clones.length = 0; Interact.clear('step'); Interact.clear('crime'); Interact.clear('int'); Bosses.clear(); if (G.interior) { World.exitInterior(); } G.interior = null; World.setDimension('city'); World.stormLock = false; Player.hum && (Player.hum.group.visible = true); Player.locked = false; Player.downed = false; Player.rebuild(); Player.hp = Player.maxHp; Player.en = Player.maxEn; Missions.reset && Missions.reset(); },
   beginPlay() { G.state = 'play'; UI.hideMenu(); UI.showHud(true); Player.locked = false; World.stormLock = false; Player.hum.group.visible = !Cam.fp; Cam.override = null; Cam.lookOverride = null; if (!Input.locked && !Input.freelook) UI.clickToPlay(true); },
   loadGame(slot) {
     const d = Prog.read(slot); if (!d) { UI.toast('NO SAVE', 'That slot is empty.', 'bad'); return false; }
@@ -4840,7 +4926,7 @@ const Game = {
     if (st === 'play' || st === 'cutscene') {
       Timers.update(dt, raw); if (!Cinema.active) G.prog.playtime += raw; Cinema.update(dt, raw); Player.update(raw); Cam.update(raw, Player); FPV.update(raw);
       Foes.update(dt); Proj.update(dt); Tele.update(dt); Tornadoes.update(dt); Pickups.update(dt); NPCs.update(dt); Cars.update(dt); Train.update(dt); Interact.update(dt); Interiors.update(dt); if (!Cinema.active) Missions.update(dt, raw); Police.update && Police.update(dt);
-      World.update(dt, this.camera, Player); FX.update(raw); Gore.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
+      World.update(dt, this.camera, Player); FX.update(raw); Gore.update(raw); Bricks.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
       UI.update(raw);
     } else if (st === 'menu') {
       Timers.update(dt, raw); this.menuAng += raw * 0.045; const a = this.menuAng; const R = 360; const cam = this.camera; cam.position.set(Math.cos(a) * R, 175 + Math.sin(a * 0.7) * 18, Math.sin(a) * R - 40); cam.lookAt(0, 55, -40); cam.fov = 58; cam.updateProjectionMatrix();

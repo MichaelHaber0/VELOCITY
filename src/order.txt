@@ -1,6 +1,7 @@
 core.js
 fx.js
 gore.js
+bricks.js
 assets.js
 world.js
 city.js

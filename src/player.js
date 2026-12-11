@@ -74,7 +74,7 @@ const Player = {
     const app = G.prog.app; this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true, civil: true }); G.scene.add(this.hum.group); this.hum.group.position.copy(this.pos); this.hum.group.visible = !Cam.fp;
     this.h = 1.8 * this.hum.scale; this.r = 0.42;
   },
-  setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); } },
+  setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); Bricks.reassemble(this.pos, v ? G.prog.app.c1 : G.prog.app.outfitCol, 22, 0.8, 1.0); } },
   teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); },
   mph() { const t = TIERS[this.tier()], st = this.stats(); if (t.mph === 0) return 0.2 + 0.79 * clamp(this.speed / st.cap, 0, 1.2); return t.mph * (this.speed / st.cap); },
   speedLabel() { const t = TIERS[this.tier()]; const m = this.mph(); if (t.mph === 0) return { v: (m * 100).toFixed(1), u: '% c' }; if (m >= 767) return { v: (m / 767).toFixed(m / 767 < 10 ? 1 : 0), u: 'MACH' }; return { v: Math.round(m), u: 'MPH' }; },
@@ -228,7 +228,7 @@ const Player = {
     v.x += n.x * into * 1.0; v.z += n.z * into * 1.0;
   },
   crash(spd, n, box) {
-    this.mode = 'crash'; this.crashT = clamp(0.6 + spd / 90, 0.7, 1.6); this.sliding = false; const v = this.vel; v.x = n.x * 8; v.z = n.z * 8; v.y = 4; this.grounded = false; this.hurt(clamp(spd * 0.14, 4, 28), null, 'crash', { cap: true, force: true, knock: 0 }); FX.addShake(clamp(spd / 60, 0.3, 1)); FX.debris(this.pos.clone().add(new V3(0, 1, 0)), 0x999999, 20); FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 6, 0.4); Snd.sfx('crash'); this.hum.a.mode = 'crash'; G.stats.crashes = (G.stats.crashes || 0) + 1;
+    this.mode = 'crash'; this.crashT = clamp(0.6 + spd / 90, 0.7, 1.6); this.sliding = false; const v = this.vel; v.x = n.x * 8; v.z = n.z * 8; v.y = 4; this.grounded = false; this.hurt(clamp(spd * 0.14, 4, 28), null, 'crash', { cap: true, force: true, knock: 0 }); FX.addShake(clamp(spd / 60, 0.3, 1)); FX.debris(this.pos.clone().add(new V3(0, 1, 0)), 0x999999, 20); if (spd > 28) Bricks.burst(this.pos.clone().add(new V3(0, 1, 0)), undefined, 12 + (spd * 0.2 | 0), { dir: n, spd: 1.2 }); FX.ring(this.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 6, 0.4); Snd.sfx('crash'); this.hum.a.mode = 'crash'; G.stats.crashes = (G.stats.crashes || 0) + 1;
     if (spd > 36 && box && box.kind === 'bld') World.damageWall && World.damageWall(this.pos);
   },
   wallrun(dt, st, wish, wl, inp) {
