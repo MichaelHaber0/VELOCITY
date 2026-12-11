@@ -31,7 +31,7 @@ const FX = {
     this.slCanvas = document.getElementById('speedlines'); this.slCtx = this.slCanvas.getContext('2d');
   },
   emit(x, y, z, vx, vy, vz, r, g, b, a, size, life, grav = 0) {
-    if (this.n >= this.maxP) return; const i = this.n++, i3 = i * 3, i4 = i * 4;
+    if (this.n >= this.maxP) return; if (Settings.reduceFx && ((this._rf = (this._rf || 0) + 1) % 3)) return; /* Reduce effects: keep one particle in three */ const i = this.n++, i3 = i * 3, i4 = i * 4;
     this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z; this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
     this.col[i4] = r; this.col[i4 + 1] = g; this.col[i4 + 2] = b; this.col[i4 + 3] = a; this.size[i] = size; this.life[i * 2] = life; this.life[i * 2 + 1] = life; this.grav[i] = grav; this.a0[i] = a;
   },

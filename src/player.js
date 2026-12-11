@@ -14,7 +14,7 @@ const Cam = {
     if (G.state === 'play' && !P.locked) {
       let dx = m.dx * 0.0022 * Settings.sens, dy = m.dy * 0.0022 * Settings.sens * (Settings.invertY ? -1 : 1);
       if (Input.freelook && !Input.locked) { const cx = innerWidth / 2, cy = innerHeight / 2, ox = (m.x - cx) / cx, oy = (m.y - cy) / cy; const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v - Math.sign(v) * 0.18); dx = dz(ox) * 2.4 * dt * Settings.sens; dy = dz(oy) * 1.6 * dt * Settings.sens; }
-      dx += Input.pad.rx * 2.6 * dt * Settings.sens; dy += Input.pad.ry * 1.8 * dt * Settings.sens;
+      dx += Input.pad.rx * 2.6 * dt * Settings.sens * (Settings.padSens || 1); dy += Input.pad.ry * 1.8 * dt * Settings.sens * (Settings.padSens || 1);
       let kx = 0, ky = 0; if (Input.keys.ArrowLeft) kx -= 1; if (Input.keys.ArrowRight) kx += 1; if (Input.keys.ArrowUp) ky -= 1; if (Input.keys.ArrowDown) ky += 1; dx += kx * 2.2 * dt; dy += ky * 1.5 * dt;
       this.yaw -= dx; this.pitch = clamp(this.pitch + dy, -1.15, 1.35);
       // auto-align behind runner when sprinting & no look input
@@ -70,7 +70,7 @@ const Player = {
     this.rebuild(); G.player = this;
   },
   rebuild() {
-    if (this.hum) { G.scene.remove(this.hum.group); this.hum.group.traverse((m) => { if (m.isMesh && m.material && !m.material.__shared) { /* leave materials: small */ } }); }
+    if (this.hum) { G.scene.remove(this.hum.group); Char.disposeFigure(this.hum.group); }
     const app = G.prog.app; this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true, civil: true }); G.scene.add(this.hum.group); this.hum.group.position.copy(this.pos); this.hum.group.visible = !Cam.fp;
     this.h = 1.8 * this.hum.scale; this.r = 0.42;
   },

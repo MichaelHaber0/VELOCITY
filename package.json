@@ -11,7 +11,7 @@
     "start": "electron .",
     "test": "node --test test/updater.test.mjs",
     "dist:win": "node tools/build.mjs && electron-builder --win --x64",
-    "test:browser": "node test/browser/save.test.cjs && node test/browser/interiors.test.cjs && S0=0 S1=25 node test/browser/missions.test.cjs"
+    "test:browser": "node test/browser/save.test.cjs && node test/browser/interiors.test.cjs && node test/browser/input.test.cjs && node test/browser/limiter.test.cjs && node test/browser/transitions.test.cjs && S0=0 S1=25 node test/browser/missions.test.cjs"
   },
   "build": {
     "appId": "com.velocity.afterthestrike",

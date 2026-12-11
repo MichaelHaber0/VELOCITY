@@ -261,7 +261,7 @@ const World = {
   },
   setQuality(q) {
     Settings.quality = q; const r = this.renderer; const pr = Math.min(window.devicePixelRatio || 1, q === 'ultra' ? 2 : q === 'high' ? 1.5 : q === 'medium' ? 1 : 0.75) * (Settings.scale || 1);
-    r.setPixelRatio(pr); const sz = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024; this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    r.setPixelRatio(pr); const sq = Settings.shadowQ; const sz = sq === 'high' ? 4096 : sq === 'medium' ? 2048 : sq === 'low' ? 1024 : (q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024); this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     this.sun.castShadow = Settings.shadows && q !== 'low'; r.shadowMap.enabled = this.sun.castShadow; this.drawScale = q === 'low' ? 0.6 : q === 'medium' ? 0.8 : 1;
     if (Game.composer) Game.resize();
   },
@@ -284,10 +284,12 @@ const World = {
   },
   setTime(h) { this.hour = ((h % 24) + 24) % 24; this.envT = 99; },
   setWeather(w, instant) { this.targetWeather = w; if (instant) this.weather = w; },
+  // Reflection quality = size and refresh rate of the sky environment map used for reflections / image-based light.
+  reflCfg() { const t = Settings.reflQ, q = Settings.quality, k = t === 'low' || t === 'medium' || t === 'high' ? t : (q === 'low' ? 'low' : q === 'medium' ? 'medium' : 'high'); return k === 'low' ? { size: 64, every: 40 } : k === 'medium' ? { size: 128, every: 20 } : { size: 256, every: 12 }; },
   updateEnv(force) {
-    if (!force && this.envT < 12) return; this.envT = 0; if (!this.pmrem) return;
+    const cf = this.reflCfg(); if (!force && this.envT < cf.every) return; this.envT = 0; if (!this.pmrem) return;
     const s = new T.Scene(); const sky = new T.Mesh(this.skyMesh.geometry, this.skyMat); sky.scale.setScalar(50); s.add(sky);
-    const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1000); if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = this.envInt || 0.8;
+    const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1000, { size: cf.size }); this.envSize = cf.size; if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = this.envInt || 0.8;
   },
   setDimension(name) {
     this.dimension = name; const ruin = name === 'ruin', alt = name === 'alt', field = name === 'field';

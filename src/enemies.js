@@ -57,7 +57,7 @@ const Foes = {
   alive() { return G.enemies.filter((e) => !e.ko && !e.removed); },
   countAlive(group) { let c = 0; for (const e of G.enemies) if (!e.ko && !e.removed && (!group || e.group === group)) c++; return c; },
   clear(group, fast) { for (const e of G.enemies.slice()) if (!group || e.group === group) this.remove(e); },
-  remove(e) { e.removed = true; G.scene.remove(e.mesh); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); },
+  remove(e) { e.removed = true; G.scene.remove(e.mesh); Char.disposeFigure(e.mesh); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); },
   hurt(e, dmg, kind, from, o = {}) {
     if (e.ko || e.removed || e.immune) return false; const P = Player; let mul = 1; const def = e.def;
     if (e.boss && Bosses.onHurt && Bosses.onHurt(e, dmg, kind, from, o) === false) return false;

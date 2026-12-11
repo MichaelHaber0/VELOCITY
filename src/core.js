@@ -53,7 +53,7 @@ const BIND_LABELS = {
   dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
-  view: 'third', toy: true, reduceFx: false, quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
+  view: 'third', toy: true, reduceFx: false, fpsCap: 'off', aa: 'auto', shadowQ: 'auto', padDead: 0.15, padSens: 1, texQ: 'auto', reflQ: 'auto', quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
   difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, gore: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },
@@ -107,7 +107,7 @@ const Input = {
     this.pad.prev = this.pad.btn; this.pad.btn = {};
     if (!g) { this.pad.lx = this.pad.ly = this.pad.rx = this.pad.ry = 0; return; }
     this.pad.active = true;
-    const dz = (v) => (Math.abs(v) < 0.15 ? 0 : v);
+    const dzt = Math.min(0.6, Math.max(0, +Settings.padDead >= 0 ? +Settings.padDead : 0.15)), dz = (v) => (Math.abs(v || 0) < dzt ? 0 : v);
     this.pad.lx = dz(g.axes[0]); this.pad.ly = dz(g.axes[1]); this.pad.rx = dz(g.axes[2]); this.pad.ry = dz(g.axes[3]);
     g.buttons.forEach((b, i) => { this.pad.btn[i] = b.pressed; });
     if (g.buttons[7] && g.buttons[7].value > 0.3) this.pad.btn[7] = true;

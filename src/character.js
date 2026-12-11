@@ -159,7 +159,7 @@ const UG = {};
 function ug() { if (UG.sph) return UG; UG.sph = new T.SphereGeometry(1, 16, 11); UG.sphL = new T.SphereGeometry(1, 9, 6); UG.box = new T.BoxGeometry(1, 1, 1); UG.cyl = new T.CylinderGeometry(1, 1, 1, 10, 1); UG.cone = new T.ConeGeometry(1, 1, 8, 1); return UG; }
 const _mx = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new V3(), _sc = new V3();
 function MX(x, y, z, rx, ry, rz, sx, sy, sz) { _e.set(rx, ry, rz); _q.setFromEuler(_e); _p.set(x, y, z); _sc.set(sx, sy, sz); return _mx.compose(_p, _q, _sc).clone(); }
-function Parts() { const m = new Map(); return { mute: false, pre: new Map(), add(j, g, mat, mx) { if (this.mute) return; const pm = this.pre.get(j); if (pm) mx = mx ? pm.clone().multiply(mx) : pm; let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
+function Parts() { const m = new Map(); return { mute: false, pre: new Map(), add(j, g, mat, mx) { if (this.mute) return; const pm = this.pre.get(j); if (pm) mx = mx ? pm.clone().multiply(mx) : pm; let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { x.userData.own = true; const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } g.userData.own = true; const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
 
 // ---------- sculpted realistic hero body (skinned mesh from src/bodydata.js, built by tools/make_body.py) ----------
 const RB = (() => {
@@ -454,6 +454,11 @@ const Char = {
     const B = h.B; const mode = a.mode; let bob = 0, rootPitch = 0, rootRoll = 0, rootYaw = 0, rootY = 0, k = 16;
     const spdN = a.spdN, freq = 2.2 + a.spd * 0.55; const ph = a.runPh = (a.runPh || 0) + dt * (mode === 'run' ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : 0) * Math.PI * 2 * 0.5;
     const sw = Math.sin(ph), co = Math.cos(ph);
+    // landing: remember the downward speed while airborne; on touchdown start a short crouch whose depth scales with that speed
+    if (mode === 'air') a.vyL = a.vy || 0; else if (a._pm === 'air' && (a.vyL || 0) < -3.5 && mode !== 'ko') { a.landDur = 0.12 + clamp(-a.vyL / 40, 0.05, 0.22); a.landT = a.landDur; a.landA = clamp(-a.vyL / 16, 0.35, 1); a.vyL = 0; }
+    a._pm = mode;
+    // turning: smoothed yaw rate of the figure
+    { const y = h.group.rotation.y; let dy = a._yaw === undefined ? 0 : y - a._yaw; a._yaw = y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const rate = clamp(dy / Math.max(dt, 1e-3), -9, 9); a.turn = (a.turn || 0) + (rate - (a.turn || 0)) * Math.min(1, dt * 9); }
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
     T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.1 + br * 2; T0.aLsz = 0.13; T0.aRsx = 0.06 - br * 2; T0.aRsz = -0.13; T0.aLe = -0.38 - br * 3; T0.aRe = -0.46 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
@@ -470,7 +475,7 @@ const Char = {
       if (h.hero && a.spdN > 0.55) { T0.aLsx = 1.2; T0.aRsx = 1.2; T0.aLsz = 0.15; T0.aRsz = -0.15; T0.lLh = 0.2; T0.lRh = -0.5; T0.lLk = 0.8; T0.lRk = 0.5; T0.spineX = 0.9; }
     } else if (mode === 'slide') { rootY = -0.45; T0.spineX = -0.55; T0.lLh = -1.35; T0.lRh = -1.1; T0.lLk = 0.1; T0.lRk = 0.5; T0.aLsx = 0.9; T0.aRsx = 0.9; T0.aLsz = 0.4; T0.aRsz = -0.4; T0.aLe = -0.4; T0.aRe = -0.4; }
     else if (mode === 'wallrun') { T0.lLh = sw * 0.9; T0.lRh = -sw * 0.9; T0.lLk = 0.5 + Math.max(0, -co); T0.lRk = 0.5 + Math.max(0, co); T0.aLsx = 1.6; T0.aRsx = 1.6; T0.aLe = -0.5; T0.aRe = -0.5; T0.spineX = 0.1; }
-    else if (mode === 'dodge') { rootY = -0.2; T0.spineZ = a.side * 0.7; T0.spineX = 0.35; T0.aLsx = -0.9; T0.aRsx = -0.9; T0.aLe = -1.3; T0.aRe = -1.3; T0.lLh = -0.5; T0.lRh = 0.6; T0.lLk = 0.8; T0.lRk = 0.4; }
+    else if (mode === 'dodge') { rootY = -0.2; T0.spineZ = (a.side || 0) * 0.7; T0.spineX = 0.35; T0.aLsx = -0.9; T0.aRsx = -0.9; T0.aLe = -1.3; T0.aRe = -1.3; T0.lLh = -0.5; T0.lRh = 0.6; T0.lLk = 0.8; T0.lRk = 0.4; }
     else if (mode === 'crash') { rootPitch = Math.sin(a.phase * 14) * 0.15; T0.spineX = 0.3; T0.aLsz = 1.2; T0.aRsz = -1.2; T0.lLh = -0.8; T0.lRh = 0.6; T0.lLk = 1; T0.lRk = 0.4; rootY = -0.35; }
     else if (mode === 'ko') { rootPitch = -Math.PI / 2 * 0.98; rootY = 0.1; T0.aLsz = 0.5; T0.aRsz = -0.5; T0.lLh = 0.2; T0.lRh = -0.2; k = 10; }
     else if (mode === 'cheer') { const w = Math.sin(a.phase * 8); T0.aLsx = -2.7 + w * 0.2; T0.aRsx = -2.7 - w * 0.2; T0.aLsz = 0.3; T0.aRsz = -0.3; T0.aLe = -0.3; T0.aRe = -0.3; rootY = Math.abs(Math.sin(a.phase * 5)) * 0.05; }
@@ -485,6 +490,13 @@ const Char = {
     else if (mode === 'talk') { const g1 = Math.sin(a.phase * 3.1); T0.aRsx = -0.7 + g1 * 0.3; T0.aRe = -1.2 + g1 * 0.4; T0.aLsx = -0.3; T0.aLe = -0.8; T0.headY = Math.sin(a.phase * 1.3) * 0.12; }
     else if (mode === 'sleep') { rootPitch = -Math.PI / 2; rootY = 0.15; T0.aLsz = 0.1; T0.aRsz = -0.1; }
     else if (mode === 'hold') { T0.aLsx = -0.9; T0.aRsx = -0.9; T0.aLe = -1.2; T0.aRe = -1.2; }
+    // turning pose: lean into the turn while running; shuffle the feet when turning on the spot (idle only, never during a fight stance or the streak pose)
+    { const tr = a.turn || 0, at = Math.abs(tr);
+      if ((mode === 'run' || mode === 'walk') && !((a.swoosh || 0) > 0.3)) rootRoll += clamp(-tr * 0.03, -0.2, 0.2) * (mode === 'run' ? 0.5 + a.spdN : 0.4);
+      else if (mode === 'idle' && !a.fight && !(a.atkT > 0) && at > 1.0) { const t = clamp((at - 1.0) / 2.5, 0, 1), st = Math.sin(a.phase * 11); T0.lLh = st * 0.5 * t; T0.lRh = -st * 0.5 * t; T0.lLk = Math.max(0, st) * 0.7 * t; T0.lRk = Math.max(0, -st) * 0.7 * t; T0.spineY = (T0.spineY || 0) + clamp(tr * 0.05, -0.22, 0.22); T0.headY = (T0.headY || 0) + clamp(tr * 0.06, -0.3, 0.3); } }
+    // landing crouch (knees bend, torso folds forward, arms drop out), eased out over landDur
+    if (a.landT > 0 && mode !== 'air' && mode !== 'ko' && mode !== 'slide' && mode !== 'crash') { a.landT -= dt; const w = clamp(a.landT / (a.landDur || 0.2), 0, 1), e = Math.sin(w * Math.PI * 0.5) * (a.landA || 0.6), L = (x, y) => lerp(x === undefined ? 0 : x, y, e);
+      T0.lLh = L(T0.lLh, -0.85); T0.lRh = L(T0.lRh, -0.7); T0.lLk = L(T0.lLk, 1.5); T0.lRk = L(T0.lRk, 1.35); T0.spineX = L(T0.spineX, 0.45); T0.aLsz = L(T0.aLsz, 0.55); T0.aRsz = L(T0.aRsz, -0.55); T0.aLsx = L(T0.aLsx, 0.3); T0.aRsx = L(T0.aRsx, 0.3); rootY -= 0.2 * e; k = 22; }
     // attacks overlay
     if (a.atkT > 0) {
       const dur = a.atkDur || 0.35, f = 1 - a.atkT / dur, s = Math.sin(Math.min(1, f) * Math.PI); a.atkT -= dt; const kind = a.atkKind;
@@ -514,6 +526,8 @@ const Char = {
     }
     g.traverse((m) => { if (m.isMesh) { m.material = gm; m.castShadow = false; } }); return g;
   },
+  // Release the GPU buffers of a figure's own (per-instance, merged) geometry when the figure despawns. Shared geometry (asset clones, ghosts, the toy colour cache) is never flagged `own`, so it is left alone.
+  disposeFigure(root) { if (!root) return; root.traverse((o) => { const g = o.isMesh && o.geometry; if (g && g.userData && g.userData.own) { g.userData.own = false; g.dispose(); } }); },
   freeGhost(g) { if (g && g.userData && g.userData.sk) { g.userData.sk.dispose(); g.userData.sk = null; } },
 };
 // Preset NPC look generator

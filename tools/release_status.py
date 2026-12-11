@@ -1,0 +1,165 @@
+# Status table for tools/gen_release_report.py.  Rules for this file:
+#  PASS       = it was run or inspected in this project and met the requirement (evidence named in the note)
+#  FAIL       = not implemented, or implemented but known not to meet the requirement
+#  UNVERIFIED = implemented (or pre-existing) but not tested well enough to claim it passes
+#  N/A        = genuinely incompatible with the game's design, with the reason written in the note
+# Edit this file, then run  python3 tools/gen_release_report.py  (never hand-edit docs/RELEASE_REPORT.md).
+U, P, F, NA = 'UNVERIFIED', 'PASS', 'FAIL', 'N/A'
+SW = 'software-GL headless only'
+
+FACTS = {
+ 'verdict': ('**The game does NOT meet the release standard in the contract.** The checklist cannot be passed from this environment: there is no GPU, no Windows machine, no audio output, no controller and no human tester, '
+             'so real-hardware performance, subjective audio quality, a full playthrough, a clean-Windows install test and independent review are all UNVERIFIED, and several visual/gameplay requirements are FAIL. '
+             'The brick-toy overhaul that was done (figures, environment, vehicles, trees, props, destruction, UI skin, audio pipeline, save hardening) is real, was run in headless Chromium, and is documented with screenshots, but it is an indie-grade stylised look, not parity with a commercial AAA reference.'),
+ 'score_note': ('Scores are my own assessment from what was actually inspected; they are not independently reviewed and the contract itself says the score is not proof of equivalence to a commercial game. '
+                'Because real-hardware performance, a full playthrough, subjective audio review and independent review are all missing, the "verified" score the contract asks for cannot be 95 or higher. I did not raise any score to reach the threshold.'),
+ 'approval': [
+   ('Overall verified score of at least 95/100', 'FAIL', 'see scorecard'),
+   ('Every individual category meets its minimum', 'FAIL', 'see scorecard'),
+   ('No mandatory checklist items marked FAIL', 'FAIL', 'see per-section tables'),
+   ('No mandatory checklist items marked UNVERIFIED', 'FAIL', 'see per-section tables'),
+   ('All performance requirements verified against the documented target hardware', 'FAIL', 'no real-hardware measurement exists'),
+   ('All core gameplay systems verified', 'UNVERIFIED', 'scripted smoke tests only'),
+   ('Full-game playthrough completed', 'FAIL', 'not performed'),
+   ('Visual quality independently reviewed', 'FAIL', 'not performed'),
+   ('Audio quality independently reviewed', 'FAIL', 'not performed; no listening possible here'),
+   ('Packaged executable tested', 'UNVERIFIED', 'packaged with electron-builder; never launched on Windows'),
+ ],
+ 'perf': [
+   ('Resolution / preset', '1920x1080, High', 'UNVERIFIED — not measured on any real GPU'),
+   ('Average FPS', '>= 60', 'UNVERIFIED'),
+   ('1% low FPS', '>= 50', 'UNVERIFIED'),
+   ('p95 frame time', '<= 20 ms', 'UNVERIFIED'),
+   ('p99 frame time', '<= 25 ms', 'UNVERIFIED'),
+   ('High-refresh (120 FPS)', 'where hardware permits', 'UNVERIFIED'),
+   ('Initial loading time', '<= 15 s on SSD', 'UNVERIFIED — not measured on target hardware'),
+   ('Level transitions', '<= 5 s', 'UNVERIFIED'),
+   ('Pause menu opens', '<= 250 ms', 'measured DOM-side in `test/browser/input.test.cjs` (see TEST_RESULTS.md); rendering time on a real GPU unmeasured'),
+   ('Crashes during acceptance testing', '0', 'UNVERIFIED — no acceptance testing'),
+   ('Progression-blocking bugs', '0', 'UNVERIFIED — none known, no human playthrough'),
+   ('Save corruption during testing', '0', 'none in the automated save tests (`test/browser/save.test.cjs`); packaged-exe save behaviour untested'),
+ ],
+ 'final': [
+   ('Completed release checklist', 'this document'),
+   ('Final quality scorecard', 'above'),
+   ('Installed development tools', 'see `PRODUCTION_PLAN.md` (installed vs used vs not used) and `THIRD_PARTY_ASSETS.md`'),
+   ('Before-and-after screenshots', '`docs/evidence/before_after_*.jpg` (characters, aerial, street, vehicles)'),
+   ('Representative gameplay footage', '`docs/evidence/clip_*.mp4` — frame-stepped capture under software GL (fixed time step, one frame screenshot per step, assembled at 30 fps), not a real-time recording'),
+   ('Representative gameplay audio', 'see audio section below / `docs/audio/` — rendered offline from the engine; not listened to'),
+   ('Hardware specifications', 'development container: no GPU; target PC from owner screenshot: i7-2600 / 16 GB / GT 710 2 GB / Windows 10 Pro'),
+   ('Performance benchmark results', 'none on real hardware; software-renderer geometry proxy in `TEST_RESULTS.md`'),
+   ('Frame-time measurements', 'none on real hardware'),
+   ('Memory measurements', 'automated resource-growth check in `test/browser/transitions.test.cjs` (renderer resource counts + JS heap, software GL)'),
+   ('Stability test results', 'no 2-hour soak was run; see TEST_RESULTS.md'),
+   ('Automated test results', '`TEST_RESULTS.md`'),
+   ('Full-playthrough results', 'not performed'),
+   ('Asset licensing documentation', '`THIRD_PARTY_ASSETS.md`, `ASSET_MANIFEST.json`, `ASSET_CREDITS.md`'),
+   ('Remaining limitations', 'see every FAIL/UNVERIFIED row above and `GAME_OVERHAUL.md`'),
+   ('Exact executable location', 'see the final message of the session (zip delivered as a file; no Desktop placement possible without an attached computer)'),
+ ],
+}
+
+SCORE = [
+ ('Graphics and rendering', 15, 14, 9, 'stylised, consistent toy look verified in screenshots; no GI/contact shadows/new AA work; real-GPU look and cost unverified; interiors/props only partly restyled'),
+ ('Character models', 10, 9, 6, 'original beveled articulated figures with printed faces/torsos in every role; simple hands/feet, no expressions, 5 face styles'),
+ ('Environmental quality', 10, 9, 6, 'brick-course facades, studded ground, toy cars/trees/props; buildings are shader-faked, not built from pieces; several world objects untouched'),
+ ('Lighting', 5, 4, 3, 'existing ACES + hemisphere/sun + AO + sun shafts; nothing added; no contact shadows'),
+ ('Animation', 10, 9, 5, 'procedural rigid-limb pose system; no IK foot placement, no turn/landing animation'),
+ ('Gameplay and controls', 15, 14, 9, 'large existing game; scripted smoke tests pass; no human playtest, controller untested'),
+ ('Sound effects and mixing', 10, 9, 0, 'AUDIO_SCORE_PLACEHOLDER'),
+ ('Music and atmosphere', 5, 4, 0, 'AUDIO_MUSIC_PLACEHOLDER'),
+ ('Interface and presentation', 5, 4, 3, 'consistent plastic UI skin verified in screenshots; no controller navigation'),
+ ('Performance and optimization', 10, 9, 3, 'lighter figures and pooled debris (proxy numbers only); no real-hardware measurement, targets unverified'),
+ ('Stability and completeness', 5, 5, 3, 'all 25 mission scripts, 7 interiors and the save system pass automated checks; no playthrough, no soak, no packaged test'),
+]
+
+STATUS = {
+ 1: {'default': (U, 'see below'), 'items': {
+     1: (F, 'FAIL/UNVERIFIED rows exist below'), 2: (P, 'every PASS in this report names its evidence'),
+     3: (U, 'no known critical/major bug; no human QA'), 4: (U, 'all pre-existing systems still run in the smoke tests; no playthrough'),
+     5: (F, 'some props, boats/trains, interior furniture and other world objects still use the earlier models (plastic material pass only)'),
+     6: (P, 'results in TEST_RESULTS.md are copied from real runs; unrun items are labelled UNVERIFIED'),
+     7: (P, 'all models/audio are generated by scripts in tools/ (see THIRD_PARTY_ASSETS.md); nothing extracted from any commercial game'),
+     8: (P, 'no paid tool or service used (PRODUCTION_PLAN.md)'),
+     9: (F, 'only part of the game received the full treatment'), 10: (F, 'no independent test; never launched on Windows')}},
+ 2: {'default': (U, 'subjective; no independent review'), 'items': {1: (F, 'reads as a stylised indie game, not as a modern commercial AAA title')}},
+ 3: {'default': (U, 'visual inspection by the author only; see docs/evidence/toy_*.jpg'), 'items': {
+     1: (U, 'original models (tools/blender_toy.py); "professionally designed" needs outside review'),
+     2: (P, 'toy_lineup.jpg, toy_hero_closeup.jpg'), 3: (P, '35 beveled sculpted parts, not primitive cubes'), 4: (P, 'one shared rig/proportion set'),
+     5: (P, 'head part with printed face atlas, hair/cowl/helmet parts'), 6: (P, 'sculpted torso/hip assemblies with printed torso art'),
+     7: (P, 'jointed arms/legs, checked in toy_animation_poses.jpg'), 8: (F, 'hands and feet are simple mitt/block parts, no finger/toe detail'),
+     9: (P, 'Blender bevels + weighted normals'), 11: (P, 'printed torso graphics per outfit/suit'), 12: (F, '5 static face styles; no expression changes'),
+     13: (P, '8 hair styles, helmets/cowls/gear attach to the rig')}},
+ 4: {'default': (U, 'not verified'), 'items': {
+     1: (P, 'MeshStandardMaterial everywhere; Assets.plasticize pass'), 5: (F, 'not implemented'), 6: (F, 'glass is opaque/tinted, no transmission'),
+     9: (F, 'fabric is represented only by printed torso art'), 10: (F, 'toy parts use vertex colour, no normal maps'), 11: (F, 'no roughness maps')}},
+ 5: {'default': (U, 'not verified'), 'items': {
+     1: (P, 'three.js PBR + sun + hemisphere + shadows'), 3: (P, 'slope-aware SSAO exists (Settings > Ambient occlusion)'), 4: (F, 'only blob shadows under characters'),
+     9: (F, 'no dedicated character key/rim lighting'), 11: (P, 'ACES filmic tone mapping on the renderer')}},
+ 6: {'default': (U, 'not verified location by location'), 'items': {
+     15: (U, 'all 7 interiors build and render (test/browser/interiors.test.cjs); contents not reviewed'), 20: (F, 'interiors and several world objects are visibly less restyled than streets/characters')}},
+ 7: {'default': (U, 'not verified'), 'items': {
+     2: (F, 'buildings are shader-drawn brick courses; props are beveled blocks, not assembled from visible pieces'), 3: (F, 'no visible connection logic between pieces'),
+     4: (P, 'bevels on figures, vehicles, trees, props (screenshots)'), 6: (F, 'interactive objects are not built from modular components'),
+     7: (F, 'debris is generic 2x2 bricks; the destroyed object does not itself separate into its own pieces'),
+     8: (P, 'bricks fly in and snap into place on hero transformation (Bricks.reassemble) — that is the only use')}},
+ 8: {'default': (U, 'pre-existing system; only scripted smoke tests'), 'items': {
+     12: (U, 'wired and exercised with real key events in test/browser/input.test.cjs'), 14: (P, 'Settings > Mouse sensitivity'),
+     15: (F, 'no separate controller sensitivity'), 16: (F, 'no configurable dead zones')}},
+ 9: {'default': (U, 'pre-existing system (combos, heavy attack, perfect-dodge counter, telegraphs); no human feel test')},
+ 10: {'default': (U, 'procedural pose system; not reviewed by a human animator'), 'items': {
+     5: (F, 'no turning animation'), 8: (F, 'no landing animation'), 18: (F, 'no IK foot placement'), 21: (P, 'figures are rigid parts only (toy_animation_poses.jpg)'),
+     22: (U, 'footstep events are wired from the run cycle only if the audio branch is merged')}},
+ 11: {'default': (U, 'not verified'), 'items': {3: (P, 'Settings > Field of view'), 10: (P, 'Settings > Screen shake')}},
+ 12: {'default': (U, 'pre-existing AI; boss/enemy/NPC spawn runs show no errors, behaviour not reviewed')},
+ 13: {'default': (U, 'not verified'), 'items': {
+     1: (F, 'props burst into generic bricks, not their own components'), 10: (P, 'Bricks ring buffer of 420 pooled instances; measured full tick 0.46 ms with 90 active (software run)'),
+     12: (P, 'reassembly used for hero transformation')}},
+ 14: {'default': (U, 'pre-existing; not verified by a human')},
+ 15: {'default': (U, 'pre-existing; not verified'), 'items': {
+     1: (NA, 'the player has no drivable vehicles; cars are traffic and set pieces'), 2: (NA, 'same'), 3: (NA, 'same'), 7: (NA, 'same'), 8: (NA, 'same')}},
+ 22: {'default': (U, 'inspected in screenshots only (docs/evidence/ui_*.jpg)'), 'items': {
+     3: (P, 'one plastic skin across menu/HUD/panels'), 11: (F, 'no gamepad menu navigation')}},
+ 23: {'default': (U, 'not verified'), 'items': {
+     13: (U, 'particle cap + pooled bricks; software run only'), 14: (P, 'Settings > Reduce effects (drops 2/3 of particles and all brick debris)'),
+     15: (P, 'Settings > Screen flashes, Screen shake')}},
+ 24: {'default': (U, '16 scripted cinematics were run to the end in earlier rounds (headless); not re-reviewed by a human')},
+ 25: {'default': (U, 'not verified'), 'items': {
+     3: (P, 'Settings > Mouse sensitivity'), 4: (P, 'Settings > Field of view'), 6: (NA, 'no spoken dialogue exists: story is on-screen text; voice sounds are non-verbal'),
+     9: (P, 'Settings > Screen shake'), 10: (P, 'Settings > Screen flashes'), 11: (P, 'Settings > Motion blur'), 12: (P, 'Easy / Normal / Hard'),
+     13: (P, 'test/browser/save.test.cjs reloads the page and checks settings persist')}},
+ 27: {'default': (U, 'not profiled on a GPU'), 'items': {
+     1: (P, 'Assets.field instancing, Bricks InstancedMesh, per-cell building batches'), 3: (P, 'three.js frustum culling + per-cell distance culling'),
+     4: (F, 'no occlusion culling'), 8: (F, 'textures are uncompressed (no KTX2/basis)'), 17: (F, 'only software-GL geometry proxies, no GPU profiling')}},
+ 28: {'default': (U, 'not verified'), 'items': {3: (P, 'Bricks ring buffer and FX particle buffer are pooled'),
+     13: (U, 'test/browser/transitions.test.cjs measures resource growth over repeated interior/world transitions (software GL)')}},
+ 29: {'default': (U, 'not verified'), 'items': {
+     1: (P, 'Low'), 2: (P, 'Medium'), 3: (P, 'High'), 4: (P, 'Ultra (4096 shadow map, MSAA 4)'), 5: (F, 'no resolution picker (render scale + fullscreen only)'),
+     8: (F, 'VSync is browser-controlled; no option'), 10: (F, 'no texture quality option'), 12: (F, 'no reflection quality option'),
+     15: (P, 'Settings > Motion blur'), 16: (P, 'Settings > Render scale + dynamic resolution')}},
+ 30: {'default': (U, 'not run'), 'items': {13: (F, 'the two-hour continuous stress test was not performed')}},
+ 31: {'default': (U, 'content exists (25 story missions, 8 bosses); no human playthrough')},
+ 32: {'default': (U, 'not verified'), 'items': {
+     8: (P, 'Prog.validSave on every read/write (test/browser/save.test.cjs)'), 9: (P, 'previous valid save kept as <slot>_bak; read-back after write'),
+     10: (P, 'corrupt/truncated/NaN saves rejected, backup restored (save.test.cjs)'), 13: (F, 'packaged executable never run')}},
+ 33: {'default': (U, 'not verified'), 'items': {
+     8: (P, 'scan of the repository found no credentials (see TEST_RESULTS.md)'), 9: (P, 'only electron, electron-builder as dependencies'), 10: (P, 'the only network use is the optional "Check for Updates" against this repository'),
+     12: (U, 'the Subtitles checkbox was a no-op and has been removed'), 13: (P, 'GAME_OVERHAUL.md, ART_DIRECTION.md, PRODUCTION_PLAN.md, docs/'),
+     15: (P, 'git history on branch claude/bold-ramanujan-nx1b35; local tag checkpoint/pre-brick-overhaul')}},
+ 34: {'default': (U, 'not verified'), 'items': {
+     1: (P, 'THIRD_PARTY_ASSETS.md, ASSET_MANIFEST.json (SHA-256 per asset), ASSET_CREDITS.md'), 2: (NA, 'no external assets are used; all models/audio/textures are generated by scripts in tools/'),
+     4: (P, 'every model has its generator script in tools/'), 10: (P, 'no proprietary assets used'), 11: (P, 'PRODUCTION_PLAN.md')}},
+ 35: {'default': (U, 'no known bugs of this kind; no human QA')},
+ 36: {'default': (U, 'not verified'), 'items': {
+     1: (P, 'test/browser/harness.cjs opens the built game and starts play'), 4: (P, 'test/browser/save.test.cjs'), 5: (P, 'test/browser/missions.test.cjs (scripts only, not human-completable objectives)'),
+     6: (P, 'test/browser/input.test.cjs'), 8: (F, 'no real benchmark exists'), 10: (P, 'node tools/build.mjs + npm test (manifest hashes)'), 13: (P, 'no test was weakened')}},
+ 37: {'default': (U, 'not verified'), 'items': {
+     1: (P, 'docs/evidence/before_after_*.jpg'), 2: (P, 'toy_lineup.jpg, bosses_as_toys.jpg'), 4: (P, 'toy_hero_closeup.jpg'), 5: (P, 'third_person_sheet.jpg and clip_*.mp4'),
+     7: (P, 'brick_destruction.jpg'), 11: (P, 'frame-stepped clips, not real time'), 12: (P, 'TEST_RESULTS.md §4'), 13: (P, 're-rendered after each fix')}},
+ 38: {'default': (U, 'AUDIO_PLACEHOLDER')},
+ 39: {'default': (F, 'no full playthrough was performed'), 'items': {2: (P, 'newGame() is exercised by every automated test')}},
+ 40: {'default': (U, 'not verified'), 'items': {
+     3: (P, 'portable zip, no installer'), 5: (P, 'no paid dependencies'), 8: (P, 'VELOCITY: After the Strike'), 13: (P, 'README.md'),
+     14: (F, 'never launched outside this container'), 15: (F, 'not tested'), 16: (F, 'no Windows environment available'),
+     18: (NA, 'no authorised access to the owner\'s Desktop: no computer is attached to this session'), 19: (P, 'stated in the final message')}},
+}

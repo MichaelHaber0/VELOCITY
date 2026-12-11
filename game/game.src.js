@@ -55,7 +55,7 @@ const BIND_LABELS = {
   dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
-  view: 'third', toy: true, reduceFx: false, quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
+  view: 'third', toy: true, reduceFx: false, fpsCap: 'off', aa: 'auto', shadowQ: 'auto', padDead: 0.15, padSens: 1, texQ: 'auto', reflQ: 'auto', quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
   difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, gore: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },
@@ -109,7 +109,7 @@ const Input = {
     this.pad.prev = this.pad.btn; this.pad.btn = {};
     if (!g) { this.pad.lx = this.pad.ly = this.pad.rx = this.pad.ry = 0; return; }
     this.pad.active = true;
-    const dz = (v) => (Math.abs(v) < 0.15 ? 0 : v);
+    const dzt = Math.min(0.6, Math.max(0, +Settings.padDead >= 0 ? +Settings.padDead : 0.15)), dz = (v) => (Math.abs(v || 0) < dzt ? 0 : v);
     this.pad.lx = dz(g.axes[0]); this.pad.ly = dz(g.axes[1]); this.pad.rx = dz(g.axes[2]); this.pad.ry = dz(g.axes[3]);
     g.buttons.forEach((b, i) => { this.pad.btn[i] = b.pressed; });
     if (g.buttons[7] && g.buttons[7].value > 0.3) this.pad.btn[7] = true;
@@ -294,7 +294,7 @@ const FX = {
     this.slCanvas = document.getElementById('speedlines'); this.slCtx = this.slCanvas.getContext('2d');
   },
   emit(x, y, z, vx, vy, vz, r, g, b, a, size, life, grav = 0) {
-    if (this.n >= this.maxP) return; const i = this.n++, i3 = i * 3, i4 = i * 4;
+    if (this.n >= this.maxP) return; if (Settings.reduceFx && ((this._rf = (this._rf || 0) + 1) % 3)) return; /* Reduce effects: keep one particle in three */ const i = this.n++, i3 = i * 3, i4 = i * 4;
     this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z; this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
     this.col[i4] = r; this.col[i4 + 1] = g; this.col[i4 + 2] = b; this.col[i4 + 3] = a; this.size[i] = size; this.life[i * 2] = life; this.life[i * 2 + 1] = life; this.grav[i] = grav; this.a0[i] = a;
   },
@@ -909,7 +909,7 @@ const World = {
   },
   setQuality(q) {
     Settings.quality = q; const r = this.renderer; const pr = Math.min(window.devicePixelRatio || 1, q === 'ultra' ? 2 : q === 'high' ? 1.5 : q === 'medium' ? 1 : 0.75) * (Settings.scale || 1);
-    r.setPixelRatio(pr); const sz = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024; this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    r.setPixelRatio(pr); const sq = Settings.shadowQ; const sz = sq === 'high' ? 4096 : sq === 'medium' ? 2048 : sq === 'low' ? 1024 : (q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024); this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     this.sun.castShadow = Settings.shadows && q !== 'low'; r.shadowMap.enabled = this.sun.castShadow; this.drawScale = q === 'low' ? 0.6 : q === 'medium' ? 0.8 : 1;
     if (Game.composer) Game.resize();
   },
@@ -932,10 +932,12 @@ const World = {
   },
   setTime(h) { this.hour = ((h % 24) + 24) % 24; this.envT = 99; },
   setWeather(w, instant) { this.targetWeather = w; if (instant) this.weather = w; },
+  // Reflection quality = size and refresh rate of the sky environment map used for reflections / image-based light.
+  reflCfg() { const t = Settings.reflQ, q = Settings.quality, k = t === 'low' || t === 'medium' || t === 'high' ? t : (q === 'low' ? 'low' : q === 'medium' ? 'medium' : 'high'); return k === 'low' ? { size: 64, every: 40 } : k === 'medium' ? { size: 128, every: 20 } : { size: 256, every: 12 }; },
   updateEnv(force) {
-    if (!force && this.envT < 12) return; this.envT = 0; if (!this.pmrem) return;
+    const cf = this.reflCfg(); if (!force && this.envT < cf.every) return; this.envT = 0; if (!this.pmrem) return;
     const s = new T.Scene(); const sky = new T.Mesh(this.skyMesh.geometry, this.skyMat); sky.scale.setScalar(50); s.add(sky);
-    const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1000); if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = this.envInt || 0.8;
+    const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1000, { size: cf.size }); this.envSize = cf.size; if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = this.envInt || 0.8;
   },
   setDimension(name) {
     this.dimension = name; const ruin = name === 'ruin', alt = name === 'alt', field = name === 'field';
@@ -1754,7 +1756,7 @@ const UG = {};
 function ug() { if (UG.sph) return UG; UG.sph = new T.SphereGeometry(1, 16, 11); UG.sphL = new T.SphereGeometry(1, 9, 6); UG.box = new T.BoxGeometry(1, 1, 1); UG.cyl = new T.CylinderGeometry(1, 1, 1, 10, 1); UG.cone = new T.ConeGeometry(1, 1, 8, 1); return UG; }
 const _mx = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new V3(), _sc = new V3();
 function MX(x, y, z, rx, ry, rz, sx, sy, sz) { _e.set(rx, ry, rz); _q.setFromEuler(_e); _p.set(x, y, z); _sc.set(sx, sy, sz); return _mx.compose(_p, _q, _sc).clone(); }
-function Parts() { const m = new Map(); return { mute: false, pre: new Map(), add(j, g, mat, mx) { if (this.mute) return; const pm = this.pre.get(j); if (pm) mx = mx ? pm.clone().multiply(mx) : pm; let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
+function Parts() { const m = new Map(); return { mute: false, pre: new Map(), add(j, g, mat, mx) { if (this.mute) return; const pm = this.pre.get(j); if (pm) mx = mx ? pm.clone().multiply(mx) : pm; let jm = m.get(j); if (!jm) m.set(j, jm = new Map()); let l = jm.get(mat); if (!l) jm.set(mat, l = []); const c = g.clone(); if (mx) c.applyMatrix4(mx); l.push(c); }, flush() { m.forEach((jm, j) => jm.forEach((l, mat) => { let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false); if (!g) { for (const x of l) { x.userData.own = true; const me = new T.Mesh(x, mat); me.castShadow = true; j.add(me); } return; } g.userData.own = true; const me = new T.Mesh(g, mat); me.castShadow = true; j.add(me); })); } }; }
 
 // ---------- sculpted realistic hero body (skinned mesh from src/bodydata.js, built by tools/make_body.py) ----------
 const RB = (() => {
@@ -2049,6 +2051,11 @@ const Char = {
     const B = h.B; const mode = a.mode; let bob = 0, rootPitch = 0, rootRoll = 0, rootYaw = 0, rootY = 0, k = 16;
     const spdN = a.spdN, freq = 2.2 + a.spd * 0.55; const ph = a.runPh = (a.runPh || 0) + dt * (mode === 'run' ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : 0) * Math.PI * 2 * 0.5;
     const sw = Math.sin(ph), co = Math.cos(ph);
+    // landing: remember the downward speed while airborne; on touchdown start a short crouch whose depth scales with that speed
+    if (mode === 'air') a.vyL = a.vy || 0; else if (a._pm === 'air' && (a.vyL || 0) < -3.5 && mode !== 'ko') { a.landDur = 0.12 + clamp(-a.vyL / 40, 0.05, 0.22); a.landT = a.landDur; a.landA = clamp(-a.vyL / 16, 0.35, 1); a.vyL = 0; }
+    a._pm = mode;
+    // turning: smoothed yaw rate of the figure
+    { const y = h.group.rotation.y; let dy = a._yaw === undefined ? 0 : y - a._yaw; a._yaw = y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const rate = clamp(dy / Math.max(dt, 1e-3), -9, 9); a.turn = (a.turn || 0) + (rate - (a.turn || 0)) * Math.min(1, dt * 9); }
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
     T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.1 + br * 2; T0.aLsz = 0.13; T0.aRsx = 0.06 - br * 2; T0.aRsz = -0.13; T0.aLe = -0.38 - br * 3; T0.aRe = -0.46 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
@@ -2065,7 +2072,7 @@ const Char = {
       if (h.hero && a.spdN > 0.55) { T0.aLsx = 1.2; T0.aRsx = 1.2; T0.aLsz = 0.15; T0.aRsz = -0.15; T0.lLh = 0.2; T0.lRh = -0.5; T0.lLk = 0.8; T0.lRk = 0.5; T0.spineX = 0.9; }
     } else if (mode === 'slide') { rootY = -0.45; T0.spineX = -0.55; T0.lLh = -1.35; T0.lRh = -1.1; T0.lLk = 0.1; T0.lRk = 0.5; T0.aLsx = 0.9; T0.aRsx = 0.9; T0.aLsz = 0.4; T0.aRsz = -0.4; T0.aLe = -0.4; T0.aRe = -0.4; }
     else if (mode === 'wallrun') { T0.lLh = sw * 0.9; T0.lRh = -sw * 0.9; T0.lLk = 0.5 + Math.max(0, -co); T0.lRk = 0.5 + Math.max(0, co); T0.aLsx = 1.6; T0.aRsx = 1.6; T0.aLe = -0.5; T0.aRe = -0.5; T0.spineX = 0.1; }
-    else if (mode === 'dodge') { rootY = -0.2; T0.spineZ = a.side * 0.7; T0.spineX = 0.35; T0.aLsx = -0.9; T0.aRsx = -0.9; T0.aLe = -1.3; T0.aRe = -1.3; T0.lLh = -0.5; T0.lRh = 0.6; T0.lLk = 0.8; T0.lRk = 0.4; }
+    else if (mode === 'dodge') { rootY = -0.2; T0.spineZ = (a.side || 0) * 0.7; T0.spineX = 0.35; T0.aLsx = -0.9; T0.aRsx = -0.9; T0.aLe = -1.3; T0.aRe = -1.3; T0.lLh = -0.5; T0.lRh = 0.6; T0.lLk = 0.8; T0.lRk = 0.4; }
     else if (mode === 'crash') { rootPitch = Math.sin(a.phase * 14) * 0.15; T0.spineX = 0.3; T0.aLsz = 1.2; T0.aRsz = -1.2; T0.lLh = -0.8; T0.lRh = 0.6; T0.lLk = 1; T0.lRk = 0.4; rootY = -0.35; }
     else if (mode === 'ko') { rootPitch = -Math.PI / 2 * 0.98; rootY = 0.1; T0.aLsz = 0.5; T0.aRsz = -0.5; T0.lLh = 0.2; T0.lRh = -0.2; k = 10; }
     else if (mode === 'cheer') { const w = Math.sin(a.phase * 8); T0.aLsx = -2.7 + w * 0.2; T0.aRsx = -2.7 - w * 0.2; T0.aLsz = 0.3; T0.aRsz = -0.3; T0.aLe = -0.3; T0.aRe = -0.3; rootY = Math.abs(Math.sin(a.phase * 5)) * 0.05; }
@@ -2080,6 +2087,13 @@ const Char = {
     else if (mode === 'talk') { const g1 = Math.sin(a.phase * 3.1); T0.aRsx = -0.7 + g1 * 0.3; T0.aRe = -1.2 + g1 * 0.4; T0.aLsx = -0.3; T0.aLe = -0.8; T0.headY = Math.sin(a.phase * 1.3) * 0.12; }
     else if (mode === 'sleep') { rootPitch = -Math.PI / 2; rootY = 0.15; T0.aLsz = 0.1; T0.aRsz = -0.1; }
     else if (mode === 'hold') { T0.aLsx = -0.9; T0.aRsx = -0.9; T0.aLe = -1.2; T0.aRe = -1.2; }
+    // turning pose: lean into the turn while running; shuffle the feet when turning on the spot (idle only, never during a fight stance or the streak pose)
+    { const tr = a.turn || 0, at = Math.abs(tr);
+      if ((mode === 'run' || mode === 'walk') && !((a.swoosh || 0) > 0.3)) rootRoll += clamp(-tr * 0.03, -0.2, 0.2) * (mode === 'run' ? 0.5 + a.spdN : 0.4);
+      else if (mode === 'idle' && !a.fight && !(a.atkT > 0) && at > 1.0) { const t = clamp((at - 1.0) / 2.5, 0, 1), st = Math.sin(a.phase * 11); T0.lLh = st * 0.5 * t; T0.lRh = -st * 0.5 * t; T0.lLk = Math.max(0, st) * 0.7 * t; T0.lRk = Math.max(0, -st) * 0.7 * t; T0.spineY = (T0.spineY || 0) + clamp(tr * 0.05, -0.22, 0.22); T0.headY = (T0.headY || 0) + clamp(tr * 0.06, -0.3, 0.3); } }
+    // landing crouch (knees bend, torso folds forward, arms drop out), eased out over landDur
+    if (a.landT > 0 && mode !== 'air' && mode !== 'ko' && mode !== 'slide' && mode !== 'crash') { a.landT -= dt; const w = clamp(a.landT / (a.landDur || 0.2), 0, 1), e = Math.sin(w * Math.PI * 0.5) * (a.landA || 0.6), L = (x, y) => lerp(x === undefined ? 0 : x, y, e);
+      T0.lLh = L(T0.lLh, -0.85); T0.lRh = L(T0.lRh, -0.7); T0.lLk = L(T0.lLk, 1.5); T0.lRk = L(T0.lRk, 1.35); T0.spineX = L(T0.spineX, 0.45); T0.aLsz = L(T0.aLsz, 0.55); T0.aRsz = L(T0.aRsz, -0.55); T0.aLsx = L(T0.aLsx, 0.3); T0.aRsx = L(T0.aRsx, 0.3); rootY -= 0.2 * e; k = 22; }
     // attacks overlay
     if (a.atkT > 0) {
       const dur = a.atkDur || 0.35, f = 1 - a.atkT / dur, s = Math.sin(Math.min(1, f) * Math.PI); a.atkT -= dt; const kind = a.atkKind;
@@ -2109,6 +2123,8 @@ const Char = {
     }
     g.traverse((m) => { if (m.isMesh) { m.material = gm; m.castShadow = false; } }); return g;
   },
+  // Release the GPU buffers of a figure's own (per-instance, merged) geometry when the figure despawns. Shared geometry (asset clones, ghosts, the toy colour cache) is never flagged `own`, so it is left alone.
+  disposeFigure(root) { if (!root) return; root.traverse((o) => { const g = o.isMesh && o.geometry; if (g && g.userData && g.userData.own) { g.userData.own = false; g.dispose(); } }); },
   freeGhost(g) { if (g && g.userData && g.userData.sk) { g.userData.sk.dispose(); g.userData.sk = null; } },
 };
 // Preset NPC look generator
@@ -2291,7 +2307,7 @@ const Cam = {
     if (G.state === 'play' && !P.locked) {
       let dx = m.dx * 0.0022 * Settings.sens, dy = m.dy * 0.0022 * Settings.sens * (Settings.invertY ? -1 : 1);
       if (Input.freelook && !Input.locked) { const cx = innerWidth / 2, cy = innerHeight / 2, ox = (m.x - cx) / cx, oy = (m.y - cy) / cy; const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v - Math.sign(v) * 0.18); dx = dz(ox) * 2.4 * dt * Settings.sens; dy = dz(oy) * 1.6 * dt * Settings.sens; }
-      dx += Input.pad.rx * 2.6 * dt * Settings.sens; dy += Input.pad.ry * 1.8 * dt * Settings.sens;
+      dx += Input.pad.rx * 2.6 * dt * Settings.sens * (Settings.padSens || 1); dy += Input.pad.ry * 1.8 * dt * Settings.sens * (Settings.padSens || 1);
       let kx = 0, ky = 0; if (Input.keys.ArrowLeft) kx -= 1; if (Input.keys.ArrowRight) kx += 1; if (Input.keys.ArrowUp) ky -= 1; if (Input.keys.ArrowDown) ky += 1; dx += kx * 2.2 * dt; dy += ky * 1.5 * dt;
       this.yaw -= dx; this.pitch = clamp(this.pitch + dy, -1.15, 1.35);
       // auto-align behind runner when sprinting & no look input
@@ -2347,7 +2363,7 @@ const Player = {
     this.rebuild(); G.player = this;
   },
   rebuild() {
-    if (this.hum) { G.scene.remove(this.hum.group); this.hum.group.traverse((m) => { if (m.isMesh && m.material && !m.material.__shared) { /* leave materials: small */ } }); }
+    if (this.hum) { G.scene.remove(this.hum.group); Char.disposeFigure(this.hum.group); }
     const app = G.prog.app; this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true, civil: true }); G.scene.add(this.hum.group); this.hum.group.position.copy(this.pos); this.hum.group.visible = !Cam.fp;
     this.h = 1.8 * this.hum.scale; this.r = 0.42;
   },
@@ -2810,7 +2826,7 @@ const Foes = {
   alive() { return G.enemies.filter((e) => !e.ko && !e.removed); },
   countAlive(group) { let c = 0; for (const e of G.enemies) if (!e.ko && !e.removed && (!group || e.group === group)) c++; return c; },
   clear(group, fast) { for (const e of G.enemies.slice()) if (!group || e.group === group) this.remove(e); },
-  remove(e) { e.removed = true; G.scene.remove(e.mesh); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); },
+  remove(e) { e.removed = true; G.scene.remove(e.mesh); Char.disposeFigure(e.mesh); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); },
   hurt(e, dmg, kind, from, o = {}) {
     if (e.ko || e.removed || e.immune) return false; const P = Player; let mul = 1; const def = e.def;
     if (e.boss && Bosses.onHurt && Bosses.onHurt(e, dmg, kind, from, o) === false) return false;
@@ -3135,8 +3151,8 @@ const NPCs = {
     const P = Player; this.spawnT -= dt; if (this.spawnT <= 0 && G.npcs.length < this.targetCount * (Settings.quality === 'low' ? 0.5 : 1) && !G.interior && G.dimension === 'city') { this.spawnT = 0.15; this.spawnPed(); }
     const hero = P.hero, rep = G.prog.rep;
     for (let i = G.npcs.length - 1; i >= 0; i--) {
-      const n = G.npcs[i]; if (n.removed) { G.npcs.splice(i, 1); continue; } const dist = n.pos.distanceTo(P.pos);
-      if (!n.persistent && (dist > 230 || (G.interior && !n.interior))) { G.scene.remove(n.mesh); G.npcs.splice(i, 1); continue; } n.mesh.visible = dist < 190;
+      const n = G.npcs[i]; if (n.removed) { if (n.mesh.parent) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); } G.npcs.splice(i, 1); continue; } const dist = n.pos.distanceTo(P.pos);
+      if (!n.persistent && (dist > 230 || (G.interior && !n.interior))) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); G.npcs.splice(i, 1); continue; } n.mesh.visible = dist < 190;
       if (dist > 120 && !n.persistent && n.mode !== 'flee') { continue; }
       n.t += dt; n.bark -= dt;
       if (n.ko) { n.hum.a.mode = 'ko'; Char.animate(n.hum, dt); n.mesh.position.copy(n.pos); n.mesh.rotation.y = n.yaw; continue; }
@@ -3168,9 +3184,9 @@ const NPCs = {
     const n = this.make(Object.assign(randomNPCApp(), app), { detail: true, name: o.name || id, kind: 'story' }); n.pos.copy(pos); n.persistent = true; n.mode = o.mode || 'idle'; n.yaw = o.yaw || 0; n.interior = o.interior; n.locked = true; n.id = id; n.mesh.position.copy(pos); n.mesh.scale.multiplyScalar(o.scale || 1); G.npcs.push(n); this.named[id] = n; return n;
   },
   civilian(pos, mode = 'help', o = {}) { const n = this.make(randomNPCApp(), { detail: true, kind: 'civ' }); n.pos.copy(pos); n.persistent = true; n.mode = mode; n.locked = true; n.mesh.position.copy(pos); n.tag = o.tag; G.npcs.push(n); return n; },
-  removeNamed(id) { const n = this.named[id]; if (n) { G.scene.remove(n.mesh); n.removed = true; delete this.named[id]; } },
-  clearTag(tag) { for (const n of G.npcs) if (n.tag === tag) { G.scene.remove(n.mesh); n.removed = true; } },
-  clearAll(keepNamed) { for (const n of G.npcs) if (!(keepNamed && n.persistent)) { G.scene.remove(n.mesh); n.removed = true; } G.npcs = G.npcs.filter((n) => !n.removed); },
+  removeNamed(id) { const n = this.named[id]; if (n) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; delete this.named[id]; } },
+  clearTag(tag) { for (const n of G.npcs) if (n.tag === tag) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; } },
+  clearAll(keepNamed) { for (const n of G.npcs) if (!(keepNamed && n.persistent)) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; } G.npcs = G.npcs.filter((n) => !n.removed); },
   cop(pos, yaw = 0) { const app = randomNPCApp(); Object.assign(app, { outfit: 2, outfitCol: '#1d2d52', bottomCol: '#12203a', hair: 2, hairColor: '#222' }); const n = this.make(app, { kind: 'cop', detail: false }); n.pos.copy(pos); n.yaw = yaw; n.mode = 'idle'; n.persistent = true; n.mesh.position.copy(pos); const cap = Assets.has('gear_cap') ? Assets.make('gear_cap', { shadow: false }) : Char.boxm(0.25, 0.06, 0.26, Char.mat('#101a30', 0.5)); if (!Assets.has('gear_cap')) cap.position.set(0, 0.24, 0); n.hum.head.add(cap); G.npcs.push(n); return n; },
 };
 // ---- cars ----
@@ -3646,7 +3662,7 @@ Missions.define({ title: 'Everything Stands Still', desc: 'Wake in a hospital be
     tut('Try Speed Vision', 'Press Q to slow time. Press Q again to stop.', () => Player.vision, {}),
     tut('Switch it off', 'Press Q again.', () => !Player.vision, {}),
     S.custom({ text: 'Leave the hospital', desc: 'Dr. Cross wants you to rest, but the city is waiting.', enter() { G.waypoints = [{ pos: Interiors.built.hospital.pts.exit, color: '#ffd23a' }]; }, update() { return !G.interior; }, exit() { G.waypoints = []; } }),
-    S.custom({ text: 'Save the pedestrian!', desc: 'A car is about to hit someone — use Speed Vision (Q) and pull them clear', enter() { this.fin = false; this.try = 0; this.setup(); }, setup() { const h = World.pois.hospital.pos; const base = h.clone().add(v3(0, 0, 10)); const nd = nearestNode(base.x, base.z); const cx = nd.kx * 120, cz = nd.kz * 120; this.pos = v3(cx + 5, groundHeight(cx + 5, cz), cz + 14); this.civ = NPCs.civilian(this.pos.clone(), 'help', { tag: 'm' }); G.waypoints = [{ pos: this.pos, color: '#ffd23a' }]; this.saved = false; const m = Cars.make('van', 0xaa2222); const car = { g: m.g, type: 'van', L: m.L, W: m.W, kx: 0, kz: 0, dir: 0, prog: 0, lane: 3.5, speed: 0, maxSpeed: 30, pos: v3(this.pos.x, this.pos.y, this.pos.z - 110), vel: new V3(), yaw: 0, yawT: 0, thrown: false, wreck: 0, hp: 60, spin: new V3(), honk: 0, persistent: true, mode: 'scripted' }; Cars.attach(car); car.yaw = 0; car.scripted = (c, dt) => { c.pos.z += 38 * dt; c.pos.y = groundHeight(c.pos.x, c.pos.z); c.yaw = 0; if (c.pos.z > this.pos.z + 60) { c.removed = true; } }; this.car = car; G.scene.add(car.g); G.cars.push(car); this.it = addI({ pos: this.pos.clone().add(v3(0, 1, 0)), label: 'Pull to safety', radius: 3.2, onUse: (it) => { this.saved = true; this.civ.mode = 'flee'; this.civ.fleeFrom = this.pos.clone().add(v3(0, 0, 5)); this.civ.flee = 5; this.civ.locked = false; this.civ.pos.x += 6; Interact.remove(it); G.stats.saved = (G.stats.saved || 0) + 1; Snd.sfx('ui'); } }); }, update() { if (this.saved) { this.car.removed = true; return true; } if (this.car.pos.z > this.pos.z + 2 && !this.saved) { this.civ.mode = 'ko'; this.civ.ko = true; UI.toast('TOO SLOW', 'Use Speed Vision (Q) to slow the world, then reach them!', 'bad'); this.car.removed = true; Interact.clear('step'); this.civ.removed = true; G.scene.remove(this.civ.mesh); this.setup(); } return false; }, exit() { G.waypoints = []; } }),
+    S.custom({ text: 'Save the pedestrian!', desc: 'A car is about to hit someone — use Speed Vision (Q) and pull them clear', enter() { this.fin = false; this.try = 0; this.setup(); }, setup() { const h = World.pois.hospital.pos; const base = h.clone().add(v3(0, 0, 10)); const nd = nearestNode(base.x, base.z); const cx = nd.kx * 120, cz = nd.kz * 120; this.pos = v3(cx + 5, groundHeight(cx + 5, cz), cz + 14); this.civ = NPCs.civilian(this.pos.clone(), 'help', { tag: 'm' }); G.waypoints = [{ pos: this.pos, color: '#ffd23a' }]; this.saved = false; const m = Cars.make('van', 0xaa2222); const car = { g: m.g, type: 'van', L: m.L, W: m.W, kx: 0, kz: 0, dir: 0, prog: 0, lane: 3.5, speed: 0, maxSpeed: 30, pos: v3(this.pos.x, this.pos.y, this.pos.z - 110), vel: new V3(), yaw: 0, yawT: 0, thrown: false, wreck: 0, hp: 60, spin: new V3(), honk: 0, persistent: true, mode: 'scripted' }; Cars.attach(car); car.yaw = 0; car.scripted = (c, dt) => { c.pos.z += 38 * dt; c.pos.y = groundHeight(c.pos.x, c.pos.z); c.yaw = 0; if (c.pos.z > this.pos.z + 60) { c.removed = true; } }; this.car = car; G.scene.add(car.g); G.cars.push(car); this.it = addI({ pos: this.pos.clone().add(v3(0, 1, 0)), label: 'Pull to safety', radius: 3.2, onUse: (it) => { this.saved = true; this.civ.mode = 'flee'; this.civ.fleeFrom = this.pos.clone().add(v3(0, 0, 5)); this.civ.flee = 5; this.civ.locked = false; this.civ.pos.x += 6; Interact.remove(it); G.stats.saved = (G.stats.saved || 0) + 1; Snd.sfx('ui'); } }); }, update() { if (this.saved) { this.car.removed = true; return true; } if (this.car.pos.z > this.pos.z + 2 && !this.saved) { this.civ.mode = 'ko'; this.civ.ko = true; UI.toast('TOO SLOW', 'Use Speed Vision (Q) to slow the world, then reach them!', 'bad'); this.car.removed = true; Interact.clear('step'); this.civ.removed = true; G.scene.remove(this.civ.mesh); Char.disposeFigure(this.civ.mesh); this.setup(); } return false; }, exit() { G.waypoints = []; } }),
     S.cut(() => [['cam', Player.pos.clone().add(v3(3, 2, 4)), Player.pos.clone().add(v3(0, 1.4, 0))], say('Bystander', '"Did he just… teleport? Thank you! Thank you!"', '#ffd'), say(ME(), '(It wasn\'t teleporting. The world was just slow.)', COL.player), say('Dr. Elena Cross', '(over phone) "Come to The Warehouse — my private lab, by the old theater downtown. We need to learn what you can do."', COL.cross), ['fn', () => { World.freezeTime = false; }]])
   ]; } });
 function Spawn_hospital_cross() { const h = Interiors.built.hospital; NPCs.spawnNamed('cross', h.pts.cross.clone(), NPC_APPS.cross, { name: 'Dr. Elena Cross', mode: 'face', interior: true }); }
@@ -4700,9 +4716,9 @@ const UI = {
   settingsMenu(back) {
     this.sub = 1; const S = Settings; const sel = (k, opts) => `<select data-k="${k}">${opts.map((o) => `<option ${S[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`; const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span>${(+S[k]).toFixed(2)}</span>`; const chk = (k) => `<input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}>`;
     const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Camera view ${sel('view', ['third', 'first'])}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Gore (blood, gibs) ${chk('gore')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
-      <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Subtitles ${chk('subs')}</label><label>Toy-brick style (restart world to apply to props) ${chk('toy')}</label><label>Reduce effects (no brick debris, fewer particles) ${chk('reduceFx')}</label></div><button data-a="back">Back</button></div>`, 'dark');
-    const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (k === 'perfLight') S.perfAuto = false; if (/quality|scale|bloom|shadows|perfLight/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
+      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Camera view ${sel('view', ['third', 'first'])}</label><label>Frame-rate limit (fps) ${sel('fpsCap', ['off', '30', '60', '120'])}</label><label>Antialiasing (restart to raise) ${sel('aa', ['auto', 'off', '2x', '4x'])}</label><label>Shadow resolution (restart to apply) ${sel('shadowQ', ['auto', 'low', 'medium', 'high'])}</label><label>Texture quality ${sel('texQ', ['auto', 'low', 'medium', 'high'])}</label><label>Reflection quality ${sel('reflQ', ['auto', 'low', 'medium', 'high'])}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Gore (blood, gibs) ${chk('gore')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
+      <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Controller look sensitivity ${rng('padSens', 0.3, 3, 0.05)}</label><label>Controller dead zone ${rng('padDead', 0, 0.4, 0.01)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Toy-brick style (restart world to apply to props) ${chk('toy')}</label><label>Reduce effects (no brick debris, fewer particles) ${chk('reduceFx')}</label></div><button data-a="back">Back</button></div>`, 'dark');
+    const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (k === 'perfLight') S.perfAuto = false; if (/quality|scale|bloom|shadows|perfLight|texQ|reflQ|^aa$/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
   },
   controlsMenu(back) {
     this.sub = 1; const draw = () => { const rows = Object.keys(DEFAULT_BIND).map((a) => `<div class="krow"><span>${BIND_LABELS[a]}</span><button data-act="${a}">${Settings.bind[a].map((c) => c.replace('Key', '').replace('Digit', '')).join(' / ')}</button></div>`).join(''); const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>CONTROLS</h2><p class="hint">Click a binding, then press a key. Mouse: LMB light attack · RMB heavy / speed punch · Wheel: throttle. Gamepad: left stick move, right stick look, RT sprint, A jump, X attack, Y interact.</p><div class="kgrid">${rows}</div><button data-a="reset">Reset to defaults</button> <button data-a="back">Back</button></div>`, 'dark'); o.onclick = (e) => { const a = e.target.dataset.act; if (a) { e.target.textContent = 'press a key…'; Input.rebinding = (code) => { if (code !== 'Escape') { for (const k in Settings.bind) Settings.bind[k] = Settings.bind[k].filter((c) => c !== code || k === a); Settings.bind[a] = [code]; Settings.save(); } draw(); }; } else if (e.target.dataset.a === 'reset') { Settings.bind = JSON.parse(JSON.stringify(DEFAULT_BIND)); Settings.save(); draw(); } else if (e.target.dataset.a === 'back') back(); }; }; draw();
@@ -4774,7 +4790,7 @@ const UI = {
     const T2 = [{ name: 'SUIT', f: [['text', 'Hero alias', 'alias'], ['choice', 'Suit design', 'suit', SUIT_NAMES], ['swatch', 'Primary colour', 'c1', SW], ['swatch', 'Secondary colour', 'c2', SW]] }, { name: 'EMBLEM', f: [['choice', 'Emblem', 'emblem', EMBLEM_NAMES], ['swatch', 'Emblem colour', 'emblemCol', SW]] }, { name: 'HEAD', f: [['choice', 'Mask', 'mask', MASK_NAMES], ['swatch', 'Eye glow', 'eyeGlow', SW]] }, { name: 'GEAR', f: [['choice', 'Boots', 'boots', BOOT_NAMES], ['swatch', 'Boot colour', 'bootsCol', SW], ['choice', 'Gloves', 'gloves', GLOVE_NAMES], ['swatch', 'Glove colour', 'glovesCol', SW]] }, { name: 'POWER FX', f: [['swatch', 'Lightning colour', 'lightning', SW], ['choice', 'Speed trail', 'trail', TRAIL_NAMES], ['choice', 'Run effect', 'runfx', RUNFX_NAMES]] }, { name: 'COSTUMES', f: [['costumes']] }];
     this.cTabs = isSuit ? T2 : T1; if (kind === 'custom') this.cTabs = T1.concat(T2); this.cSuit = isSuit || kind === 'custom'; this.rebuildPreview(); this.renderCreator(); Snd.music('calm');
   },
-  rebuildPreview() { const pv = Game.preview; if (pv.h) pv.scene.remove(pv.h.group); const h = pv.h = Char.build(this.cApp, { hero: this.cSuit && this.cKind !== 'custom' ? true : this.cKind === 'custom' ? this.cTab >= 5 : false, detail: true, real: true, civil: true }); pv.scene.add(h.group); h.group.rotation.y = pv.yaw; },
+  rebuildPreview() { const pv = Game.preview; if (pv.h) { pv.scene.remove(pv.h.group); Char.disposeFigure(pv.h.group); } const h = pv.h = Char.build(this.cApp, { hero: this.cSuit && this.cKind !== 'custom' ? true : this.cKind === 'custom' ? this.cTab >= 5 : false, detail: true, real: true, civil: true }); pv.scene.add(h.group); h.group.rotation.y = pv.yaw; },
   renderCreator() {
     const tabs = this.cTabs, t = tabs[this.cTab], a = this.cApp; const hdr = `<div class="chead"><h2>${this.cSuit && this.cKind !== 'custom' ? 'SUIT DESIGN' : 'CHARACTER CREATOR'}</h2><div class="ctabs">${tabs.map((x, i) => `<button class="${i === this.cTab ? 'sel' : ''}" data-tab="${i}">${x.name}</button>`).join('')}</div></div>`;
     const fields = t.f.map((f, i) => { if (f[0] === 'text') return `<div class="fld"><label>${f[1]}</label><input data-i="${i}" data-k="${f[2]}" maxlength="18" value="${a[f[2]] || ''}"></div>`; if (f[0] === 'choice') return `<div class="fld"><label>${f[1]}</label><div class="chs"><button data-i="${i}" data-d="-1">◀</button><span>${f[3][a[f[2]] % f[3].length]}</span><button data-i="${i}" data-d="1">▶</button></div></div>`; if (f[0] === 'swatch') return `<div class="fld"><label>${f[1]}</label><div class="sws">${f[3].map((c) => `<i class="${a[f[2]] === c ? 'on' : ''}" style="background:${c}" data-i="${i}" data-c="${c}"></i>`).join('')}<input type="color" data-i="${i}" data-k="${f[2]}" value="${a[f[2]]}"></div></div>`; if (f[0] === 'skin') return `<div class="fld"><label>${f[1]}</label><div class="sws">${SKINS.map((c, j) => `<i class="${a.skin === j ? 'on' : ''}" style="background:${c}" data-i="${i}" data-s="${j}"></i>`).join('')}</div></div>`; if (f[0] === 'range') return `<div class="fld"><label>${f[1]}</label><input type="range" min="0" max="1" step="0.01" data-i="${i}" data-k="${f[2]}" value="${a[f[2]]}"></div>`; if (f[0] === 'costumes') return `<div class="fld"><label>Alternate costumes (${(G.prog.costumes || []).length}/6)</label><div class="chs"><button data-a="savecos">Save current as costume</button></div>${(G.prog.costumes || []).map((c, j) => `<div class="slot" data-cos="${j}"><b>${c.name}</b></div>`).join('')}</div>`; return ''; }).join('');
@@ -4786,7 +4802,7 @@ const UI = {
     cp.onmousedown = (e) => { if (e.target === cp) { pv.drag = true; pv.lx = e.clientX; } }; cp.onmousemove = (e) => { if (pv.drag) { pv.yaw += (e.clientX - pv.lx) * 0.012; pv.lx = e.clientX; } }; window.onmouseup = () => { pv.drag = false; };
   },
   creatorTick() { },
-  finishCreator(ok) { if (!this.cApp.name || !this.cApp.name.trim()) this.cApp.name = 'Alex Mercer'; if (!this.cApp.alias || !this.cApp.alias.trim()) this.cApp.alias = 'Velocity'; Settings.lastApp = this.cApp; this.ov.classList.add('hidden'); this.ov.innerHTML = ''; const pv = Game.preview; if (pv.h) { pv.scene.remove(pv.h.group); pv.h = null; } const d = this.cDone; this.cDone = null; G.state = 'menu'; Player.rebuild && Player.rebuild(); d && d(ok); },
+  finishCreator(ok) { if (!this.cApp.name || !this.cApp.name.trim()) this.cApp.name = 'Alex Mercer'; if (!this.cApp.alias || !this.cApp.alias.trim()) this.cApp.alias = 'Velocity'; Settings.lastApp = this.cApp; this.ov.classList.add('hidden'); this.ov.innerHTML = ''; const pv = Game.preview; if (pv.h) { pv.scene.remove(pv.h.group); Char.disposeFigure(pv.h.group); pv.h = null; } const d = this.cDone; this.cDone = null; G.state = 'menu'; Player.rebuild && Player.rebuild(); d && d(ok); },
 };
 
 
@@ -4872,12 +4888,12 @@ const Game = {
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
-    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
+    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
     if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
-    this.setMSAA(this.msaaFor()); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+    this.setMSAA(this.msaaFor()); this.applyTexQuality(); World.updateEnv && World.pmrem && World.updateEnv(true); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
   // Light mode: scene -> one half-float target (no MSAA/depth texture/bloom/AO) -> ONE cheap pass: edge anti-aliasing + tone mapping + soft vignette. Far cheaper than the full chain, much cleaner than raw output.
   liteRender() {
     const r = this.renderer, v = this._lv2 || (this._lv2 = new T.Vector2()); r.getDrawingBufferSize(v);
@@ -4905,7 +4921,15 @@ const Game = {
     const L = this._lite; if (L.rt.width !== v.x || L.rt.height !== v.y) { L.rt.setSize(v.x, v.y); L.m.uniforms.uPx.value.set(1 / v.x, 1 / v.y); }
     r.setRenderTarget(L.rt); r.render(this.scene, this.camera); r.setRenderTarget(null); r.render(L.sc, L.cam);
   },
-  msaaFor() { return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
+  // Texture quality = cap on anisotropic filtering (the main texture-bandwidth cost on weak GPUs); original per-texture value is remembered so the setting can be raised again.
+  texCap() { const t = Settings.texQ, q = Settings.quality; return t === 'low' ? 1 : t === 'medium' ? 4 : t === 'high' ? 8 : (q === 'low' ? 1 : q === 'medium' ? 4 : 8); },
+  applyTexQuality() {
+    const mx = this.renderer.capabilities.getMaxAnisotropy ? this.renderer.capabilities.getMaxAnisotropy() : 8, cap = Math.min(this.texCap(), mx), seen = new Set(); let n = 0;
+    const fix = (tx) => { if (!tx || !tx.isTexture || seen.has(tx)) return; seen.add(tx); const a0 = tx.userData.a0 === undefined ? (tx.userData.a0 = tx.anisotropy) : tx.userData.a0, want = Math.min(a0, cap); if (tx.anisotropy !== want) { tx.anisotropy = want; tx.needsUpdate = true; n++; } };
+    G.scene.traverse((o) => { const m = o.material; if (!m) return; for (const mm of Array.isArray(m) ? m : [m]) { fix(mm.map); fix(mm.normalMap); fix(mm.roughnessMap); fix(mm.emissiveMap); fix(mm.aoMap); } });
+    this._texCap = cap; return n;
+  },
+  msaaFor() { const a = Settings.aa; if (a === 'off') return 0; if (a === '2x') return 2; if (a === '4x') return 4; return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
   setMSAA(n) { if (!this.composer || n >= this._msaa) return; this._msaa = n; const r = this.renderer, sz = r.getDrawingBufferSize(new T.Vector2()); const rt = new T.WebGLRenderTarget(sz.x, sz.y, { type: T.HalfFloatType, samples: n }); rt.depthTexture = new T.DepthTexture(sz.x, sz.y); this.composer.reset(rt); },  // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
   resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
   slowmo(scale, dur) { if (dur > this.slowT || scale < this.slowS) { this.slowS = scale; } this.slowT = Math.max(this.slowT, dur); },
@@ -4926,7 +4950,7 @@ const Game = {
   quitToMenu() { Prog.save(0, true); UI.closePanels(); this.resetWorld(); this.menu(); },
   // ---- frame ----
   frame(ts) {
-    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
+    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; { const cap = +Settings.fpsCap || 0; if (cap > 0 && this.last && now - this.last < 1 / cap - 0.002) return; } let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
      this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;

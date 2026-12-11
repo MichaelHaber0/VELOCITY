@@ -79,12 +79,12 @@ const Game = {
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
-    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
+    window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
   applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
     if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
-    this.setMSAA(this.msaaFor()); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+    this.setMSAA(this.msaaFor()); this.applyTexQuality(); World.updateEnv && World.pmrem && World.updateEnv(true); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
   // Light mode: scene -> one half-float target (no MSAA/depth texture/bloom/AO) -> ONE cheap pass: edge anti-aliasing + tone mapping + soft vignette. Far cheaper than the full chain, much cleaner than raw output.
   liteRender() {
     const r = this.renderer, v = this._lv2 || (this._lv2 = new T.Vector2()); r.getDrawingBufferSize(v);
@@ -112,7 +112,15 @@ const Game = {
     const L = this._lite; if (L.rt.width !== v.x || L.rt.height !== v.y) { L.rt.setSize(v.x, v.y); L.m.uniforms.uPx.value.set(1 / v.x, 1 / v.y); }
     r.setRenderTarget(L.rt); r.render(this.scene, this.camera); r.setRenderTarget(null); r.render(L.sc, L.cam);
   },
-  msaaFor() { return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
+  // Texture quality = cap on anisotropic filtering (the main texture-bandwidth cost on weak GPUs); original per-texture value is remembered so the setting can be raised again.
+  texCap() { const t = Settings.texQ, q = Settings.quality; return t === 'low' ? 1 : t === 'medium' ? 4 : t === 'high' ? 8 : (q === 'low' ? 1 : q === 'medium' ? 4 : 8); },
+  applyTexQuality() {
+    const mx = this.renderer.capabilities.getMaxAnisotropy ? this.renderer.capabilities.getMaxAnisotropy() : 8, cap = Math.min(this.texCap(), mx), seen = new Set(); let n = 0;
+    const fix = (tx) => { if (!tx || !tx.isTexture || seen.has(tx)) return; seen.add(tx); const a0 = tx.userData.a0 === undefined ? (tx.userData.a0 = tx.anisotropy) : tx.userData.a0, want = Math.min(a0, cap); if (tx.anisotropy !== want) { tx.anisotropy = want; tx.needsUpdate = true; n++; } };
+    G.scene.traverse((o) => { const m = o.material; if (!m) return; for (const mm of Array.isArray(m) ? m : [m]) { fix(mm.map); fix(mm.normalMap); fix(mm.roughnessMap); fix(mm.emissiveMap); fix(mm.aoMap); } });
+    this._texCap = cap; return n;
+  },
+  msaaFor() { const a = Settings.aa; if (a === 'off') return 0; if (a === '2x') return 2; if (a === '4x') return 4; return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
   setMSAA(n) { if (!this.composer || n >= this._msaa) return; this._msaa = n; const r = this.renderer, sz = r.getDrawingBufferSize(new T.Vector2()); const rt = new T.WebGLRenderTarget(sz.x, sz.y, { type: T.HalfFloatType, samples: n }); rt.depthTexture = new T.DepthTexture(sz.x, sz.y); this.composer.reset(rt); },  // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
   resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
   slowmo(scale, dur) { if (dur > this.slowT || scale < this.slowS) { this.slowS = scale; } this.slowT = Math.max(this.slowT, dur); },
@@ -133,7 +141,7 @@ const Game = {
   quitToMenu() { Prog.save(0, true); UI.closePanels(); this.resetWorld(); this.menu(); },
   // ---- frame ----
   frame(ts) {
-    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
+    requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; { const cap = +Settings.fpsCap || 0; if (cap > 0 && this.last && now - this.last < 1 / cap - 0.002) return; } let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
      this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;

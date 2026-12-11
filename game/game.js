@@ -153,6 +153,13 @@
     view: "third",
     toy: true,
     reduceFx: false,
+    fpsCap: "off",
+    aa: "auto",
+    shadowQ: "auto",
+    padDead: 0.15,
+    padSens: 1,
+    texQ: "auto",
+    reflQ: "auto",
     quality: "high",
     sens: 1,
     invertY: false,
@@ -321,7 +328,7 @@
         return;
       }
       this.pad.active = true;
-      const dz = (v) => Math.abs(v) < 0.15 ? 0 : v;
+      const dzt = Math.min(0.6, Math.max(0, +Settings.padDead >= 0 ? +Settings.padDead : 0.15)), dz = (v) => Math.abs(v || 0) < dzt ? 0 : v;
       this.pad.lx = dz(g.axes[0]);
       this.pad.ly = dz(g.axes[1]);
       this.pad.rx = dz(g.axes[2]);
@@ -862,6 +869,7 @@
     },
     emit(x, y, z, vx, vy, vz, r, g, b, a, size, life, grav = 0) {
       if (this.n >= this.maxP) return;
+      if (Settings.reduceFx && (this._rf = (this._rf || 0) + 1) % 3) return;
       const i = this.n++, i3 = i * 3, i4 = i * 4;
       this.pos[i3] = x;
       this.pos[i3 + 1] = y;
@@ -2332,7 +2340,8 @@
       const r = this.renderer;
       const pr = Math.min(window.devicePixelRatio || 1, q === "ultra" ? 2 : q === "high" ? 1.5 : q === "medium" ? 1 : 0.75) * (Settings.scale || 1);
       r.setPixelRatio(pr);
-      const sz = q === "ultra" ? 4096 : q === "high" ? 2048 : 1024;
+      const sq = Settings.shadowQ;
+      const sz = sq === "high" ? 4096 : sq === "medium" ? 2048 : sq === "low" ? 1024 : q === "ultra" ? 4096 : q === "high" ? 2048 : 1024;
       this.sun.shadow.mapSize.set(sz, sz);
       if (this.sun.shadow.map) {
         this.sun.shadow.map.dispose();
@@ -2374,15 +2383,22 @@
       this.targetWeather = w;
       if (instant) this.weather = w;
     },
+    // Reflection quality = size and refresh rate of the sky environment map used for reflections / image-based light.
+    reflCfg() {
+      const t = Settings.reflQ, q = Settings.quality, k = t === "low" || t === "medium" || t === "high" ? t : q === "low" ? "low" : q === "medium" ? "medium" : "high";
+      return k === "low" ? { size: 64, every: 40 } : k === "medium" ? { size: 128, every: 20 } : { size: 256, every: 12 };
+    },
     updateEnv(force) {
-      if (!force && this.envT < 12) return;
+      const cf = this.reflCfg();
+      if (!force && this.envT < cf.every) return;
       this.envT = 0;
       if (!this.pmrem) return;
       const s = new T.Scene();
       const sky = new T.Mesh(this.skyMesh.geometry, this.skyMat);
       sky.scale.setScalar(50);
       s.add(sky);
-      const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1e3);
+      const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1e3, { size: cf.size });
+      this.envSize = cf.size;
       if (this.envRT) this.envRT.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
@@ -4527,12 +4543,14 @@
         let g = l.length === 1 ? l[0] : PP.mergeGeometries(l, false);
         if (!g) {
           for (const x of l) {
+            x.userData.own = true;
             const me2 = new T.Mesh(x, mat);
             me2.castShadow = true;
             j.add(me2);
           }
           return;
         }
+        g.userData.own = true;
         const me = new T.Mesh(g, mat);
         me.castShadow = true;
         j.add(me);
@@ -5191,6 +5209,22 @@
       const spdN = a.spdN, freq = 2.2 + a.spd * 0.55;
       const ph = a.runPh = (a.runPh || 0) + dt * (mode === "run" ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : 0) * Math.PI * 2 * 0.5;
       const sw = Math.sin(ph), co = Math.cos(ph);
+      if (mode === "air") a.vyL = a.vy || 0;
+      else if (a._pm === "air" && (a.vyL || 0) < -3.5 && mode !== "ko") {
+        a.landDur = 0.12 + clamp(-a.vyL / 40, 0.05, 0.22);
+        a.landT = a.landDur;
+        a.landA = clamp(-a.vyL / 16, 0.35, 1);
+        a.vyL = 0;
+      }
+      a._pm = mode;
+      {
+        const y = h.group.rotation.y;
+        let dy = a._yaw === void 0 ? 0 : y - a._yaw;
+        a._yaw = y;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        const rate = clamp(dy / Math.max(dt, 1e-3), -9, 9);
+        a.turn = (a.turn || 0) + (rate - (a.turn || 0)) * Math.min(1, dt * 9);
+      }
       const br = Math.sin(a.phase * 1.8) * 0.02;
       T0.pelvisX = 0;
       T0.spineX = br;
@@ -5319,7 +5353,7 @@
         T0.spineX = 0.1;
       } else if (mode === "dodge") {
         rootY = -0.2;
-        T0.spineZ = a.side * 0.7;
+        T0.spineZ = (a.side || 0) * 0.7;
         T0.spineX = 0.35;
         T0.aLsx = -0.9;
         T0.aRsx = -0.9;
@@ -5450,6 +5484,34 @@
         T0.aLe = -1.2;
         T0.aRe = -1.2;
       }
+      {
+        const tr = a.turn || 0, at = Math.abs(tr);
+        if ((mode === "run" || mode === "walk") && !((a.swoosh || 0) > 0.3)) rootRoll += clamp(-tr * 0.03, -0.2, 0.2) * (mode === "run" ? 0.5 + a.spdN : 0.4);
+        else if (mode === "idle" && !a.fight && !(a.atkT > 0) && at > 1) {
+          const t = clamp((at - 1) / 2.5, 0, 1), st = Math.sin(a.phase * 11);
+          T0.lLh = st * 0.5 * t;
+          T0.lRh = -st * 0.5 * t;
+          T0.lLk = Math.max(0, st) * 0.7 * t;
+          T0.lRk = Math.max(0, -st) * 0.7 * t;
+          T0.spineY = (T0.spineY || 0) + clamp(tr * 0.05, -0.22, 0.22);
+          T0.headY = (T0.headY || 0) + clamp(tr * 0.06, -0.3, 0.3);
+        }
+      }
+      if (a.landT > 0 && mode !== "air" && mode !== "ko" && mode !== "slide" && mode !== "crash") {
+        a.landT -= dt;
+        const w = clamp(a.landT / (a.landDur || 0.2), 0, 1), e = Math.sin(w * Math.PI * 0.5) * (a.landA || 0.6), L = (x, y) => lerp(x === void 0 ? 0 : x, y, e);
+        T0.lLh = L(T0.lLh, -0.85);
+        T0.lRh = L(T0.lRh, -0.7);
+        T0.lLk = L(T0.lLk, 1.5);
+        T0.lRk = L(T0.lRk, 1.35);
+        T0.spineX = L(T0.spineX, 0.45);
+        T0.aLsz = L(T0.aLsz, 0.55);
+        T0.aRsz = L(T0.aRsz, -0.55);
+        T0.aLsx = L(T0.aLsx, 0.3);
+        T0.aRsx = L(T0.aRsx, 0.3);
+        rootY -= 0.2 * e;
+        k = 22;
+      }
       if (a.atkT > 0) {
         const dur = a.atkDur || 0.35, f = 1 - a.atkT / dur, s = Math.sin(Math.min(1, f) * Math.PI);
         a.atkT -= dt;
@@ -5542,6 +5604,17 @@
         }
       });
       return g;
+    },
+    // Release the GPU buffers of a figure's own (per-instance, merged) geometry when the figure despawns. Shared geometry (asset clones, ghosts, the toy colour cache) is never flagged `own`, so it is left alone.
+    disposeFigure(root) {
+      if (!root) return;
+      root.traverse((o) => {
+        const g = o.isMesh && o.geometry;
+        if (g && g.userData && g.userData.own) {
+          g.userData.own = false;
+          g.dispose();
+        }
+      });
     },
     freeGhost(g) {
       if (g && g.userData && g.userData.sk) {
@@ -6120,8 +6193,8 @@
           dx = dz(ox) * 2.4 * dt * Settings.sens;
           dy = dz(oy) * 1.6 * dt * Settings.sens;
         }
-        dx += Input.pad.rx * 2.6 * dt * Settings.sens;
-        dy += Input.pad.ry * 1.8 * dt * Settings.sens;
+        dx += Input.pad.rx * 2.6 * dt * Settings.sens * (Settings.padSens || 1);
+        dy += Input.pad.ry * 1.8 * dt * Settings.sens * (Settings.padSens || 1);
         let kx = 0, ky = 0;
         if (Input.keys.ArrowLeft) kx -= 1;
         if (Input.keys.ArrowRight) kx += 1;
@@ -6294,10 +6367,7 @@
     rebuild() {
       if (this.hum) {
         G.scene.remove(this.hum.group);
-        this.hum.group.traverse((m) => {
-          if (m.isMesh && m.material && !m.material.__shared) {
-          }
-        });
+        Char.disposeFigure(this.hum.group);
       }
       const app = G.prog.app;
       this.hum = Char.build(app, { hero: this.hero && !!G.prog.flags.suit, detail: true, real: true, civil: true });
@@ -7947,6 +8017,7 @@
     remove(e) {
       e.removed = true;
       G.scene.remove(e.mesh);
+      Char.disposeFigure(e.mesh);
       const i = G.enemies.indexOf(e);
       if (i >= 0) G.enemies.splice(i, 1);
     },
@@ -9462,12 +9533,17 @@
       for (let i = G.npcs.length - 1; i >= 0; i--) {
         const n = G.npcs[i];
         if (n.removed) {
+          if (n.mesh.parent) {
+            G.scene.remove(n.mesh);
+            Char.disposeFigure(n.mesh);
+          }
           G.npcs.splice(i, 1);
           continue;
         }
         const dist = n.pos.distanceTo(P.pos);
         if (!n.persistent && (dist > 230 || G.interior && !n.interior)) {
           G.scene.remove(n.mesh);
+          Char.disposeFigure(n.mesh);
           G.npcs.splice(i, 1);
           continue;
         }
@@ -9630,6 +9706,7 @@
       const n = this.named[id];
       if (n) {
         G.scene.remove(n.mesh);
+        Char.disposeFigure(n.mesh);
         n.removed = true;
         delete this.named[id];
       }
@@ -9637,12 +9714,14 @@
     clearTag(tag) {
       for (const n of G.npcs) if (n.tag === tag) {
         G.scene.remove(n.mesh);
+        Char.disposeFigure(n.mesh);
         n.removed = true;
       }
     },
     clearAll(keepNamed) {
       for (const n of G.npcs) if (!(keepNamed && n.persistent)) {
         G.scene.remove(n.mesh);
+        Char.disposeFigure(n.mesh);
         n.removed = true;
       }
       G.npcs = G.npcs.filter((n) => !n.removed);
@@ -11738,6 +11817,7 @@
             Interact.clear("step");
             this.civ.removed = true;
             G.scene.remove(this.civ.mesh);
+            Char.disposeFigure(this.civ.mesh);
             this.setup();
           }
           return false;
@@ -15330,8 +15410,8 @@
       const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S2[k]}"><span>${(+S2[k]).toFixed(2)}</span>`;
       const chk = (k) => `<input type="checkbox" data-k="${k}" ${S2[k] ? "checked" : ""}>`;
       const o = this.panelOpen(G.state === "menu" || G.state === "creator" ? "menu" : "paused", `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Camera view ${sel("view", ["third", "first"])}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Gore (blood, gibs) ${chk("gore")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
-      <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Invert Y ${chk("invertY")}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Subtitles ${chk("subs")}</label><label>Toy-brick style (restart world to apply to props) ${chk("toy")}</label><label>Reduce effects (no brick debris, fewer particles) ${chk("reduceFx")}</label></div><button data-a="back">Back</button></div>`, "dark");
+      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Camera view ${sel("view", ["third", "first"])}</label><label>Frame-rate limit (fps) ${sel("fpsCap", ["off", "30", "60", "120"])}</label><label>Antialiasing (restart to raise) ${sel("aa", ["auto", "off", "2x", "4x"])}</label><label>Shadow resolution (restart to apply) ${sel("shadowQ", ["auto", "low", "medium", "high"])}</label><label>Texture quality ${sel("texQ", ["auto", "low", "medium", "high"])}</label><label>Reflection quality ${sel("reflQ", ["auto", "low", "medium", "high"])}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Gore (blood, gibs) ${chk("gore")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
+      <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Controller look sensitivity ${rng("padSens", 0.3, 3, 0.05)}</label><label>Controller dead zone ${rng("padDead", 0, 0.4, 0.01)}</label><label>Invert Y ${chk("invertY")}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Toy-brick style (restart world to apply to props) ${chk("toy")}</label><label>Reduce effects (no brick debris, fewer particles) ${chk("reduceFx")}</label></div><button data-a="back">Back</button></div>`, "dark");
       const apply = (e) => {
         const k = e.target.dataset.k;
         if (!k) return;
@@ -15340,7 +15420,7 @@
         if (e.target.type === "range") e.target.nextElementSibling.textContent = (+v).toFixed(2);
         S2.save();
         if (k === "perfLight") S2.perfAuto = false;
-        if (/quality|scale|bloom|shadows|perfLight/.test(k)) Game.applyQuality();
+        if (/quality|scale|bloom|shadows|perfLight|texQ|reflQ|^aa$/.test(k)) Game.applyQuality();
         Snd.applyVolume && Snd.applyVolume();
       };
       o.oninput = apply;
@@ -15762,7 +15842,10 @@
     },
     rebuildPreview() {
       const pv = Game.preview;
-      if (pv.h) pv.scene.remove(pv.h.group);
+      if (pv.h) {
+        pv.scene.remove(pv.h.group);
+        Char.disposeFigure(pv.h.group);
+      }
       const h = pv.h = Char.build(this.cApp, { hero: this.cSuit && this.cKind !== "custom" ? true : this.cKind === "custom" ? this.cTab >= 5 : false, detail: true, real: true, civil: true });
       pv.scene.add(h.group);
       h.group.rotation.y = pv.yaw;
@@ -15880,6 +15963,7 @@
       const pv = Game.preview;
       if (pv.h) {
         pv.scene.remove(pv.h.group);
+        Char.disposeFigure(pv.h.group);
         pv.h = null;
       }
       const d = this.cDone;
@@ -16038,7 +16122,7 @@
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
+      window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },
@@ -16057,6 +16141,8 @@
         this.bloom.enabled = false;
       }
       this.setMSAA(this.msaaFor());
+      this.applyTexQuality();
+      World.updateEnv && World.pmrem && World.updateEnv(true);
       this.resize();
       if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active);
     },
@@ -16105,7 +16191,43 @@
       r.setRenderTarget(null);
       r.render(L.sc, L.cam);
     },
+    // Texture quality = cap on anisotropic filtering (the main texture-bandwidth cost on weak GPUs); original per-texture value is remembered so the setting can be raised again.
+    texCap() {
+      const t = Settings.texQ, q = Settings.quality;
+      return t === "low" ? 1 : t === "medium" ? 4 : t === "high" ? 8 : q === "low" ? 1 : q === "medium" ? 4 : 8;
+    },
+    applyTexQuality() {
+      const mx = this.renderer.capabilities.getMaxAnisotropy ? this.renderer.capabilities.getMaxAnisotropy() : 8, cap = Math.min(this.texCap(), mx), seen = /* @__PURE__ */ new Set();
+      let n = 0;
+      const fix = (tx) => {
+        if (!tx || !tx.isTexture || seen.has(tx)) return;
+        seen.add(tx);
+        const a0 = tx.userData.a0 === void 0 ? tx.userData.a0 = tx.anisotropy : tx.userData.a0, want = Math.min(a0, cap);
+        if (tx.anisotropy !== want) {
+          tx.anisotropy = want;
+          tx.needsUpdate = true;
+          n++;
+        }
+      };
+      G.scene.traverse((o) => {
+        const m = o.material;
+        if (!m) return;
+        for (const mm of Array.isArray(m) ? m : [m]) {
+          fix(mm.map);
+          fix(mm.normalMap);
+          fix(mm.roughnessMap);
+          fix(mm.emissiveMap);
+          fix(mm.aoMap);
+        }
+      });
+      this._texCap = cap;
+      return n;
+    },
     msaaFor() {
+      const a = Settings.aa;
+      if (a === "off") return 0;
+      if (a === "2x") return 2;
+      if (a === "4x") return 4;
       return Settings.perfLight || Settings.quality === "low" || Settings.quality === "medium" ? 2 : 4;
     },
     setMSAA(n) {
@@ -16260,6 +16382,10 @@
     frame(ts) {
       requestAnimationFrame((t) => this.frame(t));
       const now = ts / 1e3;
+      {
+        const cap = +Settings.fpsCap || 0;
+        if (cap > 0 && this.last && now - this.last < 1 / cap - 2e-3) return;
+      }
       let raw = Math.min(0.05, now - (this.last || now));
       this.last = now;
       if (raw <= 0) raw = 1e-4;

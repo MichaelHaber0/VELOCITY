@@ -50,8 +50,8 @@ const NPCs = {
     const P = Player; this.spawnT -= dt; if (this.spawnT <= 0 && G.npcs.length < this.targetCount * (Settings.quality === 'low' ? 0.5 : 1) && !G.interior && G.dimension === 'city') { this.spawnT = 0.15; this.spawnPed(); }
     const hero = P.hero, rep = G.prog.rep;
     for (let i = G.npcs.length - 1; i >= 0; i--) {
-      const n = G.npcs[i]; if (n.removed) { G.npcs.splice(i, 1); continue; } const dist = n.pos.distanceTo(P.pos);
-      if (!n.persistent && (dist > 230 || (G.interior && !n.interior))) { G.scene.remove(n.mesh); G.npcs.splice(i, 1); continue; } n.mesh.visible = dist < 190;
+      const n = G.npcs[i]; if (n.removed) { if (n.mesh.parent) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); } G.npcs.splice(i, 1); continue; } const dist = n.pos.distanceTo(P.pos);
+      if (!n.persistent && (dist > 230 || (G.interior && !n.interior))) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); G.npcs.splice(i, 1); continue; } n.mesh.visible = dist < 190;
       if (dist > 120 && !n.persistent && n.mode !== 'flee') { continue; }
       n.t += dt; n.bark -= dt;
       if (n.ko) { n.hum.a.mode = 'ko'; Char.animate(n.hum, dt); n.mesh.position.copy(n.pos); n.mesh.rotation.y = n.yaw; continue; }
@@ -83,9 +83,9 @@ const NPCs = {
     const n = this.make(Object.assign(randomNPCApp(), app), { detail: true, name: o.name || id, kind: 'story' }); n.pos.copy(pos); n.persistent = true; n.mode = o.mode || 'idle'; n.yaw = o.yaw || 0; n.interior = o.interior; n.locked = true; n.id = id; n.mesh.position.copy(pos); n.mesh.scale.multiplyScalar(o.scale || 1); G.npcs.push(n); this.named[id] = n; return n;
   },
   civilian(pos, mode = 'help', o = {}) { const n = this.make(randomNPCApp(), { detail: true, kind: 'civ' }); n.pos.copy(pos); n.persistent = true; n.mode = mode; n.locked = true; n.mesh.position.copy(pos); n.tag = o.tag; G.npcs.push(n); return n; },
-  removeNamed(id) { const n = this.named[id]; if (n) { G.scene.remove(n.mesh); n.removed = true; delete this.named[id]; } },
-  clearTag(tag) { for (const n of G.npcs) if (n.tag === tag) { G.scene.remove(n.mesh); n.removed = true; } },
-  clearAll(keepNamed) { for (const n of G.npcs) if (!(keepNamed && n.persistent)) { G.scene.remove(n.mesh); n.removed = true; } G.npcs = G.npcs.filter((n) => !n.removed); },
+  removeNamed(id) { const n = this.named[id]; if (n) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; delete this.named[id]; } },
+  clearTag(tag) { for (const n of G.npcs) if (n.tag === tag) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; } },
+  clearAll(keepNamed) { for (const n of G.npcs) if (!(keepNamed && n.persistent)) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; } G.npcs = G.npcs.filter((n) => !n.removed); },
   cop(pos, yaw = 0) { const app = randomNPCApp(); Object.assign(app, { outfit: 2, outfitCol: '#1d2d52', bottomCol: '#12203a', hair: 2, hairColor: '#222' }); const n = this.make(app, { kind: 'cop', detail: false }); n.pos.copy(pos); n.yaw = yaw; n.mode = 'idle'; n.persistent = true; n.mesh.position.copy(pos); const cap = Assets.has('gear_cap') ? Assets.make('gear_cap', { shadow: false }) : Char.boxm(0.25, 0.06, 0.26, Char.mat('#101a30', 0.5)); if (!Assets.has('gear_cap')) cap.position.set(0, 0.24, 0); n.hum.head.add(cap); G.npcs.push(n); return n; },
 };
 // ---- cars ----
