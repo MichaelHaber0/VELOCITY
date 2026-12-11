@@ -18,12 +18,13 @@ jobs:
           node-version: 20
       - run: npm ci
       - run: node tools/build.mjs
+      - run: node --test test/updater.test.mjs
       - name: Commit rebuilt game bundle
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
-          if ! git diff --quiet -- game/game.js game/vendor.js; then
+          if ! git diff --quiet -- game/game.js game/vendor.js game/index.html game/manifest.json; then
             git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
-            git add game/game.js game/vendor.js
+            git add game/game.js game/vendor.js game/index.html game/manifest.json
             git commit -m "Rebuild game bundle from src [skip ci]"
             git push
           fi

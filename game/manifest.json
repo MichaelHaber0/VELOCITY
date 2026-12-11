@@ -1,0 +1,23 @@
+{
+ "version": "20261211-3835fe77",
+ "built": "2026-12-11T19:01:28Z",
+ "shell": 1,
+ "files": {
+  "index.html": {
+   "sha256": "139efea3f0ee744984c92ba91816c838c64ece340d5e5b94a6d782a7f720112a",
+   "size": 14490
+  },
+  "vendor.js": {
+   "sha256": "3a756192d149152a5d6a08ffd3bbbaa1db62b97384baab419e9b0ee9b5c39c45",
+   "size": 751915
+  },
+  "assets.pack.js": {
+   "sha256": "1f6b3a2afbfed386a400fd6cc33ae92376a9dc214465d1ff4d025933df1a2fb7",
+   "size": 18367703
+  },
+  "game.js": {
+   "sha256": "e0b3ae7ef1a79f226c1751d9dbac180d091b4526fa9a82e493e005920d9237c9",
+   "size": 1923841
+  }
+ }
+}

@@ -9,6 +9,7 @@
   "scripts": {
     "build:game": "node tools/build.mjs",
     "start": "electron .",
+    "test": "node --test test/updater.test.mjs",
     "dist:win": "node tools/build.mjs && electron-builder --win --x64"
   },
   "build": {

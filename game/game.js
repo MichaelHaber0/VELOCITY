@@ -14622,7 +14622,7 @@
       G.state = "menu";
       const has = Prog.latestSlot() >= 0;
       this.menuEl.classList.remove("hidden");
-      this.menuEl.innerHTML = `<div class="logo"><small>A SUPER-SPEED OPEN WORLD</small><h1>VELOCITY</h1><h2>AFTER THE STRIKE</h2></div><div class="mbtns"><button class="play" data-a="play">\u25B6 PLAY GAME</button><button data-a="new">New Game</button><button data-a="cont" ${has ? "" : "disabled"}>Continue</button><button data-a="load">Load Game</button><button data-a="custom">Character Customization</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="credits">Credits</button><button data-a="quit">Quit</button></div><div class="mfoot">WASD move \xB7 Shift sprint \xB7 Space jump \xB7 Mouse look \xB7 LMB/RMB attack \xB7 full list under Controls</div>`;
+      this.menuEl.innerHTML = `<div class="logo"><small>A SUPER-SPEED OPEN WORLD</small><h1>VELOCITY</h1><h2>AFTER THE STRIKE</h2></div><div class="mbtns"><button class="play" data-a="play">\u25B6 PLAY GAME</button><button data-a="new">New Game</button><button data-a="cont" ${has ? "" : "disabled"}>Continue</button><button data-a="load">Load Game</button><button data-a="custom">Character Customization</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="credits">Credits</button><button data-a="update">Check for Updates</button><button data-a="quit">Quit</button></div><div class="mfoot">WASD move \xB7 Shift sprint \xB7 Space jump \xB7 Mouse look \xB7 LMB/RMB attack \xB7 full list under Controls</div>`;
       this.menuEl.onclick = (e) => {
         const a = e.target.dataset.a;
         if (!a || e.target.disabled) return;
@@ -14657,6 +14657,7 @@
           G.state = "menu";
         });
         else if (a === "credits") this.credits(false);
+        else if (a === "update") this.updatesMenu();
         else if (a === "cine") Cinema.gallery(false);
         else if (a === "quit") {
           window.close();
@@ -14670,6 +14671,66 @@
     menuTick() {
       if (Math.random() < 0.02 && World.strike && G.state === "menu") {
       }
+    },
+    updatesMenu() {
+      const U = window.velocityUpdater;
+      const o = this.panelOpen("menu", `<div class="pbox"><h2>UPDATES</h2><p id="upd-ver" style="opacity:.8">${U ? "Reading version\u2026" : "Updates are only available in the desktop app."}</p><p id="upd-msg" style="min-height:3.2em;margin:14px 0"></p><div class="pbtns"><button data-a="check" ${U ? "" : "disabled"}>Check for updates</button><button data-a="install" class="hidden">Download &amp; install</button><button data-a="restart" class="hidden">Restart game now</button><button data-a="reset" ${U ? "" : "disabled"}>Reset to built-in version</button><button data-a="back">Back</button></div></div>`, "dark");
+      const $2 = (id) => o.querySelector(id), msg = (t, bad) => {
+        $2("#upd-msg").textContent = t;
+        $2("#upd-msg").style.color = bad ? "#ff8a8a" : "";
+      }, show = (a, on) => o.querySelector(`[data-a=${a}]`).classList.toggle("hidden", !on), mb = (n) => (n / 1048576).toFixed(1) + " MB";
+      const ver = async () => {
+        if (!U) return;
+        const i = await U.info();
+        $2("#upd-ver").textContent = `Installed: ${i.version} (${i.source === "update" ? "downloaded update" : "built-in"})`;
+      };
+      ver();
+      if (U) U.onProgress((p) => msg(`Downloading ${p.name}\u2026 ${mb(p.got)} / ${mb(p.total)}`));
+      let busy = false;
+      o.onclick = async (e) => {
+        const a = e.target.dataset.a;
+        if (!a || e.target.disabled || busy && a !== "back") return;
+        Snd.sfx("ui");
+        if (a === "back") {
+          this.closePanels();
+          G.state = "menu";
+          return;
+        }
+        if (a === "check") {
+          busy = true;
+          msg("Checking\u2026");
+          show("install", false);
+          const r = await U.check();
+          busy = false;
+          if (r.error) msg(r.error, true);
+          else if (r.needsInstall) msg(r.message, true);
+          else if (r.available) {
+            msg(`Update available: ${r.latest} (${mb(r.bytes)} to download: ${r.files.map((f) => f.name).join(", ")}).`);
+            show("install", true);
+          } else msg("You are up to date.");
+        } else if (a === "install") {
+          busy = true;
+          msg("Downloading\u2026");
+          const r = await U.apply();
+          busy = false;
+          if (!r.ok) msg("Update failed: " + r.error + ". Nothing was changed.", true);
+          else {
+            msg(r.message);
+            show("install", false);
+            if (!r.nothing) show("restart", true);
+            ver();
+          }
+        } else if (a === "restart") {
+          U.restart();
+        } else if (a === "reset") {
+          busy = true;
+          await U.reset();
+          busy = false;
+          msg("Downloaded update removed. Restart the game to use the built-in version.");
+          show("restart", true);
+          ver();
+        }
+      };
     },
     credits(ending) {
       const o = this.panelOpen("menu", `<div class="credits"><div class="roll"><h1>VELOCITY</h1><h2>AFTER THE STRIKE</h2><p>A game built end-to-end by an AI studio of one.</p><h3>DESIGN & PROGRAMMING</h3><p>Claude</p><h3>ENGINE</h3><p>Three.js \xB7 Electron \xB7 Web Audio</p><h3>MUSIC & SOUND</h3><p>Generated live by a procedural synthesiser</p><h3>CITY OF MERIDIAN</h3><p>Every building, street and storm generated procedurally</p><h3>THANK YOU FOR PLAYING</h3><button data-a="back">${ending ? "Return to the city" : "Back"}</button></div></div>`, "dark");
