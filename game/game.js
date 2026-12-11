@@ -153,6 +153,7 @@
     fov: 70,
     shake: 1,
     motion: 1,
+    mblur: 0.6,
     flashing: true,
     music: 0.55,
     sfx: 0.85,
@@ -13563,7 +13564,7 @@
       const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S2[k]}"><span>${(+S2[k]).toFixed(2)}</span>`;
       const chk = (k) => `<input type="checkbox" data-k="${k}" ${S2[k] ? "checked" : ""}>`;
       const o = this.panelOpen(G.state === "menu" || G.state === "creator" ? "menu" : "paused", `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Bloom ${chk("bloom")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Bloom ${chk("bloom")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Invert Y ${chk("invertY")}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Subtitles ${chk("subtitles")}</label></div><button data-a="back">Back</button></div>`, "dark");
       const apply = (e) => {
         const k = e.target.dataset.k;
@@ -14070,10 +14071,10 @@
     }
   };
   const POST_SHADER = {
-    uniforms: { tDiffuse: { value: null }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
+    uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvVP: { value: new T.Matrix4() }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
     vertexShader: "varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
     fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
+    uniform sampler2D tDiffuse, tDepth; uniform mat4 uInvVP, uPrevVP; uniform float uMB; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
@@ -14084,6 +14085,10 @@
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
       col=acc/tw;
+      if(uMB>0.001){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
+        float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
+        if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
+      }
       if(uQ>0.5){ // edge-aware AA + sharpen
         vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb, e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
         float ln=dot(n,vec3(0.299,0.587,0.114)), ls=dot(s,vec3(0.299,0.587,0.114)), le=dot(e,vec3(0.299,0.587,0.114)), lw=dot(w,vec3(0.299,0.587,0.114)), lc=dot(col,vec3(0.299,0.587,0.114));
@@ -14146,6 +14151,7 @@
       Player.setHero(false, true);
       const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
       const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 });
+      rt.depthTexture = new T.DepthTexture(w, h);
       const comp = this.composer = new PP.EffectComposer(r, rt);
       this.renderPass = new PP.RenderPass(scene, cam);
       comp.addPass(this.renderPass);
@@ -14334,6 +14340,13 @@
       this.last = now;
       if (raw <= 0) raw = 1e-4;
       this.fpsAcc += raw;
+      {
+        const h = this._dth || (this._dth = []);
+        h.push(raw);
+        if (h.length > 6) h.shift();
+        const av = h.reduce((a, b) => a + b, 0) / h.length;
+        if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3;
+      }
       this.fpsN++;
       if (this.fpsAcc > 0.5) {
         this.fps = this.fpsN / this.fpsAcc;
@@ -14499,6 +14512,23 @@
       } else {
         this.renderPass.scene = this.scene;
         this.renderPass.camera = this.camera;
+      }
+      {
+        const cam = this.camera;
+        cam.updateMatrixWorld();
+        const vp = this._vp || (this._vp = new T.Matrix4()), pv = this._pvp || (this._pvp = new T.Matrix4()), pp = this._pcp || (this._pcp = new T.Vector3()), pq = this._pcq || (this._pcq = new T.Quaternion());
+        vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
+        const cut = !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || G.state !== "play" && G.state !== "cutscene" && G.state !== "menu";
+        u.uMB.value = cr || cut || !Settings.motion ? 0 : Settings.mblur === void 0 ? 0.6 : Settings.mblur;
+        u.uPrevVP.value.copy(this._pvOK ? pv : vp);
+        u.uInvVP.value.copy(vp).invert();
+        const rbuf = this.composer.readBuffer;
+        if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture;
+        else u.uMB.value = 0;
+        pv.copy(vp);
+        pp.copy(cam.position);
+        pq.copy(cam.quaternion);
+        this._pvOK = true;
       }
       this.composer.render(raw);
       if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) {

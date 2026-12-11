@@ -3,10 +3,10 @@
 // GAME: bootstrap, post-processing, main loop, state machine
 // ============================================================================
 const POST_SHADER = {
-  uniforms: { tDiffuse: { value: null }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvVP: { value: new T.Matrix4() }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
+    uniform sampler2D tDiffuse, tDepth; uniform mat4 uInvVP, uPrevVP; uniform float uMB; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
@@ -17,6 +17,10 @@ const POST_SHADER = {
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
       col=acc/tw;
+      if(uMB>0.001){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
+        float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
+        if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
+      }
       if(uQ>0.5){ // edge-aware AA + sharpen
         vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb, e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
         float ln=dot(n,vec3(0.299,0.587,0.114)), ls=dot(s,vec3(0.299,0.587,0.114)), le=dot(e,vec3(0.299,0.587,0.114)), lw=dot(w,vec3(0.299,0.587,0.114)), lc=dot(col,vec3(0.299,0.587,0.114));
@@ -48,7 +52,7 @@ const Game = {
     Input.init(canvas); Snd.init(); FX.init(scene); World.init(r, scene, cam); City.generate(); Train.init(); Player.init(); Player.setHero(false, true);
     // post
     const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
-    const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }); const comp = this.composer = new PP.EffectComposer(r, rt);
+    const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
     this.renderPass = new PP.RenderPass(scene, cam); comp.addPass(this.renderPass); this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.95); comp.addPass(this.bloom);
     this.post = new PP.ShaderPass(POST_SHADER); comp.addPass(this.post); comp.addPass(new PP.OutputPass());
     // preview scene (character creator)
@@ -81,7 +85,9 @@ const Game = {
   // ---- frame ----
   frame(ts) {
     requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
-    this.fpsAcc += raw; this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (Settings.adaptive !== false && (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt) { const lo = this.fps < 40, hi = this.fps > 57; this._dyn = this._dyn || 1; const nd = lo ? Math.max(0.55, this._dyn - 0.1) : hi ? Math.min(1, this._dyn + 0.05) : this._dyn; if (Math.abs(nd - this._dyn) > 0.01) { this._dyn = nd; const q = Settings.quality; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1) * nd); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } } }
+    this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
+    { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
+     this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (Settings.adaptive !== false && (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt) { const lo = this.fps < 40, hi = this.fps > 57; this._dyn = this._dyn || 1; const nd = lo ? Math.max(0.55, this._dyn - 0.1) : hi ? Math.min(1, this._dyn + 0.05) : this._dyn; if (Math.abs(nd - this._dyn) > 0.01) { this._dyn = nd; const q = Settings.quality; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1) * nd); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } } }
     try { this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
     this.render(raw);
   },
@@ -113,6 +119,15 @@ const Game = {
     G.phaseTint = Math.max(0, (G.phaseTint || 0) - raw * 0.8); G.rewindFx = Math.max(0, (G.rewindFx || 0) - raw * 1.1); G.frozenFx = Math.max(0, (G.frozenFx || 0) - raw); G.stasisFx = Math.max(0, (G.stasisFx || 0) - raw);
     const fx = u.uFx.value; if (G.rewindFx > 0) fx.set(0.6, 0.35, 1, G.rewindFx * 0.45); else if (G.frozenFx > 0) fx.set(0.6, 0.9, 1, 0.5); else if (G.stasisFx > 0) fx.set(0.2, 1, 0.8, 0.4); else if (G.phaseTint > 0) fx.set(0.5, 0.7, 1, G.phaseTint * 0.35); else fx.w = 0;
     if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
+    { // camera motion blur uniforms (skipped on camera cuts / in the creator)
+      const cam = this.camera; cam.updateMatrixWorld(); const vp = this._vp || (this._vp = new T.Matrix4()), pv = this._pvp || (this._pvp = new T.Matrix4()), pp = this._pcp || (this._pcp = new T.Vector3()), pq = this._pcq || (this._pcq = new T.Quaternion());
+      vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
+      const cut = !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || (G.state !== 'play' && G.state !== 'cutscene' && G.state !== 'menu');
+      u.uMB.value = cr || cut || !Settings.motion ? 0 : (Settings.mblur === undefined ? 0.6 : Settings.mblur);
+      u.uPrevVP.value.copy(this._pvOK ? pv : vp); u.uInvVP.value.copy(vp).invert();
+      const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else u.uMB.value = 0;
+      pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true;
+    }
     this.composer.render(raw);
     // one-time safety net: if the detailed building shader fails to compile on this GPU, fall back to the plain material so buildings never vanish
     if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) { for (const m of REAL_MATS) { if (m.userData.chk) continue; try { const pr = this.renderer.properties.get(m); const cp = pr && pr.currentProgram; if (!cp) continue; m.userData.chk = 1; if (cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('body shader failed, using plain fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); m.onBeforeCompile = () => { }; m.customProgramCacheKey = () => 'realbody-plain'; m.color.setHex(m.userData.fb); m.needsUpdate = true; } } catch (e) { } } }
