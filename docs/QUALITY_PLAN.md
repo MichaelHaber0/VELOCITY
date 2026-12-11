@@ -33,3 +33,8 @@ On first launch the game reads the GPU name (WEBGL_debug_renderer_info). Old GeF
 
 ## Light-mode render path
 With performance lighting on, the frame is rendered in a single pass straight to the screen (no post-processing chain, no half-float render target), the city draw distance is 650 m, and shaders are pre-compiled once at the menu. Visual cost: no AA, no speed blur/grade/vignette. Real frame rate on a GT 710 is still unmeasured; ~230 draw calls and ~0.9 M triangles per frame in the downtown test view are the proxies.
+
+## Responsiveness + lowest-preset quality (latest)
+- Input: ground acceleration response ~2x faster (grip), stopping ~1.8x faster, light attack hits after 0.05 s (was 0.1), heavy after 0.2 s (was 0.38). Dynamic resolution now uses a few coarse steps with hysteresis (each pixel-ratio change rebuilds buffers = a hitch), drops quickly, rises slowly, and remembers a step that did not hold.
+- Lowest preset: removed the extra 0.75 resolution penalty (dynamic resolution handles load instead); light mode now renders to one half-float target and runs ONE pass (edge anti-aliasing + ACES tone mapping + soft vignette) instead of raw output; slightly longer prop/window detail distances.
+- Not measured on real hardware. Software-rendered headless Chromium only.

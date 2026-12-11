@@ -146,7 +146,7 @@ Object.assign(City, {
   },
   winTick(dt, cx, cz) {
     if (!this.kitMat) return; if (this._wi === undefined) this.winInit(); const W = this._wi; if (!W) return; W.t -= dt; if (W.t > 0) return; W.t = 0.5;
-    if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return; this._winForce = false; W.last = [cx, cz]; const R = Game.perfLight ? 60 : 95;
+    if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return; this._winForce = false; W.last = [cx, cz]; const R = Game.perfLight ? 80 : 95;
     const near = this.blds.filter((b) => b._km && b.collide !== false && b.h > 7 && Math.abs(b.x - cx) < R + b.w && Math.abs(b.z - cz) < R + b.d).map((b) => [Math.hypot(b.x - cx, b.z - cz) - Math.max(b.w, b.d) * 0.5, b]).filter((q) => q[0] < R).sort((a, b) => a[0] - b[0]);
     const m = new T.Matrix4(), q = new Q4(), e = new T.Euler(), p = new V3(), s = new V3(1, 1, 1), col = new C3(), fsz = W.f.geometry.getAttribute('iSz'), gsz = W.g.geometry.getAttribute('iSz'), rnd = W.g.geometry.getAttribute('iRnd'), RY = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
     const GT = [[0.05, 0.09, 0.13], [0.04, 0.11, 0.1], [0.1, 0.085, 0.07], [0.03, 0.04, 0.06]]; let n = 0; const on = new Set();

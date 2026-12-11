@@ -851,7 +851,7 @@ const World = {
   update(dt, cam, player) {
     Assets.cull(cam.position, G.rawDt || 0.016);
     if (City.kitMeshes && (this._kc = (this._kc || 0) + dt) > 0.25) { this._kc = 0; City.kitDistCull(cam.position); }
-    if ((this._pc = (this._pc || 0) + dt) > 0.3 && City.props) { this._pc = 0; const lo = Game.perfLight || Settings.quality === 'low', far = lo ? 95 : Settings.quality === 'medium' ? 150 : 240, f2 = far * far, cx = cam.position.x, cz = cam.position.z;
+    if ((this._pc = (this._pc || 0) + dt) > 0.3 && City.props) { this._pc = 0; const lo = Game.perfLight || Settings.quality === 'low', far = lo ? 120 : Settings.quality === 'medium' ? 150 : 240, f2 = far * far, cx = cam.position.x, cz = cam.position.z;
       for (const p of City.props) { const m = p.mesh; if (!m) continue; const dx = p.x - cx, dz = p.z - cz; m.visible = p.alive !== false && dx * dx + dz * dz < f2; } }
     try { City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z); } catch (e) { City.kitMat && console.warn('win', e); City._wi = null; }
     UNI.uTime.value += dt; this.waterNormal.offset.x += dt * 0.004; this.waterNormal.offset.y += dt * 0.0025;
@@ -1457,7 +1457,7 @@ Object.assign(City, {
   },
   winTick(dt, cx, cz) {
     if (!this.kitMat) return; if (this._wi === undefined) this.winInit(); const W = this._wi; if (!W) return; W.t -= dt; if (W.t > 0) return; W.t = 0.5;
-    if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return; this._winForce = false; W.last = [cx, cz]; const R = Game.perfLight ? 60 : 95;
+    if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return; this._winForce = false; W.last = [cx, cz]; const R = Game.perfLight ? 80 : 95;
     const near = this.blds.filter((b) => b._km && b.collide !== false && b.h > 7 && Math.abs(b.x - cx) < R + b.w && Math.abs(b.z - cz) < R + b.d).map((b) => [Math.hypot(b.x - cx, b.z - cz) - Math.max(b.w, b.d) * 0.5, b]).filter((q) => q[0] < R).sort((a, b) => a[0] - b[0]);
     const m = new T.Matrix4(), q = new Q4(), e = new T.Euler(), p = new V3(), s = new V3(1, 1, 1), col = new C3(), fsz = W.f.geometry.getAttribute('iSz'), gsz = W.g.geometry.getAttribute('iSz'), rnd = W.g.geometry.getAttribute('iRnd'), RY = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
     const GT = [[0.05, 0.09, 0.13], [0.04, 0.11, 0.1], [0.1, 0.085, 0.07], [0.03, 0.04, 0.06]]; let n = 0; const on = new Set();
@@ -2185,12 +2185,12 @@ const Player = {
       if (this.sliding) { const k = 0.9 + (this.sk('v3') ? 0.5 : 0); v.x = damp(v.x, 0, k, dt); v.z = damp(v.z, 0, k, dt); this.slideDrift(wish, wl, dt); }
       else if (brake && this.grounded) { const k = st.brake * 0.35; v.x = damp(v.x, 0, k * 0.2, dt); v.z = damp(v.z, 0, k * 0.2, dt); }
       else {
-        const grip = this.grounded ? (this.sprinting && hs > 30 ? st.grip : Math.max(8, st.grip * 2.2)) : 1.6; const tv = wish.clone().multiplyScalar(target);
+        const grip = this.grounded ? (this.sprinting && hs > 30 ? st.grip * 1.6 : Math.max(15, st.grip * 2.6)) : 2.4; const tv = wish.clone().multiplyScalar(target);
         // accelerate toward target; drift when changing direction at speed
         const diff = tv.clone().sub(v).setY(0); let dl = diff.length(); const maxAcc = (target > hs ? st.accel : st.brake) * dt * (this.grounded ? 1 : 0.4);
         const kk = 1 - Math.exp(-grip * dt); let step = diff.clone().multiplyScalar(Math.max(kk, 0)); if (target > hs && st.accel < 1e3) { const sl = step.length(); if (sl > maxAcc) step.multiplyScalar(maxAcc / sl); }
         if (this.tier() >= 4 && target > hs) { step = diff.clone().multiplyScalar(Math.min(1, 12 * dt)); }
-        v.x += step.x; v.z += step.z; if (wl < 0.05 && this.grounded) { v.x = damp(v.x, 0, 9, dt); v.z = damp(v.z, 0, 9, dt); }
+        v.x += step.x; v.z += step.z; if (wl < 0.05 && this.grounded) { v.x = damp(v.x, 0, 16, dt); v.z = damp(v.z, 0, 16, dt); }
         // drift sparks
         if (this.grounded && hs > 24 && wl > 0.1) { const lat = Math.abs(v.x * wish.z - v.z * wish.x) / Math.max(1, hs); if (lat > 0.5 && Math.random() < dt * 40) FX.spark(p.clone().add(new V3(0, 0.1, 0)), 0xffcc66, 2, 4, 0.12, 0.3); }
       }
@@ -2279,10 +2279,10 @@ const Player = {
     if (this.counterT > 0 && nearest) { this.counterStrike(nearest, st); return; }
     // speed punch
     const spdOK = this.speed > st.cap * 0.38 && this.sprinting && this.has('speedpunch') && this.en > 8; if (spdOK && !heavy) { this.speedPunch(st); return; }
-    if (heavy) { this.atkCd = 0.75; this.hum.a.atkKind = 3; this.hum.a.atkT = this.hum.a.atkDur = 0.7; this.fightFace = nearest ? this.fightFace : Cam.yaw; Timers.after(0.38, () => { this.meleeHit(3.6, 1.35, 30 * st.dmg, 'heavy', 9, 1.2); FX.ring(this.pos, 0xffaa44, 5, 0.4); FX.addShake(0.4); }); Snd.sfx('whoosh'); return; }
+    if (heavy) { this.atkCd = 0.75; this.hum.a.atkKind = 3; this.hum.a.atkT = this.hum.a.atkDur = 0.7; this.fightFace = nearest ? this.fightFace : Cam.yaw; Timers.after(0.2, () => { this.meleeHit(3.6, 1.35, 30 * st.dmg, 'heavy', 9, 1.2); FX.ring(this.pos, 0xffaa44, 5, 0.4); FX.addShake(0.4); }); Snd.sfx('whoosh'); return; }
     // light combo
     const maxC = this.sk('c2') ? 5 : 3; this.combo = (this.combo % maxC) + 1; this.comboT = 0.9; const kind = [0, 1, 2, 0, 4][this.combo - 1] ?? 0; this.hum.a.atkKind = kind; this.hum.a.atkT = this.hum.a.atkDur = 0.3; this.atkCd = 0.26; if (nearest && nearest.pos.distanceTo(this.pos) < 7) { const to = new V3().subVectors(nearest.pos, this.pos).setY(0); if (to.length() > 1.4) { to.normalize(); this.vel.x += to.x * 9; this.vel.z += to.z * 9; } }
-    Timers.after(0.1, () => { this.meleeHit(2.6, 1.0, (kind === 2 || this.combo >= 4 ? 16 : 11) * st.dmg, 'light', this.combo === maxC ? 7 : 2.5, this.combo === maxC ? 0.5 : 0); }); Snd.sfx('whoosh', 0.5);
+    Timers.after(0.05, () => { this.meleeHit(2.6, 1.0, (kind === 2 || this.combo >= 4 ? 16 : 11) * st.dmg, 'light', this.combo === maxC ? 7 : 2.5, this.combo === maxC ? 0.5 : 0); }); Snd.sfx('whoosh', 0.5);
   },
   meleeHit(range, half, dmg, kind, knock, stun) {
     const f = this.fightFace !== undefined && this.fightT > 0 ? this.fightFace : this.yaw; const fv = new V3(-Math.sin(f), 0, -Math.cos(f)); let hit = 0;
@@ -4584,9 +4584,36 @@ const Game = {
     window.GAME = { Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
-  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
+  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
     if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
     this.setMSAA(this.msaaFor()); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+  // Light mode: scene -> one half-float target (no MSAA/depth texture/bloom/AO) -> ONE cheap pass: edge anti-aliasing + tone mapping + soft vignette. Far cheaper than the full chain, much cleaner than raw output.
+  liteRender() {
+    const r = this.renderer, v = this._lv2 || (this._lv2 = new T.Vector2()); r.getDrawingBufferSize(v);
+    if (!this._lite) {
+      const rt = new T.WebGLRenderTarget(v.x, v.y, { type: T.HalfFloatType, depthBuffer: true, samples: 0 }); rt.texture.minFilter = rt.texture.magFilter = T.LinearFilter;
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+      const m = new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tD: { value: rt.texture }, uPx: { value: new T.Vector2(1 / v.x, 1 / v.y) }, uVig: { value: 0.22 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv=position.xy*0.5+0.5; gl_Position=vec4(position.xy,0.,1.); }',
+        fragmentShader: `uniform sampler2D tD; uniform vec2 uPx; uniform float uVig; varying vec2 vUv;
+          vec3 S(vec2 u){ return texture2D(tD,u).rgb; }
+          float L(vec3 c){ c=c/(1.+c); return dot(c,vec3(.299,.587,.114)); }
+          void main(){
+            vec3 m=S(vUv), nw=S(vUv+vec2(-1.,-1.)*uPx), ne=S(vUv+vec2(1.,-1.)*uPx), sw=S(vUv+vec2(-1.,1.)*uPx), se=S(vUv+vec2(1.,1.)*uPx);
+            float lm=L(m), lnw=L(nw), lne=L(ne), lsw=L(sw), lse=L(se), lmin=min(lm,min(min(lnw,lne),min(lsw,lse))), lmax=max(lm,max(max(lnw,lne),max(lsw,lse)));
+            vec2 d=vec2(-((lnw+lne)-(lsw+lse)),((lnw+lsw)-(lne+lse))); float dr=max((lnw+lne+lsw+lse)*.03125,.0078125); d=clamp(d/(min(abs(d.x),abs(d.y))+dr),-8.,8.)*uPx;
+            vec3 a=.5*(S(vUv+d*(1./3.-.5))+S(vUv+d*(2./3.-.5))), b=a*.5+.25*(S(vUv+d*-.5)+S(vUv+d*.5)); float lb=L(b);
+            vec3 col=(lb<lmin||lb>lmax)?a:b;
+            col*=1.-uVig*pow(length(vUv-.5)*1.25,2.2); col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.08);
+            gl_FragColor=vec4(col,1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }` });
+      const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; const sc = new T.Scene(); sc.add(mesh); this._lite = { rt, m, sc, cam: new T.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    }
+    const L = this._lite; if (L.rt.width !== v.x || L.rt.height !== v.y) { L.rt.setSize(v.x, v.y); L.m.uniforms.uPx.value.set(1 / v.x, 1 / v.y); }
+    r.setRenderTarget(L.rt); r.render(this.scene, this.camera); r.setRenderTarget(null); r.render(L.sc, L.cam);
+  },
   msaaFor() { return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
   setMSAA(n) { if (!this.composer || n >= this._msaa) return; this._msaa = n; const r = this.renderer, sz = r.getDrawingBufferSize(new T.Vector2()); const rt = new T.WebGLRenderTarget(sz.x, sz.y, { type: T.HalfFloatType, samples: n }); rt.depthTexture = new T.DepthTexture(sz.x, sz.y); this.composer.reset(rt); },  // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
   resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
@@ -4612,10 +4639,12 @@ const Game = {
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
      this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;
-      if (live && Settings.adaptive !== false) { // dynamic resolution aiming at a steady 60 fps; floor is lower once performance lighting is on
-        const lo = this.fps < 55, hi = this.fps > 58.5 && (this._dynCool = (this._dynCool || 0) + 1) > 6; this._dyn = this._dyn || 1; const floor = this.perfLight ? 0.4 : 0.5;
-        const nd = lo ? Math.max(floor, this._dyn - (this.fps < 40 ? 0.12 : 0.06)) : hi ? Math.min(1, this._dyn + 0.03) : this._dyn; if (lo) this._dynCool = 0;
-        if (Math.abs(nd - this._dyn) > 0.01) { this._dyn = nd; const q = Settings.quality; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === 'low' ? 0.75 : 1) * nd); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } }
+      if (live && Settings.adaptive !== false) { // dynamic resolution: few coarse steps, quick to drop, slow to rise, and it remembers a step that did not hold (each change rebuilds buffers = a hitch)
+        const steps = this.perfLight ? [1, 0.85, 0.72, 0.6, 0.5] : [1, 0.9, 0.8, 0.7, 0.6]; this._di = Math.min(this._di || 0, steps.length - 1);
+        this._loN = this.fps < 54 ? (this._loN || 0) + 1 : 0; this._hiN = this.fps > 58.5 ? (this._hiN || 0) + 1 : 0; let ch = false;
+        if (this._loN >= 2 && this._di < steps.length - 1) { this._di++; ch = true; if (now - (this._lastUp || -99) < 30) this._blockUp = now + 120; }
+        else if (this._hiN >= 12 && this._di > 0 && now > (this._blockUp || 0)) { this._di--; ch = true; this._lastUp = now; }
+        if (ch) { this._loN = 0; this._hiN = 0; this._dyn = steps[this._di]; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * this._dyn); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); } }
       // auto-enable performance lighting if the machine still can't hold ~50 fps with resolution already pulled down
       if (live && Settings.perfAuto !== false && !Settings.perfLight) { this._lowN = this.fps < 48 && (this._dyn || 1) < 0.8 ? (this._lowN || 0) + 1 : 0; if (this._lowN >= 6) { Settings.perfLight = true; Settings.save && Settings.save(); this.applyQuality(); UI.toast && UI.toast('PERFORMANCE LIGHTING ON', 'Settings > Performance lighting to turn it off', 'ok'); } } }
     try { this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
@@ -4661,7 +4690,7 @@ const Game = {
       const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else { u.uMB.value = 0; u.uAO.value = 0; }
       pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true; this._pvSig = sig2;
     }
-    if (this.perfLight && !cr && !Settings.forcePost) { this.renderer.setRenderTarget(null); this.renderer.render(this.scene, this.camera); } else this.composer.render(raw); // light mode: skip the whole post chain (one pass straight to the screen)
+    if (this.perfLight && !cr && !Settings.forcePost) this.liteRender(); else this.composer.render(raw); // light mode: skip the whole post chain (one pass straight to the screen)
     // one-time safety net: if the detailed building shader fails to compile on this GPU, fall back to the plain material so buildings never vanish
     if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) { for (const m of REAL_MATS) { if (m.userData.chk) continue; try { const pr = this.renderer.properties.get(m); const cp = pr && pr.currentProgram; if (!cp) continue; m.userData.chk = 1; if (cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('body shader failed, using plain fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); m.onBeforeCompile = () => { }; m.customProgramCacheKey = () => 'realbody-plain'; m.color.setHex(m.userData.fb); m.needsUpdate = true; } } catch (e) { } } }
     if (!this._shChk && !cr && City.bmesh && ++this._shN > 12) { this._shChk = 1; try { const pr = this.renderer.properties.get(City.kitMat || City.bmat); const cp = pr && pr.currentProgram; if (cp && cp.diagnostics && cp.diagnostics.runnable === false) { console.warn('building shader failed, using fallback', cp.diagnostics.fragmentShader && cp.diagnostics.fragmentShader.log); if (City.kitMat) City.kitFail(); City.bmat.onBeforeCompile = () => { }; City.bmat.customProgramCacheKey = () => 'plain'; City.bmat.needsUpdate = true; } } catch (e) { } }

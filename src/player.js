@@ -171,12 +171,12 @@ const Player = {
       if (this.sliding) { const k = 0.9 + (this.sk('v3') ? 0.5 : 0); v.x = damp(v.x, 0, k, dt); v.z = damp(v.z, 0, k, dt); this.slideDrift(wish, wl, dt); }
       else if (brake && this.grounded) { const k = st.brake * 0.35; v.x = damp(v.x, 0, k * 0.2, dt); v.z = damp(v.z, 0, k * 0.2, dt); }
       else {
-        const grip = this.grounded ? (this.sprinting && hs > 30 ? st.grip : Math.max(8, st.grip * 2.2)) : 1.6; const tv = wish.clone().multiplyScalar(target);
+        const grip = this.grounded ? (this.sprinting && hs > 30 ? st.grip * 1.6 : Math.max(15, st.grip * 2.6)) : 2.4; const tv = wish.clone().multiplyScalar(target);
         // accelerate toward target; drift when changing direction at speed
         const diff = tv.clone().sub(v).setY(0); let dl = diff.length(); const maxAcc = (target > hs ? st.accel : st.brake) * dt * (this.grounded ? 1 : 0.4);
         const kk = 1 - Math.exp(-grip * dt); let step = diff.clone().multiplyScalar(Math.max(kk, 0)); if (target > hs && st.accel < 1e3) { const sl = step.length(); if (sl > maxAcc) step.multiplyScalar(maxAcc / sl); }
         if (this.tier() >= 4 && target > hs) { step = diff.clone().multiplyScalar(Math.min(1, 12 * dt)); }
-        v.x += step.x; v.z += step.z; if (wl < 0.05 && this.grounded) { v.x = damp(v.x, 0, 9, dt); v.z = damp(v.z, 0, 9, dt); }
+        v.x += step.x; v.z += step.z; if (wl < 0.05 && this.grounded) { v.x = damp(v.x, 0, 16, dt); v.z = damp(v.z, 0, 16, dt); }
         // drift sparks
         if (this.grounded && hs > 24 && wl > 0.1) { const lat = Math.abs(v.x * wish.z - v.z * wish.x) / Math.max(1, hs); if (lat > 0.5 && Math.random() < dt * 40) FX.spark(p.clone().add(new V3(0, 0.1, 0)), 0xffcc66, 2, 4, 0.12, 0.3); }
       }
@@ -265,10 +265,10 @@ const Player = {
     if (this.counterT > 0 && nearest) { this.counterStrike(nearest, st); return; }
     // speed punch
     const spdOK = this.speed > st.cap * 0.38 && this.sprinting && this.has('speedpunch') && this.en > 8; if (spdOK && !heavy) { this.speedPunch(st); return; }
-    if (heavy) { this.atkCd = 0.75; this.hum.a.atkKind = 3; this.hum.a.atkT = this.hum.a.atkDur = 0.7; this.fightFace = nearest ? this.fightFace : Cam.yaw; Timers.after(0.38, () => { this.meleeHit(3.6, 1.35, 30 * st.dmg, 'heavy', 9, 1.2); FX.ring(this.pos, 0xffaa44, 5, 0.4); FX.addShake(0.4); }); Snd.sfx('whoosh'); return; }
+    if (heavy) { this.atkCd = 0.75; this.hum.a.atkKind = 3; this.hum.a.atkT = this.hum.a.atkDur = 0.7; this.fightFace = nearest ? this.fightFace : Cam.yaw; Timers.after(0.2, () => { this.meleeHit(3.6, 1.35, 30 * st.dmg, 'heavy', 9, 1.2); FX.ring(this.pos, 0xffaa44, 5, 0.4); FX.addShake(0.4); }); Snd.sfx('whoosh'); return; }
     // light combo
     const maxC = this.sk('c2') ? 5 : 3; this.combo = (this.combo % maxC) + 1; this.comboT = 0.9; const kind = [0, 1, 2, 0, 4][this.combo - 1] ?? 0; this.hum.a.atkKind = kind; this.hum.a.atkT = this.hum.a.atkDur = 0.3; this.atkCd = 0.26; if (nearest && nearest.pos.distanceTo(this.pos) < 7) { const to = new V3().subVectors(nearest.pos, this.pos).setY(0); if (to.length() > 1.4) { to.normalize(); this.vel.x += to.x * 9; this.vel.z += to.z * 9; } }
-    Timers.after(0.1, () => { this.meleeHit(2.6, 1.0, (kind === 2 || this.combo >= 4 ? 16 : 11) * st.dmg, 'light', this.combo === maxC ? 7 : 2.5, this.combo === maxC ? 0.5 : 0); }); Snd.sfx('whoosh', 0.5);
+    Timers.after(0.05, () => { this.meleeHit(2.6, 1.0, (kind === 2 || this.combo >= 4 ? 16 : 11) * st.dmg, 'light', this.combo === maxC ? 7 : 2.5, this.combo === maxC ? 0.5 : 0); }); Snd.sfx('whoosh', 0.5);
   },
   meleeHit(range, half, dmg, kind, knock, stun) {
     const f = this.fightFace !== undefined && this.fightT > 0 ? this.fightFace : this.yaw; const fv = new V3(-Math.sin(f), 0, -Math.cos(f)); let hit = 0;

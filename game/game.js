@@ -2160,7 +2160,7 @@
       }
       if ((this._pc = (this._pc || 0) + dt) > 0.3 && City.props) {
         this._pc = 0;
-        const lo = Game.perfLight || Settings.quality === "low", far = lo ? 95 : Settings.quality === "medium" ? 150 : 240, f2 = far * far, cx = cam.position.x, cz = cam.position.z;
+        const lo = Game.perfLight || Settings.quality === "low", far = lo ? 120 : Settings.quality === "medium" ? 150 : 240, f2 = far * far, cx = cam.position.x, cz = cam.position.z;
         for (const p of City.props) {
           const m = p.mesh;
           if (!m) continue;
@@ -3626,7 +3626,7 @@
       if (Math.hypot(cx - W.last[0], cz - W.last[1]) < 20 && !this._winForce) return;
       this._winForce = false;
       W.last = [cx, cz];
-      const R = Game.perfLight ? 60 : 95;
+      const R = Game.perfLight ? 80 : 95;
       const near = this.blds.filter((b) => b._km && b.collide !== false && b.h > 7 && Math.abs(b.x - cx) < R + b.w && Math.abs(b.z - cz) < R + b.d).map((b) => [Math.hypot(b.x - cx, b.z - cz) - Math.max(b.w, b.d) * 0.5, b]).filter((q2) => q2[0] < R).sort((a, b) => a[0] - b[0]);
       const m = new T.Matrix4(), q = new Q4(), e = new T.Euler(), p = new V3(), s = new V3(1, 1, 1), col = new C3(), fsz = W.f.geometry.getAttribute("iSz"), gsz = W.g.geometry.getAttribute("iSz"), rnd2 = W.g.geometry.getAttribute("iRnd"), RY = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
       const GT = [[0.05, 0.09, 0.13], [0.04, 0.11, 0.1], [0.1, 0.085, 0.07], [0.03, 0.04, 0.06]];
@@ -5780,7 +5780,7 @@
           v.x = damp(v.x, 0, k * 0.2, dt);
           v.z = damp(v.z, 0, k * 0.2, dt);
         } else {
-          const grip = this.grounded ? this.sprinting && hs > 30 ? st.grip : Math.max(8, st.grip * 2.2) : 1.6;
+          const grip = this.grounded ? this.sprinting && hs > 30 ? st.grip * 1.6 : Math.max(15, st.grip * 2.6) : 2.4;
           const tv = wish.clone().multiplyScalar(target);
           const diff = tv.clone().sub(v).setY(0);
           let dl = diff.length();
@@ -5797,8 +5797,8 @@
           v.x += step.x;
           v.z += step.z;
           if (wl < 0.05 && this.grounded) {
-            v.x = damp(v.x, 0, 9, dt);
-            v.z = damp(v.z, 0, 9, dt);
+            v.x = damp(v.x, 0, 16, dt);
+            v.z = damp(v.z, 0, 16, dt);
           }
           if (this.grounded && hs > 24 && wl > 0.1) {
             const lat = Math.abs(v.x * wish.z - v.z * wish.x) / Math.max(1, hs);
@@ -6120,7 +6120,7 @@
         this.hum.a.atkKind = 3;
         this.hum.a.atkT = this.hum.a.atkDur = 0.7;
         this.fightFace = nearest ? this.fightFace : Cam.yaw;
-        Timers.after(0.38, () => {
+        Timers.after(0.2, () => {
           this.meleeHit(3.6, 1.35, 30 * st.dmg, "heavy", 9, 1.2);
           FX.ring(this.pos, 16755268, 5, 0.4);
           FX.addShake(0.4);
@@ -6143,7 +6143,7 @@
           this.vel.z += to.z * 9;
         }
       }
-      Timers.after(0.1, () => {
+      Timers.after(0.05, () => {
         this.meleeHit(2.6, 1, (kind === 2 || this.combo >= 4 ? 16 : 11) * st.dmg, "light", this.combo === maxC ? 7 : 2.5, this.combo === maxC ? 0.5 : 0);
       });
       Snd.sfx("whoosh", 0.5);
@@ -15167,7 +15167,7 @@
     applyQuality() {
       const q = Settings.quality;
       const r = this.renderer;
-      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === "low" ? 0.75 : 1));
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1));
       this.bloom.enabled = Settings.bloom && q !== "low";
       World.setQuality && World.setQuality(q);
       r.shadowMap.enabled = Settings.shadows;
@@ -15181,6 +15181,51 @@
       this.setMSAA(this.msaaFor());
       this.resize();
       if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active);
+    },
+    // Light mode: scene -> one half-float target (no MSAA/depth texture/bloom/AO) -> ONE cheap pass: edge anti-aliasing + tone mapping + soft vignette. Far cheaper than the full chain, much cleaner than raw output.
+    liteRender() {
+      const r = this.renderer, v = this._lv2 || (this._lv2 = new T.Vector2());
+      r.getDrawingBufferSize(v);
+      if (!this._lite) {
+        const rt = new T.WebGLRenderTarget(v.x, v.y, { type: T.HalfFloatType, depthBuffer: true, samples: 0 });
+        rt.texture.minFilter = rt.texture.magFilter = T.LinearFilter;
+        const g = new T.BufferGeometry();
+        g.setAttribute("position", new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+        const m = new T.ShaderMaterial({
+          depthTest: false,
+          depthWrite: false,
+          uniforms: { tD: { value: rt.texture }, uPx: { value: new T.Vector2(1 / v.x, 1 / v.y) }, uVig: { value: 0.22 } },
+          vertexShader: "varying vec2 vUv; void main(){ vUv=position.xy*0.5+0.5; gl_Position=vec4(position.xy,0.,1.); }",
+          fragmentShader: `uniform sampler2D tD; uniform vec2 uPx; uniform float uVig; varying vec2 vUv;
+          vec3 S(vec2 u){ return texture2D(tD,u).rgb; }
+          float L(vec3 c){ c=c/(1.+c); return dot(c,vec3(.299,.587,.114)); }
+          void main(){
+            vec3 m=S(vUv), nw=S(vUv+vec2(-1.,-1.)*uPx), ne=S(vUv+vec2(1.,-1.)*uPx), sw=S(vUv+vec2(-1.,1.)*uPx), se=S(vUv+vec2(1.,1.)*uPx);
+            float lm=L(m), lnw=L(nw), lne=L(ne), lsw=L(sw), lse=L(se), lmin=min(lm,min(min(lnw,lne),min(lsw,lse))), lmax=max(lm,max(max(lnw,lne),max(lsw,lse)));
+            vec2 d=vec2(-((lnw+lne)-(lsw+lse)),((lnw+lsw)-(lne+lse))); float dr=max((lnw+lne+lsw+lse)*.03125,.0078125); d=clamp(d/(min(abs(d.x),abs(d.y))+dr),-8.,8.)*uPx;
+            vec3 a=.5*(S(vUv+d*(1./3.-.5))+S(vUv+d*(2./3.-.5))), b=a*.5+.25*(S(vUv+d*-.5)+S(vUv+d*.5)); float lb=L(b);
+            vec3 col=(lb<lmin||lb>lmax)?a:b;
+            col*=1.-uVig*pow(length(vUv-.5)*1.25,2.2); col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.08);
+            gl_FragColor=vec4(col,1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`
+        });
+        const mesh = new T.Mesh(g, m);
+        mesh.frustumCulled = false;
+        const sc = new T.Scene();
+        sc.add(mesh);
+        this._lite = { rt, m, sc, cam: new T.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+      }
+      const L = this._lite;
+      if (L.rt.width !== v.x || L.rt.height !== v.y) {
+        L.rt.setSize(v.x, v.y);
+        L.m.uniforms.uPx.value.set(1 / v.x, 1 / v.y);
+      }
+      r.setRenderTarget(L.rt);
+      r.render(this.scene, this.camera);
+      r.setRenderTarget(null);
+      r.render(L.sc, L.cam);
     },
     msaaFor() {
       return Settings.perfLight || Settings.quality === "low" || Settings.quality === "medium" ? 2 : 4;
@@ -15354,15 +15399,25 @@
         this.fpsN = 0;
         const live = (G.state === "play" || G.state === "cutscene") && !this._noAdapt;
         if (live && Settings.adaptive !== false) {
-          const lo = this.fps < 55, hi = this.fps > 58.5 && (this._dynCool = (this._dynCool || 0) + 1) > 6;
-          this._dyn = this._dyn || 1;
-          const floor = this.perfLight ? 0.4 : 0.5;
-          const nd = lo ? Math.max(floor, this._dyn - (this.fps < 40 ? 0.12 : 0.06)) : hi ? Math.min(1, this._dyn + 0.03) : this._dyn;
-          if (lo) this._dynCool = 0;
-          if (Math.abs(nd - this._dyn) > 0.01) {
-            this._dyn = nd;
-            const q = Settings.quality;
-            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (q === "low" ? 0.75 : 1) * nd);
+          const steps = this.perfLight ? [1, 0.85, 0.72, 0.6, 0.5] : [1, 0.9, 0.8, 0.7, 0.6];
+          this._di = Math.min(this._di || 0, steps.length - 1);
+          this._loN = this.fps < 54 ? (this._loN || 0) + 1 : 0;
+          this._hiN = this.fps > 58.5 ? (this._hiN || 0) + 1 : 0;
+          let ch = false;
+          if (this._loN >= 2 && this._di < steps.length - 1) {
+            this._di++;
+            ch = true;
+            if (now - (this._lastUp || -99) < 30) this._blockUp = now + 120;
+          } else if (this._hiN >= 12 && this._di > 0 && now > (this._blockUp || 0)) {
+            this._di--;
+            ch = true;
+            this._lastUp = now;
+          }
+          if (ch) {
+            this._loN = 0;
+            this._hiN = 0;
+            this._dyn = steps[this._di];
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * this._dyn);
             this.composer.setPixelRatio(this.renderer.getPixelRatio());
             this.composer.setSize(innerWidth, innerHeight);
           }
@@ -15559,10 +15614,8 @@
         this._pvOK = true;
         this._pvSig = sig2;
       }
-      if (this.perfLight && !cr && !Settings.forcePost) {
-        this.renderer.setRenderTarget(null);
-        this.renderer.render(this.scene, this.camera);
-      } else this.composer.render(raw);
+      if (this.perfLight && !cr && !Settings.forcePost) this.liteRender();
+      else this.composer.render(raw);
       if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) {
         for (const m of REAL_MATS) {
           if (m.userData.chk) continue;
