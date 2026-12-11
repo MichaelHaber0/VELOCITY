@@ -36,7 +36,7 @@ run in this environment, N/A = not applicable.
 | 10 | UI skin | menu, HUD, pause, settings screenshots | PASS visually after fixing logo/button overlap |
 | 11 | First-person toy arms/legs | screenshot | PASS visually |
 
-Last full `npm run test:browser` (assets, save, interiors, input, limiter, anim, freeze, bench, transitions, 25 missions) on the final build of this round (after the multi-figure geometry-leak fix and the six gameplay toy props): **92 PASS / 0 FAIL, exit 0**, all 25 missions "no mission exceptions, no page errors". (An earlier run of the chain stopped at a flaky animation test that sampled the foot shuffle once at a random phase; the test now takes the peak over the turn and was repeated 6 times, 0.32–0.33 rad every time.)
+Last full `npm run test:browser` (assets, save, interiors, input, padnav, limiter, anim, freeze, bench, transitions, 25 missions) on the final build of this round (after the multi-figure geometry-leak fix and the six gameplay toy props and the gamepad menu navigation): **111 PASS / 0 FAIL, exit 0**, all 25 missions "no mission exceptions, no page errors". (An earlier run of the chain stopped at a flaky animation test that sampled the foot shuffle once at a random phase; the test now takes the peak over the turn and was repeated 6 times, 0.32–0.33 rad every time.)
 
 Page-error policy: every headless run listens for `pageerror` / `console.error`; the runs above
 reported none.
