@@ -30,3 +30,6 @@ On first launch the game reads the GPU name (WEBGL_debug_renderer_info). Old GeF
 
 ## Gore
 `src/gore.js`: blood spray droplets, persistent splatter decals (ground and walls), pools that spread under bodies, bleeding wounds, gibs and bone chunks on powerful finishers (speed punch, counter, storm, boom, lightning, heavy, dash, vortex, ~18% of others), screen blood when the player is hit. Pooled and instanced (one draw call each for decals and particles); halved on weak GPUs. Toggle in Settings ("Gore"). Not applied to robots/drones. Verified in headless Chromium screenshots only; not playtested on real hardware.
+
+## Light-mode render path
+With performance lighting on, the frame is rendered in a single pass straight to the screen (no post-processing chain, no half-float render target), the city draw distance is 650 m, and shaders are pre-compiled once at the menu. Visual cost: no AA, no speed blur/grade/vignette. Real frame rate on a GT 710 is still unmeasured; ~230 draw calls and ~0.9 M triangles per frame in the downtown test view are the proxies.

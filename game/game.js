@@ -3322,7 +3322,7 @@
     },
     // distance culling of building cells (on top of frustum culling); range shrinks with quality / performance lighting, and the fog is thickened to hide the cut
     kitDistCull(cp) {
-      const q = Settings.quality, far = Game.perfLight || q === "low" ? 1e3 : q === "medium" ? 1500 : q === "high" ? 2300 : 4e3;
+      const q = Settings.quality, far = Game.perfLight ? 650 : q === "low" ? 1e3 : q === "medium" ? 1500 : q === "high" ? 2300 : 4e3;
       for (const m of this.kitMeshes) {
         const s = m.boundingSphere;
         m.visible = !s || Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius < far;
@@ -15047,6 +15047,13 @@
     },
     // ---- states ----
     menu() {
+      if (!this._warm) {
+        this._warm = 1;
+        try {
+          this.renderer.compile(this.scene, this.camera);
+        } catch (e) {
+        }
+      }
       G.state = "menu";
       Player.setHero(false, true);
       Player.locked = true;
@@ -15382,7 +15389,10 @@
         this._pvOK = true;
         this._pvSig = sig2;
       }
-      this.composer.render(raw);
+      if (this.perfLight && !cr && !Settings.forcePost) {
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.scene, this.camera);
+      } else this.composer.render(raw);
       if (!cr && (this._rmN = (this._rmN || 0) + 1) % 20 === 0) {
         for (const m of REAL_MATS) {
           if (m.userData.chk) continue;
