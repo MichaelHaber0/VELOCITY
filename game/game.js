@@ -1618,6 +1618,19 @@
       this.waterMat = mat;
     },
     buildMountains() {
+      if (Assets.has("mountain_ring")) {
+        const m2 = Assets.make("mountain_ring", { shadow: false });
+        m2.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = false;
+            o.receiveShadow = false;
+            o.frustumCulled = false;
+          }
+        });
+        this.mountains = m2;
+        this.group.add(m2);
+        return;
+      }
       const g = new T.RingGeometry(1750, 3300, 96, 8, 0, TAU);
       g.rotateX(-Math.PI / 2);
       const p = g.attributes.position;
@@ -8827,7 +8840,7 @@
       st("news", 16, 4);
       hb(4, 5, 4, 0, 0, 0, IM("#10242e", 0.2, 0.8), true);
       this.deco(I, "wh_corepod", 0, 0, 0, {});
-      const core = new T.Mesh(new T.IcosahedronGeometry(1.2, 1), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(3), toneMapped: false }));
+      const core = Assets.has("reactor_core_blue") ? Assets.make("reactor_core_blue", { shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(1.2, 1), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(3), toneMapped: false }));
       core.position.set(0, 5.8, 0);
       I.g.add(core);
       I.core = core;
@@ -8852,11 +8865,11 @@
     dress_lab(I, box, am, wm, O, W, D, H, hb) {
       const m = IM("#9aa4ac", 0.4, 0.5), gl = new T.MeshBasicMaterial({ color: new C3(0.2, 0.55, 1).multiplyScalar(2), toneMapped: false });
       hb(10, 1, 10, 0, 0, -2, IM("#dde2e6", 0.5, 0.2));
-      const ring2 = new T.Mesh(new T.TorusGeometry(3.4, 0.35, 12, 40), gl);
+      const ring2 = Assets.has("reactor_ring") ? Assets.make("reactor_ring", { shadow: false }) : new T.Mesh(new T.TorusGeometry(3.4, 0.35, 12, 40), gl);
       ring2.position.set(0, 4, -2);
       I.g.add(ring2);
       I.ring = ring2;
-      const core = new T.Mesh(new T.SphereGeometry(1.1, 20, 14), new T.MeshBasicMaterial({ color: new C3(0.4, 0.8, 1).multiplyScalar(3), toneMapped: false }));
+      const core = Assets.has("reactor_core_blue") ? Assets.make("reactor_core_blue", { s: 0.9, shadow: false }) : new T.Mesh(new T.SphereGeometry(1.1, 20, 14), new T.MeshBasicMaterial({ color: new C3(0.4, 0.8, 1).multiplyScalar(3), toneMapped: false }));
       core.position.set(0, 4, -2);
       I.g.add(core);
       I.core = core;
@@ -8868,7 +8881,7 @@
     },
     dress_ruinlab(I, box, am, wm, O) {
       const gl = new T.MeshBasicMaterial({ color: new C3(1, 0.4, 0.15).multiplyScalar(2), toneMapped: false });
-      const core = new T.Mesh(new T.IcosahedronGeometry(1.3, 1), gl);
+      const core = Assets.has("reactor_core_orange") ? Assets.make("reactor_core_orange", { s: 1.08, shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(1.3, 1), gl);
       core.position.set(0, 3, -4);
       I.g.add(core);
       I.core = core;
@@ -9602,6 +9615,7 @@
       if (this.built) return;
       this.built = true;
       const rng = mulberry32(777);
+      const useShard = Assets.has("collect_shard");
       const geo2 = new T.OctahedronGeometry(0.45);
       const mat = new T.MeshBasicMaterial({ color: new C3(0.4, 0.9, 1).multiplyScalar(3), toneMapped: false });
       let n = 0, tries = 0;
@@ -9618,7 +9632,7 @@
         } else {
           y = groundHeight(x, z) + 1.2;
         }
-        const m = new T.Mesh(geo2, mat);
+        const m = useShard ? Assets.make("collect_shard", { shadow: false }) : new T.Mesh(geo2, mat);
         m.position.set(x, y, z);
         G.scene.add(m);
         this.list.push({ id: n, m, x, y, z });
@@ -9969,7 +9983,7 @@
         for (let i = 0; i < 4; i++) {
           const q = p.clone().add(v3(rnd(-45, 45), 1.6, rnd(-45, 45)));
           q.y = groundHeight(q.x, q.z) + 1.6;
-          const m = new T.Mesh(new T.IcosahedronGeometry(0.8, 1), new T.MeshBasicMaterial({ color: new C3(0.7, 0.5, 1).multiplyScalar(3), toneMapped: false }));
+          const m = Assets.has("anomaly_orb") ? Assets.make("anomaly_orb", { shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(0.8, 1), new T.MeshBasicMaterial({ color: new C3(0.7, 0.5, 1).multiplyScalar(3), toneMapped: false }));
           m.position.copy(q);
           G.scene.add(m);
           c.orbs.push(m);
@@ -11072,7 +11086,7 @@
           const base = World.pois.engine.pos.clone();
           const mats = new T.MeshBasicMaterial({ color: new C3(0.3, 0.7, 1).multiplyScalar(2.2), toneMapped: false });
           const mk = (x2, y2, z2, w, d) => {
-            const m = new T.Mesh(new T.BoxGeometry(w, 0.8, d), mats);
+            const m = Assets.has("field_plat_" + w) ? Assets.make("field_plat_" + w, { shadow: false }) : new T.Mesh(new T.BoxGeometry(w, 0.8, d), mats);
             m.position.set(x2, y2, z2);
             G.scene.add(m);
             const c = Col.box(x2, z2, w, d, y2 - 0.4, y2 + 0.4, { kind: "bld" });
@@ -11158,8 +11172,9 @@
           pts.forEach((p, i) => {
             const g = "m14_" + i;
             for (const t of ["merc", "merc", "enhanced", "drone"]) Foes.spawn(t, p.clone().add(v3(rnd(-10, 10), 0, rnd(-10, 10))), { group: g });
-            const mk = new T.Mesh(new T.CylinderGeometry(1.2, 1.5, 4, 12), new T.MeshBasicMaterial({ color: new C3(1, 0.85, 0.2).multiplyScalar(2.5), toneMapped: false }));
-            mk.position.copy(p).add(v3(0, 2, 0));
+            const gen = Assets.has("energy_generator");
+            const mk = gen ? Assets.make("energy_generator", { shadow: true }) : new T.Mesh(new T.CylinderGeometry(1.2, 1.5, 4, 12), new T.MeshBasicMaterial({ color: new C3(1, 0.85, 0.2).multiplyScalar(2.5), toneMapped: false }));
+            mk.position.copy(p).add(v3(0, gen ? 0 : 2, 0));
             G.scene.add(mk);
             const it = addI({ pos: p.clone().add(v3(0, 1.5, 0)), label: "Sabotage generator", radius: 4, enabled: () => Foes.countAlive(g) === 0, onUse: (o) => {
               Interact.remove(o);
@@ -14513,13 +14528,16 @@
       const rim2 = new T.DirectionalLight(16738874, 1.2);
       rim2.position.set(3, 1, -3);
       ps.add(rim2);
-      const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 1053724, roughness: 0.4, metalness: 0.7 }));
-      floor.rotation.x = -Math.PI / 2;
-      ps.add(floor);
-      const ring2 = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false }));
-      ring2.rotation.x = -Math.PI / 2;
-      ring2.position.y = 0.01;
-      ps.add(ring2);
+      if (Assets.has("creator_stage")) ps.add(Assets.make("creator_stage", { shadow: false }));
+      else {
+        const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 1053724, roughness: 0.4, metalness: 0.7 }));
+        floor.rotation.x = -Math.PI / 2;
+        ps.add(floor);
+        const ring2 = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false }));
+        ring2.rotation.x = -Math.PI / 2;
+        ring2.position.y = 0.01;
+        ps.add(ring2);
+      }
       this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
       addEventListener("resize", () => this.resize());
       this.resize();

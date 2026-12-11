@@ -248,6 +248,7 @@ const World = {
     this.waterMat = mat;
   },
   buildMountains() {
+    if (Assets.has('mountain_ring')) { const m = Assets.make('mountain_ring', { shadow: false }); m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } }); this.mountains = m; this.group.add(m); return; }
     const g = new T.RingGeometry(1750, 3300, 96, 8, 0, TAU); g.rotateX(-Math.PI / 2); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), f = (r - 1750) / 1550; const a = Math.atan2(z, x); p.setY(i, (Math.sin(a * 7) * 90 + Math.sin(a * 17 + 1) * 50 + Math.sin(a * 3) * 120 + 160) * Math.sin(Math.min(1, f * 2.2) * Math.PI * 0.5) * (f < 0.1 ? f * 10 : 1) - 8); }
     g.computeVertexNormals(); const m = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0x2c3a35, roughness: 1, flatShading: true })); this.mountains = m; this.group.add(m);
