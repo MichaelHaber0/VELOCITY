@@ -55,7 +55,7 @@ const BIND_LABELS = {
   dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
-  quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, flashing: true, music: 0.55, sfx: 0.85, subs: true,
+  quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
   difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },
@@ -4140,7 +4140,7 @@ const UI = {
   settingsMenu(back) {
     this.sub = 1; const S = Settings; const sel = (k, opts) => `<select data-k="${k}">${opts.map((o) => `<option ${S[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`; const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span>${(+S[k]).toFixed(2)}</span>`; const chk = (k) => `<input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}>`;
     const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Bloom ${chk('bloom')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Subtitles ${chk('subtitles')}</label></div><button data-a="back">Back</button></div>`, 'dark');
     const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (/quality|scale|bloom|shadows/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
   },
@@ -4223,11 +4223,12 @@ const UI = {
 // GAME: bootstrap, post-processing, main loop, state machine
 // ============================================================================
 const POST_SHADER = {
-  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvVP: { value: new T.Matrix4() }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvVP: { value: new T.Matrix4() }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uAO: { value: 0 }, uTanH: { value: 0.7 }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse, tDepth; uniform mat4 uInvVP, uPrevVP; uniform float uMB; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
+    uniform sampler2D tDiffuse, tDepth; uniform mat4 uInvVP, uPrevVP; uniform float uMB, uAO, uTanH; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+    float lz(vec2 q){ float d=texture2D(tDepth,q).r; return 2.*0.1*5000./(5000.1-(d*2.-1.)*4999.9); }
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
       if(uGlitch>0.01){ float g=step(0.985,h(vec2(floor(uv.y*40.),floor(uTime*8.)))); uv.x+=g*0.03*uGlitch; }
@@ -4240,6 +4241,17 @@ const POST_SHADER = {
       if(uMB>0.001){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
         float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
         if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
+      }
+      if(uAO>0.001){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
+        float d0=texture2D(tDepth,vUv).r;
+        if(d0<0.99995){ float z0=2.*0.1*5000./(5000.1-(d0*2.-1.)*4999.9);
+          float zl=lz(vUv-vec2(uTexel.x,0.)), zr=lz(vUv+vec2(uTexel.x,0.)), zu=lz(vUv+vec2(0.,uTexel.y)), zd=lz(vUv-vec2(0.,uTexel.y));
+          float gx=abs(zr-z0)<abs(z0-zl)?zr-z0:z0-zl; float gy=abs(zu-z0)<abs(z0-zd)?zu-z0:z0-zd;
+          float rw=1.1; vec2 ru=vec2(rw/(2.*z0*uTanH)/uAsp, rw/(2.*z0*uTanH)); ru=clamp(ru,uTexel*3.,vec2(0.07/uAsp,0.07));
+          vec2 px=gl_FragCoord.xy; float dith=mod(floor(px.x),4.)*4.+mod(floor(px.y),4.); dith=fract(dith*0.382+mod(floor(px.x)+floor(px.y)*2.,4.)*0.25); float ang=dith*6.2832; float cs=cos(ang), sn=sin(ang); float occ=0.;
+          for(int i=0;i<16;i++){ float fi=float(i); float rr=sqrt((fi+0.5)/16.); float a=fi*2.39996; vec2 o=vec2(cos(a),sin(a))*rr; o=vec2(o.x*cs-o.y*sn,o.x*sn+o.y*cs); vec2 t=o*ru/uTexel;
+            float zs=lz(vUv+o*ru); float ex=z0+gx*t.x+gy*t.y; float df=ex-zs; occ+=smoothstep(0.08,0.25,df)*(1.-smoothstep(0.7,2.4,df)); }
+          float ao=1.-occ/16.*1.2; col*=mix(1.,clamp(ao,0.4,1.),uAO*smoothstep(700.,150.,z0)); }
       }
       if(uQ>0.5){ // edge-aware AA + sharpen
         vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb, e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
@@ -4345,7 +4357,8 @@ const Game = {
       const cut = !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || (G.state !== 'play' && G.state !== 'cutscene' && G.state !== 'menu');
       u.uMB.value = cr || cut || !Settings.motion ? 0 : (Settings.mblur === undefined ? 0.6 : Settings.mblur);
       u.uPrevVP.value.copy(this._pvOK ? pv : vp); u.uInvVP.value.copy(vp).invert();
-      const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else u.uMB.value = 0;
+      u.uAO.value = cr || Settings.quality === 'low' || Settings.ao === false ? 0 : 0.7; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
+      const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else { u.uMB.value = 0; u.uAO.value = 0; }
       pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true;
     }
     this.composer.render(raw);
