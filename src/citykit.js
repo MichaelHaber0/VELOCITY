@@ -32,14 +32,17 @@ Object.assign(City, {
   kitDepth() { const dm = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); dm.onBeforeCompile = (sh) => this.kitDeform(sh, false); dm.customProgramCacheKey = () => 'kitdepth'; return dm; },
   kitBuildings(vis) {
     this.kitMat = this.makeBuildingMaterial(true); this.kitMat.customProgramCacheKey = () => 'kitbld'; this.kitMeshes = []; const dm = this.kitDepth();
-    const groups = new Map(); for (const b of vis) { const k = this.archetype(b); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
+    // one instanced mesh per (archetype, 400 m cell) so the GPU work for buildings behind the camera / outside the shadow frustum is skipped
+    const CELL = 400, groups = new Map(); for (const b of vis) { const k = this.archetype(b) + '|' + Math.floor(b.x / CELL) + '|' + Math.floor(b.z / CELL); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
     const m = new T.Matrix4(), q = new Q4(), p = new V3(), s = new V3(1, 1, 1);
-    for (const [k, arr] of groups) {
-      const n = arr.length, geo = this.kitGeo(k), sz = new Float32Array(n * 3), info = new Float32Array(n * 4), mesh = new T.InstancedMesh(geo, this.kitMat, n);
-      arr.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); sz.set([b.w, b.h, b.d], i * 3); info.set([b.style, b.seed, b.ruinF, b.kind || 0], i * 4); });
+    for (const [key, arr] of groups) {
+      const k = key.split('|')[0];
+      const n = arr.length, geo = this.kitGeo(k), sz = new Float32Array(n * 3), info = new Float32Array(n * 4), mesh = new T.InstancedMesh(geo, this.kitMat, n), bx = new T.Box3();
+      arr.forEach((b, i) => { m.compose(p.set(b.x, b.y, b.z), q, s); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new C3(b.color)); sz.set([b.w, b.h, b.d], i * 3); info.set([b.style, b.seed, b.ruinF, b.kind || 0], i * 4); bx.expandByPoint(p.set(b.x - b.w / 2 - 3, b.y - 3, b.z - b.d / 2 - 3)); bx.expandByPoint(p.set(b.x + b.w / 2 + 3, b.y + b.h + 14, b.z + b.d / 2 + 3)); });
       geo.setAttribute('iSz', new T.InstancedBufferAttribute(sz, 3)); geo.setAttribute('iInfo', new T.InstancedBufferAttribute(info, 4)); const win = new T.InstancedBufferAttribute(new Float32Array(n), 1); win.setUsage(T.DynamicDrawUsage); geo.setAttribute('iWin', win);
       arr.forEach((b, i) => { b._km = mesh; b._ki = i; });
-      mesh.customDepthMaterial = dm; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'kit_' + k; this.group.add(mesh); this.kitMeshes.push(mesh);
+      mesh.boundingSphere = bx.getBoundingSphere(new T.Sphere());  // the vertex shader stretches the unit kit to each building's size, so the default sphere would be wrong
+      mesh.customDepthMaterial = dm; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = true; mesh.name = 'kit_' + k; this.group.add(mesh); this.kitMeshes.push(mesh);
     }
   },
   kitFail() { // shader unusable: go back to the plain instanced boxes

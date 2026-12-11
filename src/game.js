@@ -112,7 +112,7 @@ const Game = {
     UI.hotkeys();
     const st = G.state;
     if (st === 'play' || st === 'cutscene') {
-      Timers.update(dt, raw); if (!Cinema.active) G.prog.playtime += raw; Cinema.update(dt, raw); Player.update(raw); Cam.update(raw, Player);
+      Timers.update(dt, raw); if (!Cinema.active) G.prog.playtime += raw; Cinema.update(dt, raw); Player.update(raw); Cam.update(raw, Player); FPV.update(raw);
       Foes.update(dt); Proj.update(dt); Tele.update(dt); Tornadoes.update(dt); Pickups.update(dt); NPCs.update(dt); Cars.update(dt); Train.update(dt); Interact.update(dt); Interiors.update(dt); if (!Cinema.active) Missions.update(dt, raw); Police.update && Police.update(dt);
       World.update(dt, this.camera, Player); FX.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
       UI.update(raw);
@@ -124,6 +124,7 @@ const Game = {
     Input.endFrame && Input.endFrame();
   },
   render(raw) {
+    if (FPV.g && FPV.g.visible && !Cam.fp) { FPV.g.visible = false; FPV.shadow.visible = false; }
     const u = this.post.uniforms; const P = Player; const st = G.state; const cr = st === 'creator';
     const sp = (st === 'play' || st === 'cutscene') && P.hero ? P.speedN : 0; u.uSpeed.value = damp(u.uSpeed.value, clamp((sp - 0.35) / 0.65, 0, 1) * (Settings.motion ? 1 : 0.3), 8, raw); u.uVision.value = damp(u.uVision.value, P.vision ? 1 : 0, 10, raw);
     G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6); u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === 'play' ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
@@ -134,12 +135,12 @@ const Game = {
     { // camera motion blur uniforms (skipped on camera cuts / in the creator)
       const cam = this.camera; cam.updateMatrixWorld(); const vp = this._vp || (this._vp = new T.Matrix4()), pv = this._pvp || (this._pvp = new T.Matrix4()), pp = this._pcp || (this._pcp = new T.Vector3()), pq = this._pcq || (this._pcq = new T.Quaternion());
       vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
-      const cut = !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || (G.state !== 'play' && G.state !== 'cutscene' && G.state !== 'menu');
+      const sig2 = G.state + (Cam.override ? 'o' : '') + (Cam.lookOverride ? 'l' : ''); const cut = sig2 !== this._pvSig || !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || (G.state !== 'play' && G.state !== 'cutscene' && G.state !== 'menu');
       u.uMB.value = cr || cut || !Settings.motion ? 0 : (Settings.mblur === undefined ? 0.6 : Settings.mblur);
       u.uPrevVP.value.copy(this._pvOK ? pv : vp); u.uInvVP.value.copy(vp).invert();
       u.uAO.value = cr || Settings.quality === 'low' || Settings.ao === false ? 0 : 0.7; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
       const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else { u.uMB.value = 0; u.uAO.value = 0; }
-      pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true;
+      pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true; this._pvSig = sig2;
     }
     this.composer.render(raw);
     // one-time safety net: if the detailed building shader fails to compile on this GPU, fall back to the plain material so buildings never vanish

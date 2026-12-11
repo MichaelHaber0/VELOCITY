@@ -7,6 +7,7 @@ citykit.js
 bodydata.js
 character.js
 player.js
+fpview.js
 enemies.js
 bosses.js
 npc.js

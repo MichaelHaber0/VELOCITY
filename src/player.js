@@ -8,7 +8,7 @@ const TIERS = [
   { name: 'Legendary', cap: 205, mph: 38350, accel: 1e4 }, { name: 'Velocity Master', cap: 245, mph: 0, accel: 1e4 },
 ];
 const Cam = {
-  yaw: 0, pitch: 0.15, pos: new V3(), dir: new V3(0, 0, -1), dist: 6, fp: false, shakeV: new V3(), tgt: new V3(), override: null, fov: 70, roll: 0, lookOverride: null,
+  yaw: 0, pitch: 0.15, pos: new V3(), dir: new V3(0, 0, -1), dist: 6, shakeV: new V3(), tgt: new V3(), override: null, fov: 70, roll: 0, lookOverride: null,
   update(dt, P) {
     const cam = G.camera, m = Input.mouse;
     if (G.state === 'play' && !P.locked) {
@@ -26,7 +26,15 @@ const Cam = {
     this.dir.copy(fwd);
     if (this.override) { cam.position.copy(this.override.pos); cam.lookAt(this.override.look); if (this.override.roll) cam.rotateZ(this.override.roll); this.pos.copy(cam.position); return; }
     let pos;
-    if (this.fp) { pos = new V3(P.pos.x, P.pos.y + (P.sliding ? 0.7 : 1.62), P.pos.z).addScaledVector(fwd, 0.15); }
+    if (this.fp) {
+      // smoothed eye: crouch/slide blend, step-up smoothing, walking bob, landing dip, strafe lean
+      const eyeT = P.sliding ? 0.75 : 1.62; if (this._eye === undefined || P.justTeleported) { this._eye = eyeT; this._py = P.pos.y; this.bobPh = 0; this.dip = 0; this.lean = 0; }
+      this._eye = damp(this._eye, eyeT, P.sliding ? 18 : 9, dt); this._py = P.grounded && Math.abs(P.pos.y - this._py) < 1.2 ? damp(this._py, P.pos.y, 28, dt) : P.pos.y;
+      const gs = P.grounded && !P.swim ? Math.min(1, P.speed / 6) * (P.speed > 22 ? Math.max(0, 1 - (P.speed - 22) / 18) : 1) : 0; this.bobPh += dt * (6 + Math.min(P.speed, 14) * 0.55) * (gs > 0.05 ? 1 : 0);
+      const bobY = Math.sin(this.bobPh * 2) * 0.032 * gs, bobX = Math.cos(this.bobPh) * 0.024 * gs; this.dip = damp(this.dip || 0, 0, 7, dt);
+      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw); const strafe = P.vel.x * rx + P.vel.z * rz; this.lean = damp(this.lean || 0, clamp(strafe * 0.0018, -0.045, 0.045), 8, dt);
+      pos = new V3(P.pos.x + rx * bobX, this._py + this._eye - (this._py === P.pos.y ? 0 : 0) - this.dip + bobY, P.pos.z + rz * bobX).addScaledVector(fwd, 0.15); this.fpLean = this.lean;
+    }
     else {
       const want = 5.2 + sN * 3.4 + (P.vision ? -1 : 0), back = fwd.clone().multiplyScalar(-1); const right = new V3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const origin = tgt.clone().addScaledVector(right, 0.7 * Math.min(1, want / 5));
       let d = want; const hitD = Col.ray(origin.x, origin.y, origin.z, back.x, back.y, back.z, want + 0.5, (b) => b.kind === 'rail' || b.noBlock); if (hitD >= 0) d = Math.max(0.6, hitD - 0.4);
@@ -37,9 +45,12 @@ const Cam = {
     if (!this.pos.lengthSq() || P.justTeleported) this.pos.copy(pos); else this.pos.lerp(pos, 1 - Math.exp(-(this.fp ? 60 : 18 + sN * 20) * dt));
     cam.position.copy(this.pos);
     if (FX.shake > 0.001) { const s = FX.shake * 0.35; cam.position.x += rnd(-s, s); cam.position.y += rnd(-s, s); cam.position.z += rnd(-s, s); }
-    const look = this.lookOverride || cam.position.clone().add(fwd); cam.lookAt(look); this.roll = damp(this.roll, P.mode === 'dodge' ? P.dodgeSide * 0.12 : (P.sliding ? 0.05 : 0), 8, dt); cam.rotateZ(this.roll + (P.mode === 'crash' ? Math.sin(G.time * 30) * 0.05 : 0));
+    const look = this.lookOverride || cam.position.clone().add(fwd); cam.lookAt(look); this.roll = damp(this.roll, P.mode === 'dodge' ? P.dodgeSide * 0.12 : (P.sliding ? 0.05 : 0), 8, dt); cam.rotateZ(this.roll + (this.fp ? -(this.fpLean || 0) : 0) + (P.mode === 'crash' ? Math.sin(G.time * 30) * 0.05 : 0));
   },
 };
+
+// First person is the normal play view; any cutscene, cinematic or scripted camera override switches to the full third-person body.
+Object.defineProperty(Cam, 'fp', { get() { return G.state === 'play' && !this.override && !this.lookOverride; }, set(v) {} });
 
 const Player = {
   pos: new V3(0, 0, 0), vel: new V3(), yaw: 0, hum: null, hero: false, mode: 'normal', grounded: true, speed: 0, speedN: 0, throttle: 1, sprinting: false, sliding: false,
@@ -115,7 +126,6 @@ const Player = {
   },
   abilityInput(st) {
     const hero = this.hero; const cdm = st.cdMul;
-    if (Input.pressed('view')) { Cam.fp = !Cam.fp; this.hum.group.visible = !Cam.fp; }
     if (Input.pressed('jump')) this.jumpReq = 0.12;
     if (Input.pressed('dodge') && hero && this.dodgeCd <= 0 && !this.sliding) this.startDodge(st);
     if (Input.mouse.lp) this.attack(st, false); if (Input.mouse.rp) this.attack(st, true);
@@ -201,12 +211,12 @@ const Player = {
     this.speed = Math.hypot(v.x, v.z); this.speedN = hero ? clamp(this.speed / st.cap, 0, 1) : clamp(this.speed / 12, 0, 0.5);
     if (this.speed > 1) this.yawTarget = Math.atan2(-v.x, -v.z);
     // facing
-    if (this.fightT > 0 && this.fightFace !== undefined && this.speed < 18) this.yaw = dampAng(this.yaw, this.fightFace, 14, dt); else if (this.speed > 0.8 && this.mode !== 'dodge') this.yaw = dampAng(this.yaw, this.yawTarget, this.sprinting ? 10 : 14, dt); else if (inp && (Input.mouse.l || Input.mouse.r)) this.yaw = dampAng(this.yaw, Cam.yaw, 14, dt);
+    if (Cam.fp) this.yaw = Cam.yaw; else if (this.fightT > 0 && this.fightFace !== undefined && this.speed < 18) this.yaw = dampAng(this.yaw, this.fightFace, 14, dt); else if (this.speed > 0.8 && this.mode !== 'dodge') this.yaw = dampAng(this.yaw, this.yawTarget, this.sprinting ? 10 : 14, dt); else if (inp && (Input.mouse.l || Input.mouse.r)) this.yaw = dampAng(this.yaw, Cam.yaw, 14, dt);
     // sonic boom
     const mph = this.mph(); if (hero && this.prevMph < 767 && mph >= 767 && this.tier() >= 3) { this.boom(); } this.prevMph = mph;
   },
   slideDrift(wish, wl, dt) { if (wl > 0.1) { const v = this.vel, s = Math.hypot(v.x, v.z); const nx = damp(v.x, wish.x * s, 1.2, dt), nz = damp(v.z, wish.z * s, 1.2, dt); const l = Math.hypot(nx, nz) || 1; v.x = nx / l * s; v.z = nz / l * s; } if (Math.random() < dt * 60) FX.spark(this.pos.clone().add(new V3(0, 0.1, 0)), 0xffd080, 2, 5, 0.12, 0.35); },
-  land(spd) { Snd.sfx('land', clamp(spd / 40, 0.3, 1)); if (spd > 26) { FX.ring(this.pos, 0xffffff, clamp(spd / 6, 3, 9), 0.5); FX.debris(this.pos, 0x888888, 12); FX.addShake(clamp(spd / 80, 0.1, 0.5)); if (spd > 60 && !this.hero) this.hurt(spd * 0.2, null, 'fall', { cap: true }); } },
+  land(spd) { Cam.dip = Math.min(0.3, spd * 0.011); Snd.sfx('land', clamp(spd / 40, 0.3, 1)); if (spd > 26) { FX.ring(this.pos, 0xffffff, clamp(spd / 6, 3, 9), 0.5); FX.debris(this.pos, 0x888888, 12); FX.addShake(clamp(spd / 80, 0.1, 0.5)); if (spd > 60 && !this.hero) this.hurt(spd * 0.2, null, 'fall', { cap: true }); } },
   wallContact(r, hs, wish, wl, inp, st) {
     const v = this.vel; const n = new V3(r.nx, 0, r.nz); const vd = new V3(v.x, 0, v.z); const sp = vd.length();
     // velocity into wall component
