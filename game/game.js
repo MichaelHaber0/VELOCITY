@@ -1617,7 +1617,7 @@
     sound(p, v) {
       if (this.sndT > 0) return;
       this.sndT = 0.08;
-      if (typeof Snd.debris === "function") Snd.debris(p, v);
+      if (typeof Snd.debris === "function") Snd.debris(Math.max(1, Math.round(v * 30)), p, 0.25 + 0.5 * v);
       else Snd.sfx("land", 0.25 + v * 0.4);
     },
     update(dt) {

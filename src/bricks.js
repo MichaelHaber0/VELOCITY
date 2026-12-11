@@ -52,7 +52,7 @@ const Bricks = {
     for (let k = 0; k < n; k++) { const a = rnd(0, TAU), r = rnd(1.4, 3.2), i = this.spawn(p.x + Math.cos(a) * r, p.y + rnd(0.2, 2.6), p.z + Math.sin(a) * r, 0, 0, 0, color, k, size, dur + 0.2); const i3 = i * 3; this.st[i] = 3; this.tgt[i3] = p.x + rnd(-0.25, 0.25); this.tgt[i3 + 1] = p.y + h + rnd(-0.5, 0.5); this.tgt[i3 + 2] = p.z + rnd(-0.25, 0.25); this.v[i3] = this.px[i3]; this.v[i3 + 1] = this.px[i3 + 1]; this.v[i3 + 2] = this.px[i3 + 2]; this.life[i * 2 + 1] = dur + 0.2; }
     this.sound(p, 0.35);
   },
-  sound(p, v) { if (this.sndT > 0) return; this.sndT = 0.08; if (typeof Snd.debris === 'function') Snd.debris(p, v); else Snd.sfx('land', 0.25 + v * 0.4); },
+  sound(p, v) { if (this.sndT > 0) return; this.sndT = 0.08; if (typeof Snd.debris === 'function') Snd.debris(Math.max(1, Math.round(v * 30)), p, 0.25 + 0.5 * v); else Snd.sfx('land', 0.25 + v * 0.4); },
   update(dt) {
     if (!this.ready) return; this.sndT -= dt; const m = this.mesh, d = this.dummy; let dirty = false, act = 0, clicks = 0;
     for (let i = 0; i < this.total; i++) {
