@@ -2873,7 +2873,8 @@
           this.tfw.push(w);
         }
       }
-      this.lampF = Assets.has("street_lamp_01") ? Assets.field("street_lamp_01", { shadow: false, range: 330, cell: 160 }) : null;
+      const TOYN = (n) => Settings.toy !== false && Assets.has("toy_" + n) ? "toy_" + n : n;
+      this.lampF = Assets.has("street_lamp_01") ? Assets.field(TOYN("street_lamp_01"), { shadow: false, range: 330, cell: 160 }) : null;
     },
     buildAssets() {
       for (const f of this.tf) Assets.build(f, this.group);
@@ -3443,7 +3444,8 @@
       const keep = [];
       for (const p of this.props) {
         const am = AM[p.kind];
-        const pick2 = am && am.filter((a) => Assets.has(a[0]));
+        const toyN = (n) => Settings.toy !== false && Assets.has("toy_" + n) ? "toy_" + n : n;
+        const pick2 = am && am.map((a) => [toyN(a[0]), a[1]]).filter((a) => Assets.has(a[0]));
         let m, w, d, hh;
         if (pick2 && pick2.length) {
           const a = pick2[Math.floor(this.r() * pick2.length)];

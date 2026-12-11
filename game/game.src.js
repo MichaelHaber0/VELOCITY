@@ -1187,7 +1187,7 @@ const City = {
   initAssets() {
     this.tf = []; this.tfw = []; const sp = [['tree_a', 0.9, 0.3], ['tree_b', 0.8, 0.25], ['tree_c', 1.0, 0.15], ['tree_jac', 0.9, 0.1], ['tree_pine', 0.75, 0.12], ['tree_pine2', 1.0, 0.08]];
     for (const [n0, sc, w] of sp) { const n = (Settings.toy !== false && Assets.has('toy_' + n0)) ? 'toy_' + n0 : n0; if (Assets.has(n)) { const f = Assets.field(n, { shadow: true, range: 380, cell: 160 }); f.sc = sc; this.tf.push(f); this.tfw.push(w); } }
-    this.lampF = Assets.has('street_lamp_01') ? Assets.field('street_lamp_01', { shadow: false, range: 330, cell: 160 }) : null;
+    const TOYN = (n) => ((Settings.toy !== false && Assets.has('toy_' + n)) ? 'toy_' + n : n); this.lampF = Assets.has('street_lamp_01') ? Assets.field(TOYN('street_lamp_01'), { shadow: false, range: 330, cell: 160 }) : null;
   },
   buildAssets() { for (const f of this.tf) Assets.build(f, this.group); if (this.lampF) Assets.build(this.lampF, this.group); try { this.lampPools(); } catch (e) { console.warn('lamp pools', e); } },
   // warm light pools under street lamps (additive soft discs, faded in at night): grounds the lamps and lights the empty asphalt
@@ -1371,7 +1371,7 @@ const City = {
       cone: [['traffic_cone', 1.0]], hydrant: [['fire_hydrant_a', 1.0], ['fire_hydrant_b', 1.0]], bollard: [['bollard', 1.0]], meter: [['parking_meter', 1.0]], news: [['news_box', 1.0]], bag: [['trashbag', 1.2]], mailbox: [['mailbox', 1]], dumpster: [['dumpster', 1]], planter: [['planter', 1]], signpole: [['sign_pole', 1]], bikerack: [['bike_rack', 1]], vending: [['vending', 1]], phone: [['phone_booth', 1]], busstop: [['bus_stop', 1]] };
     const keep = [];
     for (const p of this.props) {
-      const am = AM[p.kind]; const pick = am && am.filter((a) => Assets.has(a[0])); let m, w, d, hh;
+      const am = AM[p.kind]; const toyN = (n) => ((Settings.toy !== false && Assets.has('toy_' + n)) ? 'toy_' + n : n); const pick = am && am.map((a) => [toyN(a[0]), a[1]]).filter((a) => Assets.has(a[0])); let m, w, d, hh;
       if (pick && pick.length) { const a = pick[Math.floor(this.r() * pick.length)]; m = Assets.make(a[0], { s: a[1] }); const sz = m.userData.size; w = sz.x; d = sz.z; hh = sz.y; m.position.set(p.x, p.y, p.z); }
       else if (geo[p.kind]) { m = new T.Mesh(geo[p.kind], new T.MeshStandardMaterial({ color: colr[p.kind], roughness: 0.8 })); const h = p.kind === 'cone' ? 0.4 : p.kind === 'bench' ? 0.4 : p.kind === 'barrel' ? 0.5 : p.kind === 'bin' ? 0.45 : 0.5; m.position.set(p.x, p.y + h, p.z); m.castShadow = true; w = p.kind === 'bench' ? 1.8 : 1; d = p.kind === 'bench' ? 0.7 : 1; hh = h * 2; }
       else continue;
