@@ -18,6 +18,7 @@ PAL = dict(
     brown=((0.36, 0.22, 0.12), 0.6, 0), screen=((0.35, 0.85, 1.0), 0.2, 1), amber=((1.0, 0.62, 0.12), 0.3, 1), neon=((0.2, 0.95, 0.95), 0.3, 1),
     mint=((0.62, 0.86, 0.76), 0.4, 0), teal=((0.1, 0.55, 0.6), 0.4, 0), rubber=((0.07, 0.07, 0.08), 0.8, 0), rust=((0.55, 0.28, 0.12), 0.7, 0),
     ledg=((0.2, 1.0, 0.3), 0.3, 1), ledr=((1.0, 0.15, 0.1), 0.3, 1),
+    greenled=((1.0, 0.82, 0.2), 0.3, 1), violet=((0.62, 0.38, 1.0), 0.3, 1),  # 'greenled' is re-tinted per quest by NPCs.beacon
 )
 
 
@@ -835,6 +836,110 @@ SPECS3 = {
     'toy_portable_searchlight': searchlight, 'toy_portable_welding_cart': welding_cart, 'toy_barrel_stove': barrel_stove,
 }
 SPECS.update(SPECS3)
+
+
+# ---- gameplay props (4th batch): centred models keep the original model's bbox and origin --------------------------------------------
+def rbox(p, key, cx, cy, cz, w, h, d, ang, bevel=0.04):
+    """box w (tangential x) h (radial y) d (z) rotated about z by ang, centred at (cx,cy,cz) - used for the ring segments"""
+    t = bmesh.new()
+    r = bmesh.ops.create_cube(t, size=1.0)
+    for v in r['verts']:
+        v.co.x *= w
+        v.co.y *= h
+        v.co.z *= d
+    bevel_sharp(t, min(bevel, min(w, h, d) * 0.4), 2)
+    bmesh.ops.rotate(t, cent=(0, 0, 0), matrix=Matrix.Rotation(ang, 3, 'Z'), verts=t.verts[:])
+    bmesh.ops.translate(t, vec=(cx, cy, cz), verts=t.verts[:])
+    merge_into(p.bm(key), t)
+
+
+def shard():  # 0.98 x 1.0 x 0.98 centred on the origin: glowing hex gem on a stud
+    p = Prop()
+    p.disc('neon', 0, -0.5, 0, 0.06, 0.45, 0.42, 6, 0.03)
+    p.disc('neon', 0, -0.08, 0, 0.45, 0.34, 0.3, 6, 0.03)
+    p.disc('white', 0, 0.22, 0, 0.3, 0.3, 0.1, 6, 0.02)
+    p.stud('white', 0, 0.32, 0, 0.17, 0.18)
+    return p
+
+
+def race_gate():  # faces +z, centred, ring outer radius ~5.3, depth ~1.0 (orig bbox 10.64 x 10.64 x 1.01)
+    p = Prop()
+    n, R = 24, 4.95
+    L = 2 * R * math.tan(math.pi / n) * 0.96
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        cx, cy = R * math.cos(a), R * math.sin(a)
+        key = 'green' if i % 2 == 0 else 'ledg'
+        rbox(p, key, cx, cy, 0, L, 0.7, 0.9, a - math.pi / 2)
+    for i in range(0, n, 2):  # round studs facing the viewer on the solid bricks
+        a = 2 * math.pi * i / n
+        p.plate('white', R * math.cos(a), R * math.sin(a), 0.49, 0.2, 0.14, 12)
+    return p
+
+
+def beacon():  # ~1.09 x 1.12 x 1.03 floating marker diamond; the 'greenled' material is re-tinted per objective
+    p = Prop()
+    p.disc('greenled', 0, -0.56, 0, 0.03, 0.5, 0.5, 4, 0.02)
+    p.disc('greenled', 0, -0.06, 0, 0.5, 0.03, 0.5, 4, 0.02)
+    p.disc('white', 0, -0.13, 0, 0.55, 0.55, 0.12, 4, 0.02)
+    p.stud('white', 0, 0.44, 0, 0.07, 0.12)
+    return p
+
+
+def drone():  # 1.78 x 1.19 x 1.78 centred ~y 0.07: plus-shaped frame, four rotors, red eye at +z
+    p = Prop()
+    p.box('dark', 0, -0.2, 0, 0.62, 0.46, 0.62, 0.07)
+    p.box('dark', 0, -0.05, 0, 1.2, 0.1, 0.16, 0.03)
+    p.box('dark', 0, -0.05, 0, 0.16, 0.1, 1.2, 0.03)
+    for sx, sz in ((0.6, 0), (-0.6, 0), (0, 0.6), (0, -0.6)):
+        p.box('dark', sx, -0.12, sz, 0.12, 0.2, 0.12, 0.02)
+        p.disc('steel', sx, 0.08, sz, 0.29, 0.29, 0.05, 16, 0.02)
+        p.stud('yellow', sx, 0.13, sz, 0.06, 0.07)
+    p.box('yellow', 0, -0.2, 0, 0.66, 0.1, 0.66, 0.03)
+    p.disc('dark', 0, 0.26, 0, 0.2, 0.14, 0.4, 10, 0.03)
+    p.stud('red', 0, 0.62, 0, 0.05, 0.05)
+    p.box('ledr', 0, -0.13, 0.31, 0.3, 0.14, 0.05, 0.02)
+    for sx in (-0.22, 0.22):
+        p.box('steel', sx, -0.525, 0, 0.07, 0.07, 0.62, 0.02)
+        p.box('steel', sx, -0.46, 0.22, 0.05, 0.28, 0.05, 0.01)
+        p.box('steel', sx, -0.46, -0.22, 0.05, 0.28, 0.05, 0.01)
+    return p
+
+
+def metro():  # 3.56 x 3.75 x 14.18, centred ~y 1.48 (bottom at about -0.39), long axis z
+    p = Prop()
+    p.box('dark', 0, -0.39, 0, 2.6, 0.74, 12.4, 0.05)
+    for z in (-4.6, 4.6):
+        for sx in (-1.3, 1.3):
+            p.disc('rubber', sx, -0.39, z, 0.42, 0.42, 0.3, 14, 0.03)
+    p.box('red', 0, 0.35, 0, 3.4, 1.55, 14.1, 0.1)
+    p.box('white', 0, 0.85, 0, 3.46, 0.14, 14.16, 0.04)
+    for sx in (-1.745, 1.745):
+        p.box('glass', sx, 1.45, 0, 0.06, 1.0, 12.8, 0.02)
+    for z in (-6.8, -2.3, 2.3, 6.8):
+        p.box('white', 0, 1.4, z, 3.5, 1.1, 0.16, 0.03)
+    p.box('white', 0, 2.5, 0, 3.4, 0.55, 14.1, 0.1)
+    p.box('dark', 0, 2.95, 0, 3.0, 0.3, 13.6, 0.08)
+    p.studs('yellow', -1.25, 1.25, -6.4, 6.4, 3.1, 3, 10, 0.2, 0.11)
+    p.box('ledr', 0, 1.75, -7.06, 1.6, 0.3, 0.05, 0.02)
+    p.box('ledg', 0, 1.75, 7.06, 1.6, 0.3, 0.05, 0.02)
+    return p
+
+
+def orb():  # 1.74 x 1.67 x 1.67 centred: glowing studded sphere
+    p = Prop()
+    p.disc('violet', 0, -0.83, 0, 0.25, 0.8, 0.45, 12, 0.03)
+    p.disc('violet', 0, -0.38, 0, 0.8, 0.8, 0.76, 12, 0.03)
+    p.disc('violet', 0, 0.38, 0, 0.8, 0.28, 0.45, 12, 0.03)
+    for a in range(0, 360, 60):
+        r = math.radians(a)
+        p.stud('white', 0.8 * math.cos(r), -0.05, 0.8 * math.sin(r), 0.12, 0.1)
+    p.stud('white', 0, 0.8, 0, 0.14, 0.04)
+    return p
+
+
+SPECS4 = {'toy_collect_shard': shard, 'toy_race_gate': race_gate, 'toy_quest_beacon': beacon, 'toy_drone_unit': drone, 'toy_metro_car': metro, 'toy_anomaly_orb': orb}
+SPECS.update(SPECS4)
 
 
 def finish(name, p):

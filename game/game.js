@@ -1771,6 +1771,10 @@
     has(n) {
       return !!this.defs[n];
     },
+    tn(n) {
+      return Settings.toy !== false && this.has("toy_" + n) ? "toy_" + n : n;
+    },
+    // brick-toy variant of a model when it exists and the style is on
     // one standalone copy (shared geometry/materials); h = target height in metres, s = uniform scale
     make(n, o = {}) {
       const d = this.defs[n];
@@ -7991,7 +7995,7 @@
     },
     droneMesh() {
       if (Assets.has("drone_unit")) {
-        const m = Assets.make("drone_unit", { s: 1.05 });
+        const m = Assets.make(Assets.tn("drone_unit"), { s: 1.05 });
         const w = new T.Group();
         w.add(m);
         return w;
@@ -9480,7 +9484,7 @@
     beacon(pos, color = 16765498, h = 2.6) {
       const g = new T.Group();
       if (Assets.has("quest_beacon")) {
-        const bm = Assets.make("quest_beacon", { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false });
+        const bm = Assets.make(Assets.tn("quest_beacon"), { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false });
         bm.traverse((o) => {
           if (o.isMesh && /greenled/.test(o.material.name || "")) o.material = tm;
         });
@@ -10083,7 +10087,7 @@
       for (let i = 0; i < 4; i++) {
         if (Assets.has("metro_car")) {
           const c2 = new T.Group();
-          c2.add(Assets.make("metro_car", { shadow: false }));
+          c2.add(Assets.make(Assets.tn("metro_car"), { shadow: false }));
           c2.userData.len = 15;
           this.group.add(c2);
           this.cars.push(c2);
@@ -11134,7 +11138,7 @@
       if (this.built) return;
       this.built = true;
       const rng = mulberry32(777);
-      const useShard = Assets.has("collect_shard");
+      const SH = Assets.tn("collect_shard"), useShard = Assets.has(SH);
       const geo2 = new T.OctahedronGeometry(0.45);
       const mat = new T.MeshBasicMaterial({ color: new C3(0.4, 0.9, 1).multiplyScalar(3), toneMapped: false });
       let n = 0, tries = 0;
@@ -11151,7 +11155,7 @@
         } else {
           y = groundHeight(x, z) + 1.2;
         }
-        const m = useShard ? Assets.make("collect_shard", { shadow: false }) : new T.Mesh(geo2, mat);
+        const m = useShard ? Assets.make(SH, { shadow: false }) : new T.Mesh(geo2, mat);
         m.position.set(x, y, z);
         G.scene.add(m);
         this.list.push({ id: n, m, x, y, z });
@@ -11213,7 +11217,8 @@
     },
     mkRing() {
       if (this.ring) G.scene.remove(this.ring);
-      const m = Assets.has("race_gate") ? Assets.make("race_gate", { shadow: false }) : new T.Mesh(new T.TorusGeometry(5, 0.35, 8, 28), new T.MeshBasicMaterial({ color: new C3(0.3, 1, 0.5).multiplyScalar(3), toneMapped: false }));
+      const RG = Assets.tn("race_gate");
+      const m = Assets.has(RG) ? Assets.make(RG, { shadow: false }) : new T.Mesh(new T.TorusGeometry(5, 0.35, 8, 28), new T.MeshBasicMaterial({ color: new C3(0.3, 1, 0.5).multiplyScalar(3), toneMapped: false }));
       this.ring = m;
       G.scene.add(m);
     },
@@ -11502,7 +11507,7 @@
         for (let i = 0; i < 4; i++) {
           const q = p.clone().add(v3(rnd(-45, 45), 1.6, rnd(-45, 45)));
           q.y = groundHeight(q.x, q.z) + 1.6;
-          const m = Assets.has("anomaly_orb") ? Assets.make("anomaly_orb", { shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(0.8, 1), new T.MeshBasicMaterial({ color: new C3(0.7, 0.5, 1).multiplyScalar(3), toneMapped: false }));
+          const m = Assets.has("anomaly_orb") ? Assets.make(Assets.tn("anomaly_orb"), { shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(0.8, 1), new T.MeshBasicMaterial({ color: new C3(0.7, 0.5, 1).multiplyScalar(3), toneMapped: false }));
           m.position.copy(q);
           G.scene.add(m);
           c.orbs.push(m);

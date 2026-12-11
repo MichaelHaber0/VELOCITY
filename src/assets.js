@@ -33,6 +33,7 @@ const Assets = {
     const size = new T.Vector3(); box.getSize(size); return { parts, size, box };
   },
   has(n) { return !!this.defs[n]; },
+  tn(n) { return (Settings.toy !== false && this.has('toy_' + n)) ? 'toy_' + n : n; }, // brick-toy variant of a model when it exists and the style is on
   // one standalone copy (shared geometry/materials); h = target height in metres, s = uniform scale
   make(n, o = {}) {
     const d = this.defs[n]; if (!d) return null; const g = new T.Group(); const s = o.s || (o.h ? o.h / Math.max(d.size.y, 0.001) : 1);

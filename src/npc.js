@@ -32,7 +32,7 @@ const Interact = {
     if (dz) { UI.prompt('Takedown', 'interact'); if (Input.pressed('interact')) Foes.takedown(dz); this.cur = null; return; }
     this.cur = best; UI.prompt(best ? best.label : null, 'interact'); if (best && Input.pressed('interact')) { Snd.sfx('ui'); best.onUse(best); }
   },
-  beacon(pos, color = 0xffd23a, h = 2.6) { const g = new T.Group(); if (Assets.has('quest_beacon')) { const bm = Assets.make('quest_beacon', { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false }); bm.traverse((o) => { if (o.isMesh && /greenled/.test(o.material.name || '')) o.material = tm; }); g.add(bm); G.scene.add(g); return g; } const m = new T.Mesh(new T.OctahedronGeometry(0.35), new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false })); m.scale.y = 1.6; g.add(m); G.scene.add(g); return g; },
+  beacon(pos, color = 0xffd23a, h = 2.6) { const g = new T.Group(); if (Assets.has('quest_beacon')) { const bm = Assets.make(Assets.tn('quest_beacon'), { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false }); bm.traverse((o) => { if (o.isMesh && /greenled/.test(o.material.name || '')) o.material = tm; }); g.add(bm); G.scene.add(g); return g; } const m = new T.Mesh(new T.OctahedronGeometry(0.35), new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false })); m.scale.y = 1.6; g.add(m); G.scene.add(g); return g; },
 };
 const NPCs = {
   targetCount: 34, spawnT: 0, named: {},
@@ -151,7 +151,7 @@ const Train = {
   s: 0, speed: 22, cars: [], group: null, runaway: false, braking: false, stopped: false, active: true, brakeProg: 0,
   init() {
     this.group = new T.Group(); const bm = Char.mat('#cfd8e0', 0.3, 0.5), wm = new T.MeshBasicMaterial({ color: new C3(0xaaddff).multiplyScalar(0.9) });
-    for (let i = 0; i < 4; i++) { if (Assets.has('metro_car')) { const c = new T.Group(); c.add(Assets.make('metro_car', { shadow: false })); c.userData.len = 15; this.group.add(c); this.cars.push(c); continue; } const c = new T.Group(); const b = Char.boxm(3.4, 3.1, 14, bm); b.position.y = 1.55; c.add(b); const w = Char.boxm(3.45, 0.9, 12.5, wm); w.position.y = 2.0; c.add(w); const st = Char.boxm(3.5, 0.2, 14.1, Char.mat('#c8102e', 0.4)); st.position.y = 0.7; c.add(st); c.userData.len = 15; this.group.add(c); this.cars.push(c); } G.scene.add(this.group); City.trainRef = this;
+    for (let i = 0; i < 4; i++) { if (Assets.has('metro_car')) { const c = new T.Group(); c.add(Assets.make(Assets.tn('metro_car'), { shadow: false })); c.userData.len = 15; this.group.add(c); this.cars.push(c); continue; } const c = new T.Group(); const b = Char.boxm(3.4, 3.1, 14, bm); b.position.y = 1.55; c.add(b); const w = Char.boxm(3.45, 0.9, 12.5, wm); w.position.y = 2.0; c.add(w); const st = Char.boxm(3.5, 0.2, 14.1, Char.mat('#c8102e', 0.4)); st.position.y = 0.7; c.add(st); c.userData.len = 15; this.group.add(c); this.cars.push(c); } G.scene.add(this.group); City.trainRef = this;
   },
   update(dt) {
     if (!this.group) return; if (this.stopped) { this.speed = damp(this.speed, 0, 3, dt); } else if (this.braking) { this.speed = Math.max(0, this.speed - this.brakeRate * dt); if (this.speed <= 0.5) { this.speed = 0; this.stopped = true; Bus.emit('trainStopped'); } } else if (this.runaway) { this.speed = Math.min(78, this.speed + 2.4 * dt); }
