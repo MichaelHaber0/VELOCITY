@@ -15,7 +15,7 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const sat = (v) => clamp(v, 0, 1);
 function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
-const dampAng = (a, b, k, dt) => a + angDiff(a, b) * (1 - Math.exp(-k * dt));
+const dampAng = (a, b, k, dt) => { if (!(a === a)) a = b || 0; return a + angDiff(a, b || 0) * (1 - Math.exp(-k * dt)); };
 const dist2 = (ax, az, bx, bz) => { const x = ax - bx, z = az - bz; return Math.sqrt(x * x + z * z); };
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -53,7 +53,7 @@ const BIND_LABELS = {
   dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
-  quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
+  view: 'third', quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
   difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, gore: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },

@@ -28,7 +28,10 @@
     if (d < -Math.PI) d += TAU;
     return d;
   };
-  const dampAng = (a, b, k, dt) => a + angDiff(a, b) * (1 - Math.exp(-k * dt));
+  const dampAng = (a, b, k, dt) => {
+    if (!(a === a)) a = b || 0;
+    return a + angDiff(a, b || 0) * (1 - Math.exp(-k * dt));
+  };
   const dist2 = (ax, az, bx, bz) => {
     const x = ax - bx, z = az - bz;
     return Math.sqrt(x * x + z * z);
@@ -147,6 +150,7 @@
     trail: "Friction fire"
   };
   const Settings = {
+    view: "third",
     quality: "high",
     sens: 1,
     invertY: false,
@@ -5925,7 +5929,7 @@
     }
   };
   Object.defineProperty(Cam, "fp", { get() {
-    return G.state === "play" && !this.override && !this.lookOverride;
+    return G.state === "play" && !this.override && !this.lookOverride && Settings.view === "first";
   }, set(v) {
   } });
   const Player = {
@@ -6442,7 +6446,8 @@
       if (wallHit && this.mode !== "crash" && this.mode !== "wallrun" && this.mode !== "dash") this.wallContact(wallHit, hs, wish, wl, inp, st);
       this.speed = Math.hypot(v.x, v.z);
       this.speedN = hero ? clamp(this.speed / st.cap, 0, 1) : clamp(this.speed / 12, 0, 0.5);
-      if (this.speed > 1) this.yawTarget = Math.atan2(-v.x, -v.z);
+      if (this.speed > 0.5) this.yawTarget = Math.atan2(-v.x, -v.z);
+      else if (this.yawTarget === void 0) this.yawTarget = this.yaw || 0;
       if (Cam.fp) this.yaw = Cam.yaw;
       else if (this.fightT > 0 && this.fightFace !== void 0 && this.speed < 18) this.yaw = dampAng(this.yaw, this.fightFace, 14, dt);
       else if (this.speed > 0.8 && this.mode !== "dodge") this.yaw = dampAng(this.yaw, this.yawTarget, this.sprinting ? 10 : 14, dt);
@@ -14702,7 +14707,7 @@
       const hr = World.hour, hh = Math.floor(hr), mm = Math.floor(hr % 1 * 60);
       E["h-clock"].textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") + " \xB7 " + (World.weather > 0.6 ? "STORM" : World.weather > 0.25 ? "RAIN" : "CLEAR");
       E["h-zone"].textContent = this.zoneName || this.currentZone();
-      E["h-xh"].classList.toggle("hidden", !(Cam.fp && G.state === "play"));
+      E["h-xh"].classList.toggle("hidden", !(G.state === "play" && !Cam.override && !Cam.lookOverride));
       this.abilTick();
       this.minimap();
       if (G.state === "play" && this.lastPrompt && G.state !== "play") this.prompt(null);
@@ -14882,6 +14887,11 @@
         else if (Input.pressed("skills")) this.openSkills();
         else if (Input.pressed("journal")) this.openJournal();
         else if (Input.pressed("pause")) Game.pause();
+        if (Input.pressed("view")) {
+          Settings.view = Settings.view === "first" ? "third" : "first";
+          Settings.save();
+          this.toast("Camera", Settings.view === "first" ? "First person" : "Third person", "info");
+        }
         if (Input.pressed("outfit") && !G.noOutfit) {
           if (Player.hero && Missions.canChange && !Missions.canChange()) {
             this.toast("Not now", "You cannot change outfit here.", "bad");
@@ -14986,7 +14996,7 @@
       const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S2[k]}"><span>${(+S2[k]).toFixed(2)}</span>`;
       const chk = (k) => `<input type="checkbox" data-k="${k}" ${S2[k] ? "checked" : ""}>`;
       const o = this.panelOpen(G.state === "menu" || G.state === "creator" ? "menu" : "paused", `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Gore (blood, gibs) ${chk("gore")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Camera view ${sel("view", ["third", "first"])}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Gore (blood, gibs) ${chk("gore")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Invert Y ${chk("invertY")}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Subtitles ${chk("subtitles")}</label></div><button data-a="back">Back</button></div>`, "dark");
       const apply = (e) => {
         const k = e.target.dataset.k;

@@ -49,8 +49,8 @@ const Cam = {
   },
 };
 
-// First person is the normal play view; any cutscene, cinematic or scripted camera override switches to the full third-person body.
-Object.defineProperty(Cam, 'fp', { get() { return G.state === 'play' && !this.override && !this.lookOverride; }, set(v) {} });
+// Third person (toy hero visible) is the default play view; Settings.view = 'first' (V key) gives the first-person view. Any cutscene, cinematic or scripted camera override switches to the full third-person body.
+Object.defineProperty(Cam, 'fp', { get() { return G.state === 'play' && !this.override && !this.lookOverride && Settings.view === 'first'; }, set(v) {} });
 
 const Player = {
   pos: new V3(0, 0, 0), vel: new V3(), yaw: 0, hum: null, hero: false, mode: 'normal', grounded: true, speed: 0, speedN: 0, throttle: 1, sprinting: false, sliding: false,
@@ -209,7 +209,7 @@ const Player = {
     // wall interaction
     if (wallHit && this.mode !== 'crash' && this.mode !== 'wallrun' && this.mode !== 'dash') this.wallContact(wallHit, hs, wish, wl, inp, st);
     this.speed = Math.hypot(v.x, v.z); this.speedN = hero ? clamp(this.speed / st.cap, 0, 1) : clamp(this.speed / 12, 0, 0.5);
-    if (this.speed > 1) this.yawTarget = Math.atan2(-v.x, -v.z);
+    if (this.speed > 0.5) this.yawTarget = Math.atan2(-v.x, -v.z); else if (this.yawTarget === undefined) this.yawTarget = this.yaw || 0;
     // facing
     if (Cam.fp) this.yaw = Cam.yaw; else if (this.fightT > 0 && this.fightFace !== undefined && this.speed < 18) this.yaw = dampAng(this.yaw, this.fightFace, 14, dt); else if (this.speed > 0.8 && this.mode !== 'dodge') this.yaw = dampAng(this.yaw, this.yawTarget, this.sprinting ? 10 : 14, dt); else if (inp && (Input.mouse.l || Input.mouse.r)) this.yaw = dampAng(this.yaw, Cam.yaw, 14, dt);
     // sonic boom

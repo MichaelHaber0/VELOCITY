@@ -17,7 +17,7 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const sat = (v) => clamp(v, 0, 1);
 function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
-const dampAng = (a, b, k, dt) => a + angDiff(a, b) * (1 - Math.exp(-k * dt));
+const dampAng = (a, b, k, dt) => { if (!(a === a)) a = b || 0; return a + angDiff(a, b || 0) * (1 - Math.exp(-k * dt)); };
 const dist2 = (ax, az, bx, bz) => { const x = ax - bx, z = az - bz; return Math.sqrt(x * x + z * z); };
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -55,7 +55,7 @@ const BIND_LABELS = {
   dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
-  quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
+  view: 'third', quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, music: 0.55, sfx: 0.85, subs: true,
   difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, gore: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },
@@ -2220,8 +2220,8 @@ const Cam = {
   },
 };
 
-// First person is the normal play view; any cutscene, cinematic or scripted camera override switches to the full third-person body.
-Object.defineProperty(Cam, 'fp', { get() { return G.state === 'play' && !this.override && !this.lookOverride; }, set(v) {} });
+// Third person (toy hero visible) is the default play view; Settings.view = 'first' (V key) gives the first-person view. Any cutscene, cinematic or scripted camera override switches to the full third-person body.
+Object.defineProperty(Cam, 'fp', { get() { return G.state === 'play' && !this.override && !this.lookOverride && Settings.view === 'first'; }, set(v) {} });
 
 const Player = {
   pos: new V3(0, 0, 0), vel: new V3(), yaw: 0, hum: null, hero: false, mode: 'normal', grounded: true, speed: 0, speedN: 0, throttle: 1, sprinting: false, sliding: false,
@@ -2380,7 +2380,7 @@ const Player = {
     // wall interaction
     if (wallHit && this.mode !== 'crash' && this.mode !== 'wallrun' && this.mode !== 'dash') this.wallContact(wallHit, hs, wish, wl, inp, st);
     this.speed = Math.hypot(v.x, v.z); this.speedN = hero ? clamp(this.speed / st.cap, 0, 1) : clamp(this.speed / 12, 0, 0.5);
-    if (this.speed > 1) this.yawTarget = Math.atan2(-v.x, -v.z);
+    if (this.speed > 0.5) this.yawTarget = Math.atan2(-v.x, -v.z); else if (this.yawTarget === undefined) this.yawTarget = this.yaw || 0;
     // facing
     if (Cam.fp) this.yaw = Cam.yaw; else if (this.fightT > 0 && this.fightFace !== undefined && this.speed < 18) this.yaw = dampAng(this.yaw, this.fightFace, 14, dt); else if (this.speed > 0.8 && this.mode !== 'dodge') this.yaw = dampAng(this.yaw, this.yawTarget, this.sprinting ? 10 : 14, dt); else if (inp && (Input.mouse.l || Input.mouse.r)) this.yaw = dampAng(this.yaw, Cam.yaw, 14, dt);
     // sonic boom
@@ -4510,7 +4510,7 @@ const UI = {
     const P = Player, p = G.prog; E['h-name'].textContent = P.hero ? (p.app.alias || 'VELOCITY').toUpperCase() : (p.app.name || '').toUpperCase(); E['h-hp'].style.width = clamp(P.hp / P.maxHp * 100, 0, 100) + '%'; E['h-hpt'].textContent = Math.ceil(P.hp); E['h-en'].style.width = clamp(P.en / P.maxEn * 100, 0, 100) + '%';
     const sl = P.speedLabel(); E['h-sv'].textContent = sl.v; E['h-su'].textContent = sl.u; E['h-th'].style.width = (P.throttle * 100) + '%'; E['h-tier'].textContent = TIERS[p.tier].name.toUpperCase() + ' · ' + Rep.tierName().toUpperCase(); E['h-sv'].style.color = P.speedN > 0.9 ? '#fff6a0' : '#fff';
     const hr = World.hour, hh = Math.floor(hr), mm = Math.floor((hr % 1) * 60); E['h-clock'].textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' · ' + (World.weather > 0.6 ? 'STORM' : World.weather > 0.25 ? 'RAIN' : 'CLEAR'); E['h-zone'].textContent = this.zoneName || this.currentZone();
-    E['h-xh'].classList.toggle('hidden', !(Cam.fp && G.state === 'play'));
+    E['h-xh'].classList.toggle('hidden', !(G.state === 'play' && !Cam.override && !Cam.lookOverride));
     this.abilTick(); this.minimap(); if (G.state === 'play' && this.lastPrompt && G.state !== 'play') this.prompt(null);
     const wp = Missions.waypoint && Missions.waypoint(); if (wp) { this.wpDist = Math.hypot(wp.x - P.pos.x, wp.z - P.pos.z); E['h-od'].dataset.d = Math.round(this.wpDist) + ' m'; }
     E['h-rep'].textContent = ''; if (G.boss) this.bossBar(G.boss);
@@ -4548,6 +4548,7 @@ const UI = {
   hotkeys() {
     const st = G.state; if (st === 'play') {
       if (Input.pressed('map')) this.openMap(); else if (Input.pressed('skills')) this.openSkills(); else if (Input.pressed('journal')) this.openJournal(); else if (Input.pressed('pause')) Game.pause();
+      if (Input.pressed('view')) { Settings.view = Settings.view === 'first' ? 'third' : 'first'; Settings.save(); this.toast('Camera', Settings.view === 'first' ? 'First person' : 'Third person', 'info'); }
       if (Input.pressed('outfit') && !G.noOutfit) { if (Player.hero && Missions.canChange && !Missions.canChange()) { this.toast('Not now', 'You cannot change outfit here.', 'bad'); } else Player.setHero(!Player.hero); }
     } else if (st === 'map' && (Input.pressed('map') || Input.pressed('pause'))) this.closePanels(true); else if (st === 'skills' && (Input.pressed('skills') || Input.pressed('pause'))) this.closePanels(true); else if (st === 'journal' && (Input.pressed('journal') || Input.pressed('pause'))) this.closePanels(true);
     else if (st === 'paused' && Input.pressed('pause')) { if (this.sub) { this.showPause(true); } else Game.resume(); }
@@ -4566,7 +4567,7 @@ const UI = {
   settingsMenu(back) {
     this.sub = 1; const S = Settings; const sel = (k, opts) => `<select data-k="${k}">${opts.map((o) => `<option ${S[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`; const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span>${(+S[k]).toFixed(2)}</span>`; const chk = (k) => `<input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}>`;
     const o = this.panelOpen(G.state === 'menu' || G.state === 'creator' ? 'menu' : 'paused', `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Gore (blood, gibs) ${chk('gore')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel('quality', ['low', 'medium', 'high', 'ultra'])}</label><label>Render scale ${rng('scale', 0.5, 1.5, 0.05)}</label><label>Camera view ${sel('view', ['third', 'first'])}</label><label>Field of view ${rng('fov', 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk('perfLight')}</label><label>Gore (blood, gibs) ${chk('gore')}</label><label>Bloom ${chk('bloom')}</label><label>Ambient occlusion ${chk('ao')}</label><label>Shadows ${chk('shadows')}</label><label>Motion effects ${chk('motion')}</label><label>Motion blur ${rng('mblur', 0, 1, 0.05)}</label><label>Screen flashes ${chk('flashing')}</label><label>Camera shake ${rng('shake', 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng('sens', 0.3, 3, 0.05)}</label><label>Invert Y ${chk('invertY')}</label><label>Music volume ${rng('music', 0, 1, 0.05)}</label><label>Effects volume ${rng('sfx', 0, 1, 0.05)}</label><label>Difficulty ${sel('difficulty', ['easy', 'normal', 'hard'])}</label><label>Subtitles ${chk('subtitles')}</label></div><button data-a="back">Back</button></div>`, 'dark');
     const apply = (e) => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; S[k] = v; if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+v).toFixed(2); S.save(); if (k === 'perfLight') S.perfAuto = false; if (/quality|scale|bloom|shadows|perfLight/.test(k)) Game.applyQuality(); Snd.applyVolume && Snd.applyVolume(); }; o.oninput = apply; o.onchange = apply; o.onclick = (e) => { if (e.target.dataset.a === 'back') back(); };
   },
