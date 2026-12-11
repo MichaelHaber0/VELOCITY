@@ -2355,8 +2355,9 @@ const Foes = {
     if (type === 'enhanced') { const g = new T.MeshBasicMaterial({ color: new C3(0xff6633).multiplyScalar(2.5) }); for (const s of [-1, 1]) { const v = Char.boxm(0.03, 0.35, 0.02, g); v.position.set(s * 0.1, 0.3, R ? 0.125 : B.t / 2 + 0.01); h.spine.add(v); } }
     if (type === 'scientist') { const gg = Char.boxm(R ? 0.16 : 0.2, R ? 0.028 : 0.05, R ? 0.02 : 0.05, new T.MeshBasicMaterial({ color: new C3(0x66ff99).multiplyScalar(2) })); if (R) gg.position.set(0, 0.076, 0.15); else gg.position.set(0, 0.125, 0.1); h.head.add(gg); }
   },
-  giveGun(e) { if (!e.hum) return; const g = Char.boxm(0.07, 0.1, 0.32, Char.mat('#222', 0.4, 0.6)); g.position.set(0, -0.3, 0.12); e.hum.aR.el.add(g); e.gun = g; },
+  giveGun(e) { if (!e.hum) return; const g = Assets.has('enemy_pistol') ? Assets.make('enemy_pistol', { s: 1.2, shadow: false }) : Char.boxm(0.07, 0.1, 0.32, Char.mat('#222', 0.4, 0.6)); g.position.set(0, -0.3, 0.12); e.hum.aR.el.add(g); e.gun = g; },
   droneMesh() {
+    if (Assets.has('drone_unit')) { const m = Assets.make('drone_unit', { s: 1.05 }); const w = new T.Group(); w.add(m); return w; }
     const g = new T.Group(); const body = Char.ball(0.45, Char.mat('#3a4048', 0.4, 0.7)); g.add(body); const eye = Char.ball(0.16, new T.MeshBasicMaterial({ color: new C3(0xff2222).multiplyScalar(2.5) })); eye.position.z = 0.38; g.add(eye);
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; const arm = Char.boxm(0.7, 0.05, 0.06, Char.mat('#2a2e34', 0.5, 0.6)); arm.position.set(Math.cos(a) * 0.4, 0.05, Math.sin(a) * 0.4); arm.rotation.y = -a; g.add(arm); const rot = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.02, 12), Char.mat('#667', 0.5, 0.4, { transparent: true, opacity: 0.5 })); rot.position.set(Math.cos(a) * 0.75, 0.1, Math.sin(a) * 0.75); g.add(rot); }
     return g;
@@ -3087,7 +3088,7 @@ const Races = {
     mk('r1', 'Downtown Dash', 'Street Race', [g(0, 360), g(240, 480), g(480, 360), g(480, 0), g(240, -120), g(0, 0)], 48); mk('r2', 'Heights Sprint', 'Time Trial', [g(960, 0), g(1080, -240), g(1200, -480), g(1080, -720), g(840, -840)], 44);
     mk('r3', 'Harbor Run', 'Street Race', [g(1080, 1200), g(840, 1320), g(600, 1200), g(360, 1320), g(120, 1200)], 50); mk('r4', 'Old Meridian Circuit', 'Time Trial', [g(-840, 480), g(-840, 840), g(-480, 840), g(-480, 480), g(-840, 480)], 46); mk('r5', 'Park Loop', 'Time Trial', [g(-120, -480), g(120, -720), g(-120, -960), g(-360, -720), g(-120, -480)], 40); },
   start(r) { this.cur = { r, i: 1, t: 0, lim: r.limit * (Settings.difficulty === 'hard' ? 0.9 : 1) }; this.mkRing(); G.waypoints = [{ pos: r.pts[1], color: '#5f5' }]; UI.toast('RACE START', r.name, 'good'); Snd.sfx('levelup'); Player.teleport(r.pts[0].clone().add(v3(0, 0.5, 0)), Player.yaw); },
-  mkRing() { if (this.ring) G.scene.remove(this.ring); const m = new T.Mesh(new T.TorusGeometry(5, 0.35, 8, 28), new T.MeshBasicMaterial({ color: new C3(0.3, 1, 0.5).multiplyScalar(3), toneMapped: false })); this.ring = m; G.scene.add(m); },
+  mkRing() { if (this.ring) G.scene.remove(this.ring); const m = Assets.has('race_gate') ? Assets.make('race_gate', { shadow: false }) : new T.Mesh(new T.TorusGeometry(5, 0.35, 8, 28), new T.MeshBasicMaterial({ color: new C3(0.3, 1, 0.5).multiplyScalar(3), toneMapped: false })); this.ring = m; G.scene.add(m); },
   stop() { this.cur = null; if (this.ring) { G.scene.remove(this.ring); this.ring = null; } G.waypoints = []; UI.timer(null); Missions.timerFn = null; },
   update(dt) {
     if (!this.built && G.state === 'play') { this.build(); this.gates = this.list.map((r) => { const o = Interact.add({ pos: r.pts[0].clone().setY(r.pts[0].y + 1), label: 'Start: ' + r.name + ' (' + r.kind + ')', radius: 5, tag: 'race', my: 3, enabled: () => !Races.cur && !G.interior && G.dimension === 'city' && Player.hero && !Cut.active, onUse: () => this.start(r) }); o.marker = Interact.beacon(r.pts[0], 0x66ff88); G.scene.add(o.marker); return o; }); }
@@ -4197,15 +4198,25 @@ const UI = {
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const wx = x / k - W / 2, wz = y / k - W / 2; let rgb; const bi = bidx(wx), bj = bidx(wz); const inRoad = Math.abs(((wx % 120) + 120) % 120 - 60) > 60 - 12 || Math.abs(((wz % 120) + 120) % 120 - 60) > 60 - 12; if (waterAt(wx, wz) && !onBridge(wx, wz)) rgb = col.water; else { const d = districtOf(bi, bj); rgb = col[d] || col.downtown; if (wx > PARK_RECT.x0 && wx < PARK_RECT.x1 && wz > PARK_RECT.z0 && wz < PARK_RECT.z1) rgb = col.park; } let m = inRoad && rgb !== col.water ? 1.9 : 1; const i = (y * S + x) * 4; img.data[i] = Math.min(255, rgb[0] * m * 0.9); img.data[i + 1] = Math.min(255, rgb[1] * m * 0.9); img.data[i + 2] = Math.min(255, rgb[2] * m * 0.9); img.data[i + 3] = 255; }
     g.putImageData(img, 0, 0); this.mapImg = c; this.mapK = k; this.mapW = W;
   },
+  // chamfered octagon path (replaces the plain circle frame) and the bolt player marker with a view cone
+  octPath(g, cx, cy, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; const x = cx + Math.cos(a) * r / Math.cos(Math.PI / 8), y = cy + Math.sin(a) * r / Math.cos(Math.PI / 8); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); },
+  playerMark(g, k) {
+    g.save(); g.scale(k, k);
+    const cone = g.createLinearGradient(0, 0, 0, -46); cone.addColorStop(0, 'rgba(120,210,255,.55)'); cone.addColorStop(1, 'rgba(120,210,255,0)');
+    g.fillStyle = cone; g.beginPath(); g.moveTo(0, 0); g.lineTo(-20, -46); g.lineTo(20, -46); g.closePath(); g.fill();
+    g.shadowColor = 'rgba(90,200,255,.9)'; g.shadowBlur = 8; g.fillStyle = '#ffe24a'; g.strokeStyle = '#06101c'; g.lineWidth = 1.6; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(3, -12); g.lineTo(-6, 1.5); g.lineTo(-1, 1.5); g.lineTo(-3.5, 12); g.lineTo(6.5, -2.5); g.lineTo(1, -2.5); g.closePath(); g.stroke(); g.fill();
+    g.restore();
+  },
   minimap() {
-    const g = this.mm, S = 220, P = Player, k = 1.15, yaw = Cam.yaw; g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, TAU); g.clip(); g.fillStyle = '#05090f'; g.fillRect(0, 0, S, S);
+    const g = this.mm, S = 220, P = Player, k = 1.15, yaw = Cam.yaw; g.clearRect(0, 0, S, S); g.save(); this.octPath(g, S / 2, S / 2, S / 2 - 3); g.clip(); g.fillStyle = '#05090f'; g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2); g.rotate(yaw); const sc = k * this.mapK * 1.0; const px = (P.pos.x + this.mapW / 2) * this.mapK, pz = (P.pos.z + this.mapW / 2) * this.mapK;
     if (!G.interior) { g.save(); g.scale(k, k); g.drawImage(this.mapImg, -px, -pz); g.restore(); }
     const dot = (x, z, c, r = 3) => { const dx = (x - P.pos.x) * this.mapK * k, dz = (z - P.pos.z) * this.mapK * k; if (dx * dx + dz * dz > 100 * 100) { const a = Math.atan2(dz, dx); g.fillStyle = c; g.beginPath(); g.arc(Math.cos(a) * 98, Math.sin(a) * 98, r, 0, TAU); g.fill(); return; } g.fillStyle = c; g.beginPath(); g.arc(dx, dz, r, 0, TAU); g.fill(); };
     if (!G.interior) { for (const k2 in World.pois) { const o = World.pois[k2]; if (k2.startsWith('sub_')) continue; dot(o.pos.x, o.pos.z, '#7ad', 2.4); } }
     for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, '#f33', 3); for (const w of (G.waypoints || [])) dot(w.pos.x, w.pos.z, w.color || '#ffd23a', 5);
-    if (G.userWP) dot(G.userWP.x, G.userWP.z, '#5f5', 5); g.restore(); g.save(); g.translate(S / 2, S / 2); g.rotate(yaw - P.yaw + Math.PI); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.stroke(); g.restore();
-    g.strokeStyle = 'rgba(120,200,255,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, TAU); g.stroke();
+    if (G.userWP) dot(G.userWP.x, G.userWP.z, '#5f5', 5); g.restore(); g.save(); g.translate(S / 2, S / 2); g.rotate(Cam.fp ? 0 : yaw - P.yaw + Math.PI); this.playerMark(g, 1); g.restore();
+    g.strokeStyle = 'rgba(120,200,255,.75)'; g.lineWidth = 3; this.octPath(g, S / 2, S / 2, S / 2 - 3); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; this.octPath(g, S / 2, S / 2, S / 2 - 8); g.stroke();
   },
   // ---------------- hotkeys ----------------
   hotkeys() {
@@ -4245,7 +4256,7 @@ const UI = {
       g.font = 'bold 15px sans-serif'; g.fillStyle = 'rgba(255,255,255,.55)'; for (const k in DISTRICTS) { const d = DISTRICTS[k]; if (!d.c) continue; const [x, y] = toS(d.c[0], d.c[1]); g.fillText(d.name.toUpperCase(), x, y); }
       for (const w of (G.waypoints || [])) { const [x, y] = toS(w.pos.x, w.pos.z); g.fillStyle = w.color || '#ffd23a'; g.beginPath(); g.arc(x, y, 8, 0, TAU); g.fill(); g.fillStyle = '#000'; g.fillText('!', x, y + 4); }
       if (G.userWP) { const [x, y] = toS(G.userWP.x, G.userWP.z); g.fillStyle = '#5f5'; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); }
-      const [px, py] = toS(Player.pos.x, Player.pos.z); g.save(); g.translate(px, py); g.rotate(-Player.yaw + Math.PI); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore(); requestAnimationFrame(draw); };
+      const [px, py] = toS(Player.pos.x, Player.pos.z); g.save(); g.translate(px, py); g.rotate(Cam.fp ? -Cam.yaw + Math.PI + Math.PI : -Player.yaw + Math.PI); this.playerMark(g, 1.25); g.restore(); requestAnimationFrame(draw); };
     draw(); cv.onmousedown = (e) => { V.drag = true; V.moved = 0; V.lx = e.clientX; V.ly = e.clientY; }; cv.onmousemove = (e) => { if (V.drag) { V.x -= (e.clientX - V.lx) / (this.mapK * V.zoom * 1.9); V.z -= (e.clientY - V.ly) / (this.mapK * V.zoom * 1.9); V.moved += Math.abs(e.clientX - V.lx) + Math.abs(e.clientY - V.ly); V.lx = e.clientX; V.ly = e.clientY; } }; cv.onmouseup = (e) => { V.drag = false; if (V.moved < 5) { const s = this.mapK * V.zoom * 1.9; G.userWP = { x: V.x + (e.clientX - cv.width / 2) / s, z: V.z + (e.clientY - cv.height / 2) / s }; UI.toast('WAYPOINT SET', '', 'info'); } }; cv.onwheel = (e) => { e.preventDefault(); V.zoom = clamp(V.zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.5, 4); };
   },
   // ---------------- skills ----------------

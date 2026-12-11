@@ -64,15 +64,25 @@ const UI = {
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const wx = x / k - W / 2, wz = y / k - W / 2; let rgb; const bi = bidx(wx), bj = bidx(wz); const inRoad = Math.abs(((wx % 120) + 120) % 120 - 60) > 60 - 12 || Math.abs(((wz % 120) + 120) % 120 - 60) > 60 - 12; if (waterAt(wx, wz) && !onBridge(wx, wz)) rgb = col.water; else { const d = districtOf(bi, bj); rgb = col[d] || col.downtown; if (wx > PARK_RECT.x0 && wx < PARK_RECT.x1 && wz > PARK_RECT.z0 && wz < PARK_RECT.z1) rgb = col.park; } let m = inRoad && rgb !== col.water ? 1.9 : 1; const i = (y * S + x) * 4; img.data[i] = Math.min(255, rgb[0] * m * 0.9); img.data[i + 1] = Math.min(255, rgb[1] * m * 0.9); img.data[i + 2] = Math.min(255, rgb[2] * m * 0.9); img.data[i + 3] = 255; }
     g.putImageData(img, 0, 0); this.mapImg = c; this.mapK = k; this.mapW = W;
   },
+  // chamfered octagon path (replaces the plain circle frame) and the bolt player marker with a view cone
+  octPath(g, cx, cy, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; const x = cx + Math.cos(a) * r / Math.cos(Math.PI / 8), y = cy + Math.sin(a) * r / Math.cos(Math.PI / 8); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); },
+  playerMark(g, k) {
+    g.save(); g.scale(k, k);
+    const cone = g.createLinearGradient(0, 0, 0, -46); cone.addColorStop(0, 'rgba(120,210,255,.55)'); cone.addColorStop(1, 'rgba(120,210,255,0)');
+    g.fillStyle = cone; g.beginPath(); g.moveTo(0, 0); g.lineTo(-20, -46); g.lineTo(20, -46); g.closePath(); g.fill();
+    g.shadowColor = 'rgba(90,200,255,.9)'; g.shadowBlur = 8; g.fillStyle = '#ffe24a'; g.strokeStyle = '#06101c'; g.lineWidth = 1.6; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(3, -12); g.lineTo(-6, 1.5); g.lineTo(-1, 1.5); g.lineTo(-3.5, 12); g.lineTo(6.5, -2.5); g.lineTo(1, -2.5); g.closePath(); g.stroke(); g.fill();
+    g.restore();
+  },
   minimap() {
-    const g = this.mm, S = 220, P = Player, k = 1.15, yaw = Cam.yaw; g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, TAU); g.clip(); g.fillStyle = '#05090f'; g.fillRect(0, 0, S, S);
+    const g = this.mm, S = 220, P = Player, k = 1.15, yaw = Cam.yaw; g.clearRect(0, 0, S, S); g.save(); this.octPath(g, S / 2, S / 2, S / 2 - 3); g.clip(); g.fillStyle = '#05090f'; g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2); g.rotate(yaw); const sc = k * this.mapK * 1.0; const px = (P.pos.x + this.mapW / 2) * this.mapK, pz = (P.pos.z + this.mapW / 2) * this.mapK;
     if (!G.interior) { g.save(); g.scale(k, k); g.drawImage(this.mapImg, -px, -pz); g.restore(); }
     const dot = (x, z, c, r = 3) => { const dx = (x - P.pos.x) * this.mapK * k, dz = (z - P.pos.z) * this.mapK * k; if (dx * dx + dz * dz > 100 * 100) { const a = Math.atan2(dz, dx); g.fillStyle = c; g.beginPath(); g.arc(Math.cos(a) * 98, Math.sin(a) * 98, r, 0, TAU); g.fill(); return; } g.fillStyle = c; g.beginPath(); g.arc(dx, dz, r, 0, TAU); g.fill(); };
     if (!G.interior) { for (const k2 in World.pois) { const o = World.pois[k2]; if (k2.startsWith('sub_')) continue; dot(o.pos.x, o.pos.z, '#7ad', 2.4); } }
     for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, '#f33', 3); for (const w of (G.waypoints || [])) dot(w.pos.x, w.pos.z, w.color || '#ffd23a', 5);
-    if (G.userWP) dot(G.userWP.x, G.userWP.z, '#5f5', 5); g.restore(); g.save(); g.translate(S / 2, S / 2); g.rotate(yaw - P.yaw + Math.PI); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.stroke(); g.restore();
-    g.strokeStyle = 'rgba(120,200,255,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, TAU); g.stroke();
+    if (G.userWP) dot(G.userWP.x, G.userWP.z, '#5f5', 5); g.restore(); g.save(); g.translate(S / 2, S / 2); g.rotate(Cam.fp ? 0 : yaw - P.yaw + Math.PI); this.playerMark(g, 1); g.restore();
+    g.strokeStyle = 'rgba(120,200,255,.75)'; g.lineWidth = 3; this.octPath(g, S / 2, S / 2, S / 2 - 3); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; this.octPath(g, S / 2, S / 2, S / 2 - 8); g.stroke();
   },
   // ---------------- hotkeys ----------------
   hotkeys() {
@@ -112,7 +122,7 @@ const UI = {
       g.font = 'bold 15px sans-serif'; g.fillStyle = 'rgba(255,255,255,.55)'; for (const k in DISTRICTS) { const d = DISTRICTS[k]; if (!d.c) continue; const [x, y] = toS(d.c[0], d.c[1]); g.fillText(d.name.toUpperCase(), x, y); }
       for (const w of (G.waypoints || [])) { const [x, y] = toS(w.pos.x, w.pos.z); g.fillStyle = w.color || '#ffd23a'; g.beginPath(); g.arc(x, y, 8, 0, TAU); g.fill(); g.fillStyle = '#000'; g.fillText('!', x, y + 4); }
       if (G.userWP) { const [x, y] = toS(G.userWP.x, G.userWP.z); g.fillStyle = '#5f5'; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); }
-      const [px, py] = toS(Player.pos.x, Player.pos.z); g.save(); g.translate(px, py); g.rotate(-Player.yaw + Math.PI); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore(); requestAnimationFrame(draw); };
+      const [px, py] = toS(Player.pos.x, Player.pos.z); g.save(); g.translate(px, py); g.rotate(Cam.fp ? -Cam.yaw + Math.PI + Math.PI : -Player.yaw + Math.PI); this.playerMark(g, 1.25); g.restore(); requestAnimationFrame(draw); };
     draw(); cv.onmousedown = (e) => { V.drag = true; V.moved = 0; V.lx = e.clientX; V.ly = e.clientY; }; cv.onmousemove = (e) => { if (V.drag) { V.x -= (e.clientX - V.lx) / (this.mapK * V.zoom * 1.9); V.z -= (e.clientY - V.ly) / (this.mapK * V.zoom * 1.9); V.moved += Math.abs(e.clientX - V.lx) + Math.abs(e.clientY - V.ly); V.lx = e.clientX; V.ly = e.clientY; } }; cv.onmouseup = (e) => { V.drag = false; if (V.moved < 5) { const s = this.mapK * V.zoom * 1.9; G.userWP = { x: V.x + (e.clientX - cv.width / 2) / s, z: V.z + (e.clientY - cv.height / 2) / s }; UI.toast('WAYPOINT SET', '', 'info'); } }; cv.onwheel = (e) => { e.preventDefault(); V.zoom = clamp(V.zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.5, 4); };
   },
   // ---------------- skills ----------------

@@ -42,8 +42,9 @@ const Foes = {
     if (type === 'enhanced') { const g = new T.MeshBasicMaterial({ color: new C3(0xff6633).multiplyScalar(2.5) }); for (const s of [-1, 1]) { const v = Char.boxm(0.03, 0.35, 0.02, g); v.position.set(s * 0.1, 0.3, R ? 0.125 : B.t / 2 + 0.01); h.spine.add(v); } }
     if (type === 'scientist') { const gg = Char.boxm(R ? 0.16 : 0.2, R ? 0.028 : 0.05, R ? 0.02 : 0.05, new T.MeshBasicMaterial({ color: new C3(0x66ff99).multiplyScalar(2) })); if (R) gg.position.set(0, 0.076, 0.15); else gg.position.set(0, 0.125, 0.1); h.head.add(gg); }
   },
-  giveGun(e) { if (!e.hum) return; const g = Char.boxm(0.07, 0.1, 0.32, Char.mat('#222', 0.4, 0.6)); g.position.set(0, -0.3, 0.12); e.hum.aR.el.add(g); e.gun = g; },
+  giveGun(e) { if (!e.hum) return; const g = Assets.has('enemy_pistol') ? Assets.make('enemy_pistol', { s: 1.2, shadow: false }) : Char.boxm(0.07, 0.1, 0.32, Char.mat('#222', 0.4, 0.6)); g.position.set(0, -0.3, 0.12); e.hum.aR.el.add(g); e.gun = g; },
   droneMesh() {
+    if (Assets.has('drone_unit')) { const m = Assets.make('drone_unit', { s: 1.05 }); const w = new T.Group(); w.add(m); return w; }
     const g = new T.Group(); const body = Char.ball(0.45, Char.mat('#3a4048', 0.4, 0.7)); g.add(body); const eye = Char.ball(0.16, new T.MeshBasicMaterial({ color: new C3(0xff2222).multiplyScalar(2.5) })); eye.position.z = 0.38; g.add(eye);
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; const arm = Char.boxm(0.7, 0.05, 0.06, Char.mat('#2a2e34', 0.5, 0.6)); arm.position.set(Math.cos(a) * 0.4, 0.05, Math.sin(a) * 0.4); arm.rotation.y = -a; g.add(arm); const rot = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.02, 12), Char.mat('#667', 0.5, 0.4, { transparent: true, opacity: 0.5 })); rot.position.set(Math.cos(a) * 0.75, 0.1, Math.sin(a) * 0.75); g.add(rot); }
     return g;

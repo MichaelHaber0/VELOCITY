@@ -6479,12 +6479,18 @@
     },
     giveGun(e) {
       if (!e.hum) return;
-      const g = Char.boxm(0.07, 0.1, 0.32, Char.mat("#222", 0.4, 0.6));
+      const g = Assets.has("enemy_pistol") ? Assets.make("enemy_pistol", { s: 1.2, shadow: false }) : Char.boxm(0.07, 0.1, 0.32, Char.mat("#222", 0.4, 0.6));
       g.position.set(0, -0.3, 0.12);
       e.hum.aR.el.add(g);
       e.gun = g;
     },
     droneMesh() {
+      if (Assets.has("drone_unit")) {
+        const m = Assets.make("drone_unit", { s: 1.05 });
+        const w = new T.Group();
+        w.add(m);
+        return w;
+      }
       const g = new T.Group();
       const body = Char.ball(0.45, Char.mat("#3a4048", 0.4, 0.7));
       g.add(body);
@@ -9645,7 +9651,7 @@
     },
     mkRing() {
       if (this.ring) G.scene.remove(this.ring);
-      const m = new T.Mesh(new T.TorusGeometry(5, 0.35, 8, 28), new T.MeshBasicMaterial({ color: new C3(0.3, 1, 0.5).multiplyScalar(3), toneMapped: false }));
+      const m = Assets.has("race_gate") ? Assets.make("race_gate", { shadow: false }) : new T.Mesh(new T.TorusGeometry(5, 0.35, 8, 28), new T.MeshBasicMaterial({ color: new C3(0.3, 1, 0.5).multiplyScalar(3), toneMapped: false }));
       this.ring = m;
       G.scene.add(m);
     },
@@ -13649,12 +13655,52 @@
       this.mapK = k;
       this.mapW = W;
     },
+    // chamfered octagon path (replaces the plain circle frame) and the bolt player marker with a view cone
+    octPath(g, cx, cy, r) {
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = Math.PI / 8 + i * Math.PI / 4;
+        const x = cx + Math.cos(a) * r / Math.cos(Math.PI / 8), y = cy + Math.sin(a) * r / Math.cos(Math.PI / 8);
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.closePath();
+    },
+    playerMark(g, k) {
+      g.save();
+      g.scale(k, k);
+      const cone = g.createLinearGradient(0, 0, 0, -46);
+      cone.addColorStop(0, "rgba(120,210,255,.55)");
+      cone.addColorStop(1, "rgba(120,210,255,0)");
+      g.fillStyle = cone;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(-20, -46);
+      g.lineTo(20, -46);
+      g.closePath();
+      g.fill();
+      g.shadowColor = "rgba(90,200,255,.9)";
+      g.shadowBlur = 8;
+      g.fillStyle = "#ffe24a";
+      g.strokeStyle = "#06101c";
+      g.lineWidth = 1.6;
+      g.lineJoin = "round";
+      g.beginPath();
+      g.moveTo(3, -12);
+      g.lineTo(-6, 1.5);
+      g.lineTo(-1, 1.5);
+      g.lineTo(-3.5, 12);
+      g.lineTo(6.5, -2.5);
+      g.lineTo(1, -2.5);
+      g.closePath();
+      g.stroke();
+      g.fill();
+      g.restore();
+    },
     minimap() {
       const g = this.mm, S2 = 220, P = Player, k = 1.15, yaw = Cam.yaw;
       g.clearRect(0, 0, S2, S2);
       g.save();
-      g.beginPath();
-      g.arc(S2 / 2, S2 / 2, S2 / 2 - 2, 0, TAU);
+      this.octPath(g, S2 / 2, S2 / 2, S2 / 2 - 3);
       g.clip();
       g.fillStyle = "#05090f";
       g.fillRect(0, 0, S2, S2);
@@ -13696,22 +13742,16 @@
       g.restore();
       g.save();
       g.translate(S2 / 2, S2 / 2);
-      g.rotate(yaw - P.yaw + Math.PI);
-      g.fillStyle = "#fff";
-      g.strokeStyle = "#000";
-      g.beginPath();
-      g.moveTo(0, -9);
-      g.lineTo(6, 7);
-      g.lineTo(0, 3);
-      g.lineTo(-6, 7);
-      g.closePath();
-      g.fill();
-      g.stroke();
+      g.rotate(Cam.fp ? 0 : yaw - P.yaw + Math.PI);
+      this.playerMark(g, 1);
       g.restore();
-      g.strokeStyle = "rgba(120,200,255,.6)";
+      g.strokeStyle = "rgba(120,200,255,.75)";
       g.lineWidth = 3;
-      g.beginPath();
-      g.arc(S2 / 2, S2 / 2, S2 / 2 - 2, 0, TAU);
+      this.octPath(g, S2 / 2, S2 / 2, S2 / 2 - 3);
+      g.stroke();
+      g.strokeStyle = "rgba(255,255,255,.18)";
+      g.lineWidth = 1;
+      this.octPath(g, S2 / 2, S2 / 2, S2 / 2 - 8);
       g.stroke();
     },
     // ---------------- hotkeys ----------------
@@ -13933,17 +13973,8 @@
         const [px, py] = toS(Player.pos.x, Player.pos.z);
         g.save();
         g.translate(px, py);
-        g.rotate(-Player.yaw + Math.PI);
-        g.fillStyle = "#fff";
-        g.strokeStyle = "#000";
-        g.beginPath();
-        g.moveTo(0, -11);
-        g.lineTo(8, 9);
-        g.lineTo(0, 4);
-        g.lineTo(-8, 9);
-        g.closePath();
-        g.fill();
-        g.stroke();
+        g.rotate(Cam.fp ? -Cam.yaw + Math.PI + Math.PI : -Player.yaw + Math.PI);
+        this.playerMark(g, 1.25);
         g.restore();
         requestAnimationFrame(draw);
       };
