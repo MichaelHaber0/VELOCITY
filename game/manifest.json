@@ -1,11 +1,11 @@
 {
- "version": "20261211-dfd50f39",
- "built": "2026-12-11T20:49:41Z",
+ "version": "20261211-bae6db43",
+ "built": "2026-12-11T20:51:28Z",
  "shell": 1,
  "files": {
   "index.html": {
-   "sha256": "139efea3f0ee744984c92ba91816c838c64ece340d5e5b94a6d782a7f720112a",
-   "size": 14490
+   "sha256": "2f43d890bc9d805a4e89b7d4b13c42b3025e036073111ef7fca6db8813049f35",
+   "size": 20473
   },
   "vendor.js": {
    "sha256": "3a756192d149152a5d6a08ffd3bbbaa1db62b97384baab419e9b0ee9b5c39c45",

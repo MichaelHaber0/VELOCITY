@@ -60,8 +60,45 @@ button{background:rgba(20,34,60,.9);color:#fff;border:1px solid rgba(120,200,255
 .mapwrap{position:absolute;inset:0;background:#000}#bigmap{width:100%;height:100%;display:block;cursor:grab}.maplegend{position:absolute;left:24px;top:20px;display:flex;flex-direction:column;gap:4px;text-shadow:0 1px 4px #000}.maplegend b{font-family:Impact,sans-serif;font-size:28px;letter-spacing:6px;color:#ffd23a}.maplegend span{font-size:12px;color:#abc}
 .credits{position:absolute;inset:0;overflow:hidden;text-align:center;pointer-events:none}.roll{position:absolute;left:0;right:0;top:100%;animation:roll 38s linear forwards;pointer-events:auto}.roll h1{font-family:Impact,sans-serif;font-size:90px;color:#ffd23a;letter-spacing:10px}.roll h2{letter-spacing:12px;font-weight:300;font-size:32px}.roll h3{margin-top:44px;color:#8cf;letter-spacing:5px}.roll p{font-size:20px;margin-top:8px}.roll button{margin-top:60px;margin-bottom:80vh}
 @keyframes roll{to{top:-110%}}
+
+/* ===== TOY-BRICK SKIN (body.toy): chunky moulded-plastic panels, studs, glossy highlights, primary colours ===== */
+body.toy{font-family:'Arial Rounded MT Bold','Trebuchet MS','Segoe UI',Verdana,sans-serif}
+body.toy .nameline b,body.toy .sv,body.toy .bn,body.toy .timer,body.toy .banner h1,body.toy .logo h1,body.toy #fxtext div{font-family:'Arial Black','Arial Rounded MT Bold',Impact,sans-serif}
+body.toy .hp-box{filter:drop-shadow(0 3px 0 rgba(0,0,0,.55))}
+body.toy .nameline b{color:#ffd800;-webkit-text-stroke:1px #6a4a00;text-shadow:0 2px 0 #6a4a00}
+body.toy .bar{transform:none;height:20px;border-radius:10px;background:#1b1d24;border:3px solid #0c0d12;box-shadow:inset 0 2px 0 rgba(255,255,255,.18),0 3px 0 rgba(0,0,0,.5)}
+body.toy .bar i{border-radius:7px;box-shadow:inset 0 5px 0 rgba(255,255,255,.35),inset 0 -4px 0 rgba(0,0,0,.18);background-size:18px 100%}
+body.toy .bar em{transform:none;top:1px;font-weight:900;text-shadow:0 1px 0 #000}
+body.toy .hp i{background:linear-gradient(#ff5a4a,#d4141c)}body.toy .en i{background:linear-gradient(#53b6ff,#0f63d6)}body.toy .en{height:14px}body.toy .xp{height:9px}body.toy .xp i{background:linear-gradient(#ffe65a,#f2b400)}
+body.toy .mm-box canvas{border-radius:50%;border:6px solid #ffd800;box-shadow:0 0 0 3px #7a5200,0 6px 0 3px rgba(0,0,0,.45),inset 0 0 20px #000}
+body.toy .zone,body.toy .tierline{font-weight:900;text-shadow:0 2px 0 #000}
+body.toy .sv{color:#fff;-webkit-text-stroke:2px #0d3fa8;text-shadow:0 4px 0 #0d3fa8;letter-spacing:1px}body.toy .su{color:#ffd800;font-weight:900;text-shadow:0 2px 0 #000}
+body.toy .sth{height:12px;border-radius:7px;background:#1b1d24;border:3px solid #0c0d12}body.toy .sth i{border-radius:4px;background:linear-gradient(#ffe65a,#f2b400)}
+body.toy .ab{border-radius:12px;background:linear-gradient(#2d6cf0,#1646b8);border:3px solid #0a2a78;box-shadow:inset 0 3px 0 rgba(255,255,255,.35),0 4px 0 #0a1f5a}body.toy .ab.on{box-shadow:inset 0 3px 0 rgba(255,255,255,.5),0 0 0 3px #ffd800,0 4px 0 #7a5200}body.toy .ab b{color:#ffd800;text-shadow:0 1px 0 #000}
+body.toy .prompt{border-radius:12px;background:linear-gradient(#ffd800,#f2b000);color:#1a1a1a;border:3px solid #7a5200;box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 4px 0 #7a5200;font-weight:900}body.toy .prompt kbd{background:#d4141c;color:#fff;border-radius:6px;box-shadow:0 2px 0 #7a0a0a}
+body.toy .toast{border-radius:12px;border:3px solid #0a2a78;border-left-width:10px;background:linear-gradient(#2d6cf0,#1646b8);box-shadow:inset 0 3px 0 rgba(255,255,255,.3),0 4px 0 #0a1f5a}body.toy .toast b{color:#fff;text-shadow:0 2px 0 #0a1f5a}body.toy .toast span{color:#dfe9ff}
+body.toy .toast.good{border-color:#7a5200;background:linear-gradient(#ffd800,#f2a900)}body.toy .toast.good b{color:#3a2600;text-shadow:none}body.toy .toast.good span{color:#4a3200}
+body.toy .toast.bad{border-color:#7a0a0a;background:linear-gradient(#ff5a4a,#c4141c)}body.toy .toast.bad b{color:#fff}
+body.toy .bbar{height:20px;border-radius:10px;border:3px solid #0c0d12;background:#1b1d24}body.toy .bbar i{border-radius:7px;box-shadow:inset 0 5px 0 rgba(255,255,255,.3);background:linear-gradient(#ff5a4a,#d4141c)}
+body.toy .xhair{width:16px;height:16px;margin:-8px;background:transparent;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.35);opacity:.85}
+body.toy .pbox,body.toy .skillwrap{border-radius:18px;border:4px solid #0a2a78;background:linear-gradient(#2d6cf0,#1646b8);background-image:radial-gradient(circle,rgba(255,255,255,.14) 0 5px,transparent 6px),linear-gradient(#2d6cf0,#1646b8);background-size:34px 34px,100% 100%;box-shadow:inset 0 4px 0 rgba(255,255,255,.35),0 8px 0 #0a1f5a,0 18px 40px rgba(0,0,0,.5)}
+body.toy .pbox h2,body.toy .sk-head h2{color:#ffd800;-webkit-text-stroke:1px #6a4a00;text-shadow:0 3px 0 #6a4a00;letter-spacing:4px}
+body.toy button{background:linear-gradient(#ffe45a,#f2ac00);color:#231600;border:3px solid #7a5200;border-radius:12px;font-weight:900;box-shadow:inset 0 3px 0 rgba(255,255,255,.65),0 5px 0 #7a5200;text-shadow:0 1px 0 rgba(255,255,255,.5);transition:transform .08s,box-shadow .08s,filter .12s}
+body.toy button:hover{filter:brightness(1.1);transform:translateY(-1px);border-color:#ffd800}
+body.toy button:active{transform:translateY(4px);box-shadow:inset 0 3px 0 rgba(255,255,255,.65),0 1px 0 #7a5200}
+body.toy .mbtns{gap:7px}body.toy .mbtns button{background:linear-gradient(#ff5a4a,#c4141c);color:#fff;border-width:2px;border-color:#6a0a0a;box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 4px 0 #6a0a0a;text-shadow:0 2px 0 #6a0a0a;border-radius:12px;padding:4px 18px;font-size:13px;letter-spacing:1.5px}body.toy .logo{top:3vh}body.toy .logo h1{font-size:min(8.5vw,96px)}
+body.toy .mbtns button:hover{border-color:#ffd800}
+body.toy .slot{border-radius:12px;background:linear-gradient(#ffffff,#d9e4ff);color:#0a1f5a;border:3px solid #0a2a78;box-shadow:inset 0 3px 0 #fff,0 4px 0 #0a1f5a}body.toy .slot:hover{border-color:#ffd800}body.toy .slot b,body.toy .slot span,body.toy .slot small{color:#0a1f5a}
+body.toy .logo h1{color:#ffd800;-webkit-text-stroke:3px #7a0a0a;text-shadow:0 8px 0 #7a0a0a,0 14px 24px rgba(0,0,0,.5);letter-spacing:6px}body.toy .logo small{color:#fff;font-weight:900;text-shadow:0 2px 0 #0a2a78}
+body.toy .banner h1{color:#ffd800;-webkit-text-stroke:2px #6a4a00;text-shadow:0 6px 0 #6a4a00,0 10px 20px #000}
+body.toy .clickplay{background:rgba(10,30,90,.6)}body.toy .clickplay div{color:#ffd800;-webkit-text-stroke:2px #6a4a00;text-shadow:0 5px 0 #6a4a00}
+body.toy .cpanel{background:linear-gradient(90deg,rgba(14,48,140,.96),rgba(14,48,140,.82) 85%,transparent);border-right:4px solid #ffd800}
+body.toy .kgrid button,body.toy .krow button{padding:5px 12px;border-radius:9px}
+body.toy select,body.toy input[type=range]{accent-color:#ffd800}
+body.toy .jbody h4{color:#ffd800}body.toy .jbody .mrow{border-left-color:#ffd800;border-radius:0 10px 10px 0}
+@media (prefers-reduced-motion:reduce){body.toy button{transition:none}}
 </style></head>
-<body>
+<body class="toy">
 <canvas id="gl"></canvas><canvas id="speedlines"></canvas><div id="fxtext"></div><div id="ui"></div>
 <script src="vendor.js"></script><script src="assets.pack.js"></script><script src="game.js"></script>
 </body></html>
