@@ -24,7 +24,10 @@ SHEETS = {
     'combat': ['combat.hit.light.01', 'combat.hit.heavy.01', 'combat.hit.finisher.01', 'combat.whoosh.light.01', 'combat.whoosh.heavy.01', 'combat.block.01', 'combat.counter.01', 'combat.dodge.01', 'combat.enemy_ko.01', 'combat.player_hurt.01', 'proj.shot.01', 'world.explosion.m.01'],
     'powers': ['power.zap.01', 'power.bolt.01', 'power.storm.01', 'power.boom.01', 'power.rewind.01', 'power.freeze.01', 'power.phase.01', 'power.clone.01', 'power.heal.01', 'power.speed_whoosh.01', 'power.swoosh.01', 'power.dash.01'],
     'interact': ['interact.button.01', 'interact.switch.01', 'interact.door_open.01', 'interact.door_close.01', 'interact.lever.01', 'interact.pickup.01', 'interact.unlock.01', 'interact.puzzle.01', 'car.honk.01', 'amb.siren.01', 'amb.thunder.near.01', 'impact.shatter.01'],
+    'ambience_loops': ['amb.bed.city_day.01', 'amb.bed.city_night.01', 'amb.traffic.01', 'amb.wind_low.01', 'amb.wind_high.01', 'amb.rain_light.01', 'amb.rain_heavy.01', 'amb.room_tone.01', 'amb.hum.01', 'amb.machinery.01'],
+    'ambience_oneshots': ['amb.bird.01', 'amb.bird.02', 'amb.drip.01', 'amb.wind_gust.01', 'amb.helicopter_far.01', 'amb.pipe_knock.01', 'amb.door_far.01', 'amb.cricket_burst.01', 'amb.crow.01', 'amb.creak.01', 'amb.clank.01', 'amb.murmur.01'],
 }
+SHEET_OPTS = {'ambience_loops': dict(tmax=40.0, fmax=12000, width=640, height=120), 'ambience_oneshots': dict(tmax=9.5, fmax=12000, width=520, height=120)}
 
 
 def sheets(only=None):
@@ -39,7 +42,9 @@ def sheets(only=None):
                 continue
             x, fs = sf.read(str(p))
             items.append((i, x if x.ndim == 1 else x.mean(1), fs))
-        analyze.contact_sheet(items, OUT / f'spec_{name}.png', cols=2, width=520, height=130, fmax=16000, tmax=1.5)
+        o = dict(cols=2, width=520, height=130, fmax=16000, tmax=1.5)
+        o.update(SHEET_OPTS.get(name, {}))
+        analyze.contact_sheet(items, OUT / f'spec_{name}.png', **o)
         print('wrote', OUT / f'spec_{name}.png')
 
 

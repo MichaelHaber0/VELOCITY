@@ -268,7 +268,7 @@ def register(add):
     add('ui.alert', cat='ui_chime', nvar=3, fn=lambda r, i: ui_alert(r), trigger='Alert (crime nearby, warning)', limit=1, prio=7, cd=300, cents=(-20, 20), **U)
     add('ui.news', cat='ui_chime', nvar=3, fn=lambda r, i: ui_news(r), trigger='News bulletin chime', limit=1, prio=6, cd=500, cents=(-20, 20), **U)
     add('ui.notify', cat='ui', nvar=3, fn=lambda r, i: ui_notify(r), trigger='Toast / notification', limit=2, prio=5, cd=120, cents=(-30, 30), **U)
-    E = dict(bus='environment', spatial=('3d', 3, 60, 1.3), gain=(0.9, 1.0))
+    E = dict(bus='movement', spatial=('3d', 3, 60, 1.3), gain=(0.9, 1.0))   # world interactions follow the SFX slider (the 'environment' bus is the ambience slider)
     add('interact.button', cat='interact', nvar=4, fn=lambda r, i: button(r), trigger='Press a button / terminal', limit=3, prio=5, cd=60, cents=(-50, 50), **E)
     add('interact.switch', cat='interact', nvar=4, fn=lambda r, i: switch(r), trigger='Flip a switch', limit=3, prio=5, cd=60, cents=(-50, 50), **E)
     add('interact.door_open', cat='interact', nvar=4, fn=lambda r, i: door(r, True), trigger='Door opens / enter interior', limit=3, prio=6, cd=150, cents=(-60, 60), **E)

@@ -70,7 +70,7 @@ const Snd = {
     const C = this.comp, dr = !!S.dynRange;
     C.threshold.setTargetAtTime(dr ? -34 : -16, t, k); C.knee.setTargetAtTime(dr ? 24 : 12, t, k); C.ratio.setTargetAtTime(dr ? 8 : 3.5, t, k); C.attack.setTargetAtTime(dr ? 0.002 : 0.004, t, k); C.release.setTargetAtTime(dr ? 0.35 : 0.22, t, k);
     this.makeup.gain.setTargetAtTime(dr ? 1.25 : 1.0, t, k);
-    this._volMusic = vol.music; if (!first) this._musicRefresh();
+    this._volMusic = vol.music; this._volAmb = vol.environment; this._volSfx = vol.vehicles; if (!first) this._musicRefresh();
   },
   // ------------------------------------------------------------------------------------------ loading (lazy, async, never blocks the frame)
   _loadInit() {
@@ -81,7 +81,7 @@ const Snd = {
     for (const n of Object.keys(M.events)) { const e = M.events[n]; for (const id of e.variations) { this.vid[id] = n; (e.pack === 'music' ? mus : e.group === 'ambience' ? amb : ess).push({ id, p: pri(n), pack: e.pack, g: e.group === 'ambience' ? 'a' : 'e' }); } }
     // walk/run before sprint/land/slide so the first footsteps work immediately
     const kp = (id) => (/\.(walk|run)\.|^ui\./.test(id) ? 0 : 1); ess.sort((a, b) => a.p - b.p || kp(a.id) - kp(b.id));
-    this.total = ess.length + amb.length; this.q = ess.concat(amb); this._musicIds = mus; this._ess = ess.length; this._amb = amb.length; this._doneE = 0; this._doneA = 0;
+    this.total = ess.length + amb.length; this.q = ess.concat(amb); this._musicIds = mus; this._ess = ess.length; this._ambN = amb.length; this._doneE = 0; this._doneA = 0;
     this._pump();
   },
   _decode(item, done) {
@@ -99,7 +99,7 @@ const Snd = {
       const t0 = performance.now();
       while (this.qActive < 96 && this.q.length && performance.now() - t0 < 6) {
         const it = this.q.shift(); this.qActive++;
-        this._decode(it, () => { this.qActive--; if (it.g === 'e' && ++this._doneE >= this._ess) this.ready.essential = true; if (it.g === 'a' && ++this._doneA >= this._amb) { this.ready.ambience = true; this._onReady(); } if (!this._amb && this._doneE >= this._ess) this._onReady(); });
+        this._decode(it, () => { this.qActive--; if (it.g === 'e' && ++this._doneE >= this._ess) this.ready.essential = true; if (it.g === 'a' && ++this._doneA >= this._ambN) { this.ready.ambience = true; this._onReady(); } if (!this._ambN && this._doneE >= this._ess) this._onReady(); });
       }
       const dt = performance.now() - t0; this.stats.pumpMs += dt; if (dt > this.stats.pumpMaxMs) this.stats.pumpMaxMs = dt;
       if (this.q.length || this.qActive) setTimeout(step, this.q.length ? 6 : 40); else this._pumping = false;
@@ -176,6 +176,7 @@ const Snd = {
         case 'storm': r = this.play('power.storm', { pos, vol: 0.6 + 0.4 * v }); break;
         default: { const ev = this.LEG[n]; if (ev) r = this.play(ev, { pos, vol: 0.55 + 0.45 * Math.min(1, v) }); }
       }
+      if (n === 'jump' && Math.random() < 0.5) this.voice('hero', 'effort', null, { vol: 0.8, delay: 0.01 }); else if (n === 'whoosh' && v > 0.85 && Math.random() < 0.5) this.voice('hero', 'effort', null, { vol: 0.85, delay: 0.02 });
       if (r !== null && r !== undefined) return r; // played, or deliberately dropped (cooldown / limit / cull): do not double up with the old synth
     }
     this.stats.legacy++; SndLegacy.sfx(this.LEG_FALL[n] || n, v);
@@ -224,13 +225,21 @@ const Snd = {
     const r = this.play(big && kind !== 'light' ? 'combat.hit.finisher' : heavy ? 'combat.hit.heavy' : 'combat.hit.light', { pos, vol: 0.75 + 0.25 * Math.min(1, (dmg || 12) / 30) });
     if (r === null) { this.stats.legacy++; SndLegacy.sfx(heavy ? 'heavy' : 'punch', 0.8); }
     if (heavy || big) this.play('combat.enemy_hurt', { pos, vol: 0.7, delay: 0.04 });
+    if (pos && (heavy || big || Math.random() < 0.3)) this.voice('thug', 'hurt', pos, { vol: 0.8, delay: 0.05 });
     return r;
   },
   block(pos) { if (this.play('combat.block', { pos }) === null) SndLegacy.sfx('hit', 0.5); },
-  ko(pos) { if (this.play('combat.enemy_ko', { pos }) === null) SndLegacy.sfx('crash', 0.4); },
-  hurt(dmg) { if (this.play('combat.player_hurt', { vol: 0.7 + 0.3 * Math.min(1, (dmg || 10) / 30) }) === null) SndLegacy.sfx('hit'); },
+  ko(pos) { if (this.play('combat.enemy_ko', { pos }) === null) SndLegacy.sfx('crash', 0.4); this.voice('thug', 'defeat', pos, { delay: 0.08 }); },
+  hurt(dmg) { if (this.play('combat.player_hurt', { vol: 0.7 + 0.3 * Math.min(1, (dmg || 10) / 30) }) === null) SndLegacy.sfx('hit'); if ((dmg || 10) >= 4) this.voice('hero', 'hurt', null, { vol: 0.75 + 0.25 * Math.min(1, (dmg || 10) / 30), delay: 0.03 }); },
   honk(pos) { if (!this.play('car.honk', { pos })) { if (this.M && this.has('car.honk')) return; SndLegacy.tone(300, 0.2, 'square', 0.04); } },
-  voice(type, expr, pos) { return this.play('voice.' + (type || 'hero') + '.' + expr, { pos }); },
+  // Snd.voice(type, expr, pos, o): type hero|thug|civ, expr effort|hurt|surprise|success|defeat|taunt (synthetic non-verbal vocalisations); no pos = the player's own voice (centred)
+  voice(type, expr, pos, o) { const n = 'voice.' + (type || 'hero') + '.' + expr; if (!this.M || !this.M.events[n]) return null; return this.play(n, Object.assign({ pos: pos || undefined }, o)); },
+  // characters react through the engine, not through edits of the game files: civilians panicking, enemies noticing the player
+  _characters(dt) {
+    if (!this.M || G.state !== 'play') return; this._chT = (this._chT || 0) - dt; if (this._chT > 0) return; this._chT = 0.12; const L = this.listener, now = performance.now(), near = (p, r) => p && Math.hypot(p.x - L.x, p.z - L.z) < r;
+    for (const n of G.npcs || []) { if (n.mode === 'flee') { if (!n._fl) { n._fl = 1; if (near(n.pos, 45) && now - (this._lastCiv || 0) > 1500 && Math.random() < 0.7) { this._lastCiv = now; this.voice('civ', Math.random() < 0.75 ? 'surprise' : 'hurt', n.pos, { delay: Math.random() * 0.25 }); } } } else n._fl = 0; }
+    for (const e of G.enemies || []) { if (e.aware && !e.ko) { if (!e._tn) { e._tn = 1; if (!(e.def && e.def.mech) && near(e.pos, 50) && now - (this._lastTaunt || 0) > 3000 && Math.random() < 0.5) { this._lastTaunt = now; this.voice('thug', 'taunt', e.pos, { delay: 0.1 }); } } } else e._tn = 0; }
+  },
   // ------------------------------------------------------------------------------------------ spaces / context
   _ir(name) {
     this._irc = this._irc || {}; if (this._irc[name]) return this._irc[name]; const c = this.ctx, S = this.SPACES[name]; const sr = c.sampleRate, n = Math.ceil(sr * (S.rt * 1.1 + S.pre)), b = c.createBuffer(2, n, sr);
@@ -272,6 +281,7 @@ const Snd = {
     if (!any) { SndLegacy.ambience(speedN || 0, rainN || 0, cityN == null ? 1 : cityN); return; }
     if (SndLegacy.wind) SndLegacy.ambience(0, 0, 0);
     const T = this._layerTargets(speedN || 0, rainN || 0, cityN == null ? 1 : cityN), t = this.ctx.currentTime, A = this._amb || (this._amb = {});
+    if ((this._volAmb ?? 1) <= 0.001) for (const k in T) T[k] = 0; // ambience slider at 0: let the layers drain and stop instead of mixing silently
     for (const k in this.AMB_LAYERS) {
       const evn = this.AMB_LAYERS[k], e = this.M.events[evn]; if (!e) continue; const id = e.variations[0], b = this.buf[id]; if (!b) continue; let L = A[k], tg = Math.max(0, T[k] || 0);
       if (!L) { if (tg < 0.01) continue; const src = this.ctx.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = 0; src.loopEnd = Math.min(e.loopLen || b.duration, b.duration); const g = this.ctx.createGain(); g.gain.value = 0; src.connect(g); const indoorLayer = k === 'room_tone' || k === 'hum' || k === 'machinery'; g.connect(indoorLayer ? this.buses.environment.g : this.occ); src.start(0, Math.random() * src.loopEnd); L = A[k] = { src, g, zero: 0 }; }
@@ -280,7 +290,7 @@ const Snd = {
     }
   },
   _oneShots(dt) {
-    this._osT = (this._osT ?? 6) - dt; if (this._osT > 0 || !this.M) return; this._osT = 5 + Math.random() * 9;
+    this._osT = (this._osT ?? 6) - dt; if (this._osT > 0 || !this.M || (this._volAmb ?? 1) <= 0.001) return; this._osT = 5 + Math.random() * 9;
     const C = this.ctxState, [sp, rain, city] = this._ambArgs || [0, 0, 1], L = this.listener, ang = Math.random() * 6.283, r = 40 + Math.random() * 140, pos = { x: L.x + Math.cos(ang) * r, y: L.y + 8, z: L.z + Math.sin(ang) * r };
     const pool = [];
     if (C.indoor) { pool.push(['amb.creak', 3, pos], ['amb.clank', C.machinery ? 3 : 1, pos], ['amb.drip', 1.5, pos], ['amb.pipe_knock', C.machinery ? 1.6 : 0.8, pos]); }
@@ -342,8 +352,72 @@ const Snd = {
   },
   duck(amount, dur, rel) { if (!this.ctx) return; const t = this.ctx.currentTime, g = this.duckG.gain; g.cancelScheduledValues(t); g.setTargetAtTime(Math.max(0.05, 1 - amount), t, 0.06); g.setTargetAtTime(1, t + (dur || 1), (rel || 0.5) / 3); },
   // ------------------------------------------------------------------------------------------ vehicles (engine loops, stage 4)
-  engine(id, rpmN, loadN, surface) { return this._engine ? this._engine(id, rpmN, loadN, surface) : null; },
-  engineStop(id) { return this._engineStop ? this._engineStop(id) : null; },
+  // Snd.engine(id, rpmN, loadN, surface, o): rpmN 0..1 (idle..redline), loadN 0..1 (throttle), surface 'asphalt'|'gravel'|'wet', o = { pos, kind: 'car'|'heavy', speedN: 0..1, brake: 0..1 }.
+  // Engine = seamless rpm layers (manifest vehicles.engines) whose playbackRate follows rpm / layer rpm, neighbours crossfaded (equal power); load opens a low-pass and lifts the gain;
+  // tyre loop by surface (gain + rate follow speed), brake squeal loop (gain follows `brake`); own panner + distance taper + Doppler from the radial speed. Call every frame / ~20 Hz;
+  // an engine not refreshed for 350 ms fades out by itself. Returns true when running, null when unavailable (samples not decoded yet, volume 0, too many engines).
+  _eng: {}, _sid: 0, MAXENG: 5,
+  _engSm(V, key, param, x, dt) { const t = this.ctx.currentTime, prev = V.gt[key] ?? x; V.gt[key] = x; param.cancelScheduledValues(t); param.setValueAtTime(prev, t); param.linearRampToValueAtTime(x, t + (dt || 0.08)); },
+  _engSrc(V, evn, gain0) {
+    const c = this.ctx, e = this.M.events[evn], b = this.buf[e.variations[0]], src = c.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = 0; src.loopEnd = Math.min(e.loopLen || b.duration, b.duration);
+    const g = c.createGain(); g.gain.value = gain0 || 0; src.connect(g); g.connect(V.out); src.start(0, Math.random() * src.loopEnd); return { src, g };
+  },
+  engine(id, rpmN, loadN, surface, o) { return this._engine ? this._engine(id, rpmN, loadN, surface, o) : null; },
+  _engine(id, rpmN, loadN, surface, o) {
+    const c = this.ctx, Mv = this.M && this.M.vehicles; if (!c || !Mv || (this._volSfx ?? 1) <= 0.001) return null; o = o || {}; const kind = o.kind || 'car', K = Mv.engines[kind]; if (!K) return null; surface = Mv.tire[surface] ? surface : 'asphalt'; let V = this._eng[id];
+    const evn = (x) => this.M.events[x], vid = (x) => evn(x).variations[0];
+    if (!V) {
+      const need = K.layers.map((l) => vid(l.event)).concat([vid(Mv.tire[surface]), vid(Mv.brake)]); if (!need.every((x) => this.buf[x])) { this.ensure(need); return null; }
+      if (Object.keys(this._eng).length >= this.MAXENG) return null;
+      const out = c.createGain(); out.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5000; lp.Q.value = 0.5; out.connect(lp); let P = null, tail = lp;
+      if (o.pos) { P = c.createPanner(); P.panningModel = 'equalpower'; P.distanceModel = 'inverse'; P.refDistance = 6; P.maxDistance = 90; P.rolloffFactor = 1.4; lp.connect(P); tail = P; }
+      tail.connect(this.buses.vehicles.g); V = { id, K, out, lp, P, gt: {}, lay: [], tire: {}, sq: null, d0: null, t0: 0, dop: 1 };
+      V.lay = K.layers.map((l) => Object.assign(this._engSrc(V, l.event, 0), { rpm: l.rpm })); V.sq = this._engSrc(V, Mv.brake, 0); this._eng[id] = V; this.stats.engines = Object.keys(this._eng).length;
+    }
+    const now = performance.now(), L = this.listener; V.t = now; const k01 = (x) => Math.max(0, Math.min(1, x || 0)), rpm = K.idleRpm + k01(rpmN) * (K.maxRpm - K.idleRpm), load = k01(loadN), spd = k01(o.speedN), pos = o.pos; let dist = 0;
+    if (pos) {
+      dist = Math.hypot(pos.x - L.x, pos.y - L.y, pos.z - L.z);
+      if (V.d0 !== null && now > V.t0) { const vr = Math.max(-45, Math.min(45, (dist - V.d0) / ((now - V.t0) / 1000))); V.dop += (343 / (343 + vr) - V.dop) * 0.3; } V.d0 = dist; V.t0 = now;
+      if (V.P) { const P = V.P; if (P.positionX) { P.positionX.value = pos.x; P.positionY.value = pos.y; P.positionZ.value = pos.z; } else P.setPosition(pos.x, pos.y, pos.z); }
+      if (dist > 90) { this._engineStop(id, 0.3); return null; }
+    }
+    const Ls = V.lay, w = Ls.map(() => 0); let lo = 0; for (let j = 0; j < Ls.length; j++) if (rpm >= Ls[j].rpm) lo = j;
+    if (rpm <= Ls[0].rpm) w[0] = 1; else if (lo >= Ls.length - 1) w[Ls.length - 1] = 1; else { const u = (rpm - Ls[lo].rpm) / (Ls[lo + 1].rpm - Ls[lo].rpm); w[lo] = Math.cos(u * Math.PI / 2); w[lo + 1] = Math.sin(u * Math.PI / 2); }
+    for (let j = 0; j < Ls.length; j++) { this._engSm(V, 'g' + j, Ls[j].g.gain, w[j], 0.07); this._engSm(V, 'r' + j, Ls[j].src.playbackRate, Math.max(0.5, Math.min(2.3, rpm / Ls[j].rpm)) * V.dop, 0.07); }
+    const taper = pos ? Math.min(1, Math.max(0, (90 - dist) / 36)) : 1, vol = (0.55 + 0.45 * load) * (0.7 + 0.3 * k01(rpmN)) * taper;
+    this._engSm(V, 'out', V.out.gain, vol, V.gt.out === undefined ? 0.4 : 0.08);
+    this._engSm(V, 'lp', V.lp.frequency, Math.min(1100 + 7000 * Math.pow(0.25 + 0.75 * load, 1.4), dist > 25 ? Math.max(1800, 16000 / (1 + (dist - 25) / 35)) : 20000), 0.1);
+    // tyres (lazy per surface) and brake squeal
+    if (!V.tire[surface] && this.buf[vid(Mv.tire[surface])]) V.tire[surface] = this._engSrc(V, Mv.tire[surface], 0);
+    for (const sf in V.tire) { const T = V.tire[sf], on = sf === surface; this._engSm(V, 't' + sf, T.g.gain, on ? Math.pow(spd, 1.2) * 0.9 : 0, 0.12); this._engSm(V, 'tr' + sf, T.src.playbackRate, (0.75 + 0.7 * spd) * V.dop, 0.12); }
+    this._engSm(V, 'sq', V.sq.g.gain, k01(o.brake) * Math.min(1, spd * 3), 0.06); this._engSm(V, 'sqr', V.sq.src.playbackRate, (0.92 + 0.16 * spd) * V.dop, 0.1);
+    return true;
+  },
+  engineStop(id, fade) { return this._engineStop ? this._engineStop(id, fade) : null; },
+  _engineStop(id, fade) {
+    const V = this._eng[id]; if (!V || !this.ctx) return null; delete this._eng[id]; this.stats.engines = Object.keys(this._eng).length; const t = this.ctx.currentTime, f = fade == null ? 0.3 : fade;
+    V.out.gain.cancelScheduledValues(t); V.out.gain.setValueAtTime(V.gt.out || 0, t); V.out.gain.linearRampToValueAtTime(0, t + f);
+    for (const s of V.lay.concat(Object.values(V.tire), [V.sq])) { try { s.src.stop(t + f + 0.05); } catch (e) { } }
+    setTimeout(() => { try { V.out.disconnect(); V.lp.disconnect(); if (V.P) V.P.disconnect(); } catch (e) { } }, (f + 0.4) * 1000); return true;
+  },
+  // drives the nearest traffic cars from game state (no changes to npc.js): simple gear model from c.speed, load from acceleration, squeal from hard braking; thrown-car collisions
+  _vehicles(dt) {
+    const now = performance.now(); for (const id in this._eng) if (now - this._eng[id].t > 350) this._engineStop(id, 0.25);
+    const cars = typeof G !== 'undefined' && G.cars; if (!cars || !this.M || !this.M.vehicles) return; const L = this.listener, st = G.state, run = (st === 'play' || st === 'cutscene') && !G.interior && !(this._volSfx <= 0.001);
+    const W = typeof World !== 'undefined' ? World : null, wet = W ? (W.weather - 1.2) / 1.2 > 0.35 : false, near = [];
+    for (const c of cars) {
+      let a = c._au; if (!a) a = c._au = { id: 'car' + (++this._sid), rpm: 0.05, spd: c.speed || 0, acc: 0, th: !!c.thrown };
+      if (c.thrown && !a.th && c.pos) { const v = c.vel ? Math.hypot(c.vel.x, c.vel.y, c.vel.z) : 8; this.play(v > 20 ? 'vehicle.crash.l' : v > 11 ? 'vehicle.crash.m' : 'vehicle.crash.s', { pos: c.pos, vol: 0.9 }); } a.th = !!c.thrown;
+      if (!run || c.thrown || c.wreck > 0 || c.removed || c.type === 'train' || !c.pos) continue; const d = Math.hypot(c.pos.x - L.x, c.pos.y - L.y, c.pos.z - L.z); if (d < 75) near.push([d, c, a]);
+    }
+    this._vhT = (this._vhT || 0) - dt; if (this._vhT > 0) return; const step = 0.05 - this._vhT; this._vhT = 0.05; near.sort((p, q) => p[0] - q[0]);
+    for (let i = 0; i < near.length && i < this.MAXENG - 1; i++) {
+      const [, c, a] = near[i], sp = Math.abs(c.speed || 0), acc = (sp - a.spd) / Math.max(0.016, step); a.spd = sp; a.acc += (acc - a.acc) * 0.35;
+      const lim = [0, 6, 10.5, 16, 23, 34, 60]; let g = 0; while (g < 5 && sp > lim[g + 1]) g++; const tgt = sp < 0.4 ? 0.04 : 0.16 + 0.84 * Math.max(0, Math.min(1, (sp - lim[g]) / (lim[g + 1] - lim[g]))); a.rpm += (tgt - a.rpm) * Math.min(1, step * 5);
+      const load = Math.max(0, Math.min(1, 0.2 + a.acc * 0.1 + Math.min(1, sp / 15) * 0.25)), brake = sp > 2.5 ? Math.max(0, Math.min(1, (-a.acc - 8) / 20)) * 0.8 : 0;
+      this._engine(a.id, a.rpm, load, wet ? 'wet' : 'asphalt', { pos: c.pos, kind: c.type === 'truck' || c.type === 'van' ? 'heavy' : 'car', speedN: Math.min(1, sp / 30), brake });
+    }
+  },
   // ------------------------------------------------------------------------------------------ per-frame update
   update(dt) {
     const c = this.ctx; if (!c) return; dt = Math.min(0.1, dt || 0.016);
@@ -364,6 +438,7 @@ const Snd = {
       const ea = this._ambExplicit; this.ambience(sp, rain, st === 'menu' ? 0.7 : city); this._ambExplicit = ea; this._ambArgs = [sp, rain, city];
     }
     if (playing && st !== 'paused') this._oneShots(dt);
+    this._vehicles(dt); this._characters(dt);
     // state-driven movement sounds
     if (P && st === 'play') {
       if (P.mode === 'wallrun' && (this._wrT = (this._wrT || 0) - dt) <= 0) { this._wrT = 0.32; this.play('move.wallrun', { pos: P.pos, vol: 0.8 }); }
@@ -412,6 +487,7 @@ Snd.music = Object.assign(function (name) {
   stop(fade) { Snd._mus.base = null; Snd._mus.state = null; Snd._mus.dirKey = null; Snd._musicStop(fade); },
   stinger(name) {
     const S = Snd; if (!S.ctx) return false; const ev = 'music.stinger.' + name, e = S.M && S.M.events[ev];
+    if (name === 'failure') S.voice('hero', 'defeat', null, { delay: 0.4 }); else if (name === 'success' || name === 'mission_complete' || (name === 'level_up' && Math.random() < 0.4)) S.voice('hero', 'success', null, { delay: 0.35 });
     if (e && S.has(ev)) { S.duck(0.6, 1.2, 1.2); return !!S.play(ev, { bus: 'music', noCooldown: true }); }
     const leg = { level_up: 'levelup', success: 'levelup', mission_complete: 'levelup', failure: 'err' }[name]; if (leg) { S.stats.legacy++; SndLegacy.sfx(leg, 0.9); return true; } return false;
   },

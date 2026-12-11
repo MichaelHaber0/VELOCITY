@@ -121,6 +121,15 @@ def loop_seam(x, fs, win_ms=20):
     return jump, float(20 * np.log10(a / b))
 
 
+def loop_seam_ctx(x, fs, win_ms=20):
+    """95th percentile of |level change| between adjacent win_ms windows inside the loop body (dB): how much the material itself fluctuates
+    at this time scale. A seam is judged against it, because 20 ms RMS of noise-like beds moves by several dB anywhere in the file."""
+    w = int(fs * win_ms / 1000)
+    k = len(x) // w
+    r = np.sqrt(np.mean(x[:k * w].reshape(k, w) ** 2, axis=1) + 1e-18)
+    return float(np.percentile(np.abs(20 * np.log10(r[1:] / r[:-1])), 95))
+
+
 def distinct(a, b, fs):
     """1 - max normalised cross-correlation (time-domain) and log-spectral distance (dB) between two clips"""
     n = min(len(a), len(b), int(0.5 * fs))

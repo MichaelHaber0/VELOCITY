@@ -99,7 +99,10 @@ def test_loops_are_loops():
             assert f['body_samples'] / f['sr'] >= (20 if e['pack'] == 'audio' else 10), vid
             assert f['seam_jump'] <= validate.SEAM_JUMP_MAX, vid
             if e['pack'] == 'audio':
-                assert abs(f['seam_db']) <= validate.SEAM_DB_MAX, vid
+                x, fs = sf.read(str(OGG / f'{vid}.ogg'))
+                x = (x if x.ndim == 1 else x.mean(axis=1))[:f['body_samples']]
+                # the level step at the seam may not exceed the material's own adjacent-window fluctuation (p95) or SEAM_DB_MAX, whichever is larger
+                assert abs(f['seam_db']) <= max(validate.SEAM_DB_MAX, analyze.loop_seam_ctx(x, fs)), vid
 
 
 def test_music_stems_are_lockstep_when_present():

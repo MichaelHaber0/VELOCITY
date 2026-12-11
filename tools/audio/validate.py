@@ -122,8 +122,10 @@ def validate(verbose=False, skip_measure=False):
                     errs.append(f'{vid}: loop longer than 200 s')
                 jump, sdb = analyze.loop_seam(mono, fs)
                 # music stems are rhythmic (a kick on the downbeat makes the first 20 ms louder than the last 20 ms by design): only the waveform jump applies there
-                if jump > SEAM_JUMP_MAX or (abs(sdb) > SEAM_DB_MAX and e['pack'] == 'audio'):
-                    errs.append(f'{vid}: loop seam jump={jump:.2f} step-units, level delta={sdb:.2f} dB')
+                # level step at the seam must not be more abrupt than the material's own 20 ms fluctuation (p95 of adjacent windows inside the loop), nor above SEAM_DB_MAX if the loop is steady
+                lim = max(SEAM_DB_MAX, analyze.loop_seam_ctx(mono, fs)) if e['pack'] == 'audio' else None
+                if jump > SEAM_JUMP_MAX or (lim is not None and abs(sdb) > lim):
+                    errs.append(f'{vid}: loop seam jump={jump:.2f} step-units, level delta={sdb:.2f} dB (limit {lim})')
                 lm = analyze.lufs_integrated(mono, fs)
             lo, hi = tgt + process.WINDOW[0], tgt + process.WINDOW[1]
             if kind == 'i':

@@ -125,7 +125,7 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
     };
     // keep the UI loop quiet for deterministic captures
     window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0;
-    S.music.stop(0); S.ambience(0, 0, 0); // legacy menu music / city bed (no ambience pack yet) would contaminate the idle floor
+    S.music.stop(0); GAME.Settings.amb = 0; S.applyVolumes(); S.ambience(0, 0, 0); // menu music and the ambience beds are always on by design: silence them (music stop, ambience slider 0) so the idle floor / sweeps / stress measure only the triggered sounds
   });
   await page.waitForTimeout(3500); // legacy menu music schedules notes ~0.5 s ahead; the bed fades with a ~1 s time constant
   const decodeCap = (r) => { const b = Buffer.from(r.data, 'base64'); const f = new Float32Array(b.buffer, b.byteOffset, b.length / 4); return [f.subarray(0, r.n), f.subarray(r.n, 2 * r.n)]; };
@@ -279,6 +279,7 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
     await scenario('stingers', 4.0, true, () => { S.music.stinger('success'); setTimeout(() => S.music.stinger('failure'), 1700); }, M.events['music.stinger.success'] ? [['^music\\.stinger\\.', 2]] : [], !M.events['music.stinger.success']);
     await scenario('pickup_and_interact', 1.8, true, () => { S.sfx('pickup', 1, g.Player.pos); setTimeout(() => S.play('interact.unlock', { noCooldown: true }), 400); }, [['^interact\\.', 1]]);
     // indoor/outdoor context: the outdoor ambience low-pass must close indoors
+    await evalp(() => { GAME.Settings.amb = 0.8; GAME.Snd.applyVolumes(); GAME.Snd.ambience(0.1, 0, 1); }); await page.waitForTimeout(1500); // ambience back on: the occlusion filter only reports a live value while layers feed it
     const ctxT = await evalp(async () => { const S = GAME.Snd; S.setContext({ indoor: false }); await new Promise((r) => setTimeout(r, 600)); const out = S.occ ? S.occ.frequency.value : null; S.setContext({ indoor: true }); await new Promise((r) => setTimeout(r, 900)); const inn = S.occ ? S.occ.frequency.value : null; S.setContext({ indoor: false }); return { outdoorHz: out, indoorHz: inn, space: S.space }; });
     R.gameplay.context = ctxT; log('  occlusion lowpass outdoor/indoor Hz ' + (ctxT.outdoorHz && Math.round(ctxT.outdoorHz)) + ' / ' + (ctxT.indoorHz && Math.round(ctxT.indoorHz)));
     if (ctxT.outdoorHz != null && !(ctxT.indoorHz < ctxT.outdoorHz * 0.5)) fail('indoor context does not close the outdoor ambience low-pass');
@@ -286,6 +287,7 @@ const slug = (s) => s.replace(/[^a-z0-9._-]+/gi, '_');
 
   // ---------------------------------------------------------------- 5. ambience / music / vehicles / voices (when present in the manifest)
   R.ambience = { present: !!(M.ambience && M.ambience.layers) }; R.music = { present: !!(M.music && M.music.pieces) }; R.vehicles = { present: Object.keys(M.events).some((n) => n.startsWith('car.engine') || n.startsWith('veh.')) }; R.voice = { present: Object.keys(M.events).some((n) => n.startsWith('voice.')) };
+  await evalp(() => { GAME.Settings.amb = 0.8; GAME.Snd.applyVolumes(); });   // ambience slider was 0 for the idle/stress/sweep measurements
   if (R.ambience.present) {
     log('ambience layers (engine mix states)');
     const layerIds = M.ambience.layers; R.ambience.layers = {}; R.ambience.states = {};
