@@ -1,4 +1,6 @@
 core.js
+audio_legacy.js
+audio.js
 fx.js
 gore.js
 bricks.js

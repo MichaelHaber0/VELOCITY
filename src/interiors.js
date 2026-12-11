@@ -4,7 +4,7 @@
 // ============================================================================
 World.breakProp = function (p, from) {
   if (!p || !p.alive) return; p.alive = false; p.mesh.visible = false; if (p.col) p.col.dead = true; const pos = new V3(p.x, p.y + 0.6, p.z);
-  const col = { barrel: 0x3a5f8a, bench: 0x6a4a2a, bin: 0x3a3a3e, crate2: 0x8a6a3a, cone: 0xff6a1a, hydrant: 0xb03030, bag: 0x15151a, news: 0x2a5aa8, meter: 0x4a4d55, bollard: 0x444448 }[p.kind] || 0x777777; FX.debris(pos, col, 10); Snd.sfx('crash', 0.35); G.stats.props = (G.stats.props || 0) + 1;
+  const col = { barrel: 0x3a5f8a, bench: 0x6a4a2a, bin: 0x3a3a3e, crate2: 0x8a6a3a, cone: 0xff6a1a, hydrant: 0xb03030, bag: 0x15151a, news: 0x2a5aa8, meter: 0x4a4d55, bollard: 0x444448 }[p.kind] || 0x777777; FX.debris(pos, col, 10); Snd.sfx('crash', 0.35, pos); G.stats.props = (G.stats.props || 0) + 1;
   if (p.kind === 'barrel' && Math.random() < 0.5) { FX.explosion(pos, 0.7); FX.fireAt && FX.fireAt(pos, 0.8); for (const e of G.enemies) if (!e.ko && e.pos.distanceTo(pos) < 6) Foes.hurt(e, 28, 'explosion', pos, { knock: 8, stun: 0.8 }); if (Player.pos.distanceTo(pos) < 5) Player.hurt(10, pos, 'explosion', { knock: 8, cap: true }); for (const n of G.npcs) if (n.pos.distanceTo(pos) < 20) n.startle(pos); Rep.add(-0.3); }
   Timers.after(40, () => { p.alive = true; p.mesh.visible = true; if (p.col) p.col.dead = false; });
 };

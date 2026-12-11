@@ -291,7 +291,7 @@ Cinema.define({
     const civs = [[118.5, Z - 3], [121, Z + 1], [123.5, Z - 2]].map(([x, z]) => { const n = NPCs.civilian(new V3(x, groundHeight(x, z), z), 'help', { tag: 'cine' }); n.mesh.rotation.y = 1; return n; });
     // the van — a scripted car that ignores traffic rules
     const m = Cars.make('van'); const car = { g: m.g, type: 'van', L: m.L, W: m.W, kx: 0, kz: 0, dir: 0, prog: 0, lane: 0, speed: 30, maxSpeed: 30, pos: new V3(121, groundHeight(121, 150), 150), vel: new V3(), yaw: Math.PI, thrown: false, wreck: 0, hp: 60, spin: new V3(), target: null, honk: 0, rect: {}, persistent: true, cine: true, mode: 'scripted' };
-    Cars.attach(car); car.scripted = (k, dt) => { k.pos.z -= 30 * dt; k.pos.y = groundHeight(k.pos.x, k.pos.z); if (!k.honked && k.pos.z < 60) { k.honked = 1; Snd.tone && Snd.tone(260, 0.5, 'square', 0.07); } }; G.scene.add(car.g); G.cars.push(car);
+    Cars.attach(car); car.scripted = (k, dt) => { k.pos.z -= 30 * dt; k.pos.y = groundHeight(k.pos.x, k.pos.z); if (!k.honked && k.pos.z < 60) { k.honked = 1; Snd.honk(k.pos); } }; G.scene.add(car.g); G.cars.push(car);
     const st = {};
     c.cap(0.6, 'Brake lines cut. Thirty metres a second. And a crosswalk full of people.', 3.6, 'YOU', '#fff');
     c.span(0, 17, () => {

@@ -62,12 +62,12 @@ const Foes = {
     if (e.ko || e.removed || e.immune) return false; const P = Player; let mul = 1; const def = e.def;
     if (e.boss && Bosses.onHurt && Bosses.onHurt(e, dmg, kind, from, o) === false) return false;
     if (e.state === 'blinking' && !e.dazed) return false;
-    if (def.shield && e.shieldUp && (kind === 'light' || kind === 'mirage') && from) { const to = new V3().subVectors(from, e.pos).setY(0).normalize(); const fw = new V3(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)); if (to.dot(fw) > 0.3) { FX.spark(e.pos.clone().add(new V3(0, 1.2, 0)).addScaledVector(fw, 0.6), 0xffffff, 6, 4, 0.1, 0.3); Snd.sfx('hit', 0.5); FX.text(e.pos.clone().add(new V3(0, 2.2, 0)), 'BLOCKED', '#aaf', 16); return false; } }
+    if (def.shield && e.shieldUp && (kind === 'light' || kind === 'mirage') && from) { const to = new V3().subVectors(from, e.pos).setY(0).normalize(); const fw = new V3(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)); if (to.dot(fw) > 0.3) { FX.spark(e.pos.clone().add(new V3(0, 1.2, 0)).addScaledVector(fw, 0.6), 0xffffff, 6, 4, 0.1, 0.3); Snd.block(e.pos); FX.text(e.pos.clone().add(new V3(0, 2.2, 0)), 'BLOCKED', '#aaf', 16); return false; } }
     if (kind === 'heavy' || kind === 'speedpunch' || kind === 'storm' || kind === 'counter') e.shieldUp = false, setTimeout(() => (e.shieldUp = !!def.shield), 3000);
     if (def.speedster || e.type === 'speedster') { if (!e.dazed && !o.noDodge && Math.random() < 0.3 && e.state !== 'windup' && (kind === 'light')) { this.blink(e, 5); FX.text(e.pos.clone().add(new V3(0, 2.2, 0)), 'DODGED', '#fc6', 16); return false; } }
     if (def.adapt && !e.boss || (e.boss && e.boss.adapt)) { const a = e.adapt; if (kind === a.last) a.n++; else { a.last = kind; a.n = 1; } if (a.res[kind] > 0) { mul *= 0.35; FX.text(e.pos.clone().add(new V3(0, 2.6, 0)), 'RESISTED', '#c9a', 15); } else if (a.n >= 3) { a.res[kind] = 9; a.n = 0; FX.text(e.pos.clone().add(new V3(0, 2.6, 0)), 'ADAPTED: ' + kind.toUpperCase(), '#f8a', 17); } }
     if (def.armor && (kind === 'light' || kind === 'mirage')) mul *= 1 - def.armor; if (def.mech && (kind === 'lightning' || kind === 'storm')) mul *= 3; if (e.type === 'enhanced' && kind === 'lightning') mul *= 0.6;
-    if (e.dazed > 0) mul *= 1.4; dmg *= mul; e.hp -= dmg; e.flash = 0.15; Snd.sfx(kind === 'heavy' || kind === 'speedpunch' || kind === 'counter' ? 'heavy' : 'punch', 0.8); e.aggro = true; e.aware = true; P.fightT = 1.5; G.combatT = 6;
+    if (e.dazed > 0) mul *= 1.4; dmg *= mul; e.hp -= dmg; e.flash = 0.15; Snd.hit(kind, e.pos, dmg); e.aggro = true; e.aware = true; P.fightT = 1.5; G.combatT = 6;
     const hp = e.pos.clone().add(new V3(0, 1.3 * (e.def.scale || 1), 0)); if (!e.def.mech) Gore.hit(hp, from, dmg, kind); FX.spark(hp, kind === 'lightning' || kind === 'storm' ? 0x66ccff : 0xffeeaa, 8, 6, 0.14, 0.35); FX.text(hp.clone().add(new V3(0, 0.6, 0)), String(Math.round(dmg)), kind === 'speedpunch' || kind === 'counter' ? '#ffd23a' : '#fff', clamp(14 + dmg * 0.25, 14, 30));
     if (from && o.knock !== 0) { const k = new V3().subVectors(e.pos, from).setY(0); if (k.lengthSq() < 0.01) k.set(rnd(-1, 1), 0, rnd(-1, 1)); k.normalize().multiplyScalar((o.knock ?? 3) * (e.def.scale > 1.2 ? 0.5 : 1) * (e.boss ? 0.4 : 1)); e.vel.x += k.x; e.vel.z += k.z; if (o.knock > 9 && !e.boss) e.vel.y = 6; }
     if (o.stun && !e.boss) { e.stun = Math.max(e.stun, o.stun * (e.def.scale > 1.2 ? 0.6 : 1)); e.state = 'stagger'; e.hum && (e.hum.a.hit = 0.3); if (e.state === 'windup') e.charge = null; } else if (e.hum) e.hum.a.hit = 0.2;
@@ -77,7 +77,7 @@ const Foes = {
     return true;
   },
   ko(e, kind, silent) {
-    e.ko = true; e.state = 'ko'; e.koT = 0; if (e.hum) e.hum.a.mode = 'ko'; G.stats.kos = (G.stats.kos || 0) + 1; e.hp = 0;
+    e.ko = true; e.state = 'ko'; e.koT = 0; if (e.hum) e.hum.a.mode = 'ko'; G.stats.kos = (G.stats.kos || 0) + 1; e.hp = 0; if (!silent && !e.def.mech) Snd.ko(e.pos);
     if (!silent) Gore.kill(e, kind, Player.pos); if (!silent) { if (!e.noXp) Prog.addXP(e.xp || 20, e.pos.clone().add(new V3(0, 2, 0))); }
     if (e.def.mech) { FX.explosion(e.pos, 0.35); e.mesh.visible = false; e.vel.set(0, 0, 0); } else { FX.burst(e.pos.clone().add(new V3(0, 1, 0)), 0xffffff, 8, 3, 0.12, 0.4); }
     Bus.emit('foeKO', e); if (!e.boss && Math.random() < 0.25 && !silent) Pickups.drop(e.pos, Math.random() < 0.6 ? 'health' : 'energy');
@@ -145,7 +145,7 @@ const Foes = {
   fire(e, tpos, d) {
     const from = e.pos.clone().add(new V3(0, d.fly ? 0 : 1.45, 0)).addScaledVector(new V3(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)), 0.5); const tp = tpos.clone().add(new V3(0, 1.3, 0)); const spread = (d.burst ? 0.05 : 0.025) * (Settings.difficulty === 'easy' ? 1.6 : 1);
     const dir = tp.sub(from).normalize(); dir.x += rnd(-spread, spread); dir.y += rnd(-spread, spread); dir.z += rnd(-spread, spread); dir.normalize();
-    Proj.spawn({ pos: from, vel: dir.multiplyScalar(d.fly ? 34 : 42), dmg: d.dmg, color: d.fly ? 0xff3322 : 0xffcc44, owner: e, life: 3 }); Snd.sfx(d.fly ? 'drone' : 'shot', 0.5); FX.spark(from, 0xffdd88, 3, 3, 0.1, 0.15, 0);
+    Proj.spawn({ pos: from, vel: dir.multiplyScalar(d.fly ? 34 : 42), dmg: d.dmg, color: d.fly ? 0xff3322 : 0xffcc44, owner: e, life: 3 }); Snd.sfx(d.fly ? 'drone' : 'shot', 0.9, from); FX.spark(from, 0xffdd88, 3, 3, 0.1, 0.15, 0);
   },
 };
 // ---- projectiles ----
@@ -185,7 +185,7 @@ const Tele = {
       if (o.kind === 'c') o.fill.scale.set(f, f, 1); else { o.fill.scale.set(1, 1, Math.max(0.01, f)); o.fill.position.z = -0.5 + f / 2; }
       if (f >= 1 && !o.dead) {
         let hit = false; const pp = P.pos;
-        if (o.kind === 'c') { hit = dist2(pp.x, pp.z, o.pos.x, o.pos.z) < o.r && pp.y < o.pos.y + 2.4; FX.ring(o.pos, o.color, o.r, 0.4, 0.2); FX.spark(o.pos, o.color, 20, 10, 0.2, 0.5); FX.addShake(0.25, o.pos); Snd.sfx('explosion', 0.4); }
+        if (o.kind === 'c') { hit = dist2(pp.x, pp.z, o.pos.x, o.pos.z) < o.r && pp.y < o.pos.y + 2.4; FX.ring(o.pos, o.color, o.r, 0.4, 0.2); FX.spark(o.pos, o.color, 20, 10, 0.2, 0.5); FX.addShake(0.25, o.pos); Snd.sfx('explosion', 0.4, o.pos); }
         else { const rel = new V3(pp.x - o.pos.x, 0, pp.z - o.pos.z); const along = rel.dot(o.dir), side = Math.abs(rel.x * o.dir.z - rel.z * o.dir.x); hit = along > 0 && along < o.len && side < o.width / 2 + 0.4; FX.bolt(o.pos.clone().add(new V3(0, 1, 0)), o.pos.clone().addScaledVector(o.dir, o.len).add(new V3(0, 1, 0)), o.color, 0.2, 0.5); }
         if (hit && o.dmg > 0) P.hurt(o.dmg, o.pos, 'area', { knock: 7 }); if (o.cb) o.cb(hit); o.dead = true;
       }
@@ -218,5 +218,5 @@ const Tornadoes = {
 const Pickups = {
   list: [],
   drop(pos, kind) { const m = new T.Mesh(new T.OctahedronGeometry(0.28), new T.MeshBasicMaterial({ color: new C3(kind === 'health' ? 0x44ff88 : 0x55ccff).multiplyScalar(2) })); m.position.copy(pos).add(new V3(0, 0.8, 0)); G.scene.add(m); this.list.push({ m, kind, t: 0 }); },
-  update(dt) { for (let i = this.list.length - 1; i >= 0; i--) { const o = this.list[i]; o.t += dt; o.m.rotation.y += dt * 3; o.m.position.y += Math.sin(o.t * 4) * 0.004; const d = o.m.position.distanceTo(Player.pos.clone().add(new V3(0, 1, 0))); if (d < 3.5) o.m.position.lerp(Player.pos.clone().add(new V3(0, 1, 0)), 0.2); if (d < 1.2) { if (o.kind === 'health') Player.hp = Math.min(Player.maxHp, Player.hp + 22); else Player.en = Math.min(Player.maxEn, Player.en + 35); Snd.sfx('pickup', 0.6); FX.burst(o.m.position, o.kind === 'health' ? 0x44ff88 : 0x55ccff, 8, 2, 0.15, 0.4); G.scene.remove(o.m); this.list.splice(i, 1); } else if (o.t > 20) { G.scene.remove(o.m); this.list.splice(i, 1); } } },
+  update(dt) { for (let i = this.list.length - 1; i >= 0; i--) { const o = this.list[i]; o.t += dt; o.m.rotation.y += dt * 3; o.m.position.y += Math.sin(o.t * 4) * 0.004; const d = o.m.position.distanceTo(Player.pos.clone().add(new V3(0, 1, 0))); if (d < 3.5) o.m.position.lerp(Player.pos.clone().add(new V3(0, 1, 0)), 0.2); if (d < 1.2) { if (o.kind === 'health') Player.hp = Math.min(Player.maxHp, Player.hp + 22); else Player.en = Math.min(Player.maxEn, Player.en + 35); Snd.sfx('pickup', 0.9, o.m.position); FX.burst(o.m.position, o.kind === 'health' ? 0x44ff88 : 0x55ccff, 8, 2, 0.15, 0.4); G.scene.remove(o.m); this.list.splice(i, 1); } else if (o.t > 20) { G.scene.remove(o.m); this.list.splice(i, 1); } } },
 };
