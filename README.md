@@ -2,6 +2,16 @@
 
 A 3D open-world super-speed action-adventure for Windows, built with Electron + Three.js.
 
+## Brick-toy overhaul (current look)
+The game now presents as an original brick-toy world: articulated plastic figures (`tools/blender_toy.py`, `src/toy.js`), brick-course facades and studded roofs/sidewalks (shaders in `src/city.js` / `src/world.js`), brick vehicles, trees and street props (`tools/blender_toycars.py`, `blender_toytrees.py`, `blender_toyprops.py`), pooled brick debris (`src/bricks.js`) and a plastic UI skin. All designs are original; nothing is extracted from, or presented as, any commercial toy or game product. Settings → **Toy-brick style** turns the look off (the earlier models remain as fallbacks).
+Third person is now the default camera; press **V** (or Settings → Camera view) for first person. Read `GAME_OVERHAUL.md` (what exists, what does not), `ART_DIRECTION.md`, `TEST_RESULTS.md` (what was actually run) and `docs/RELEASE_REPORT.md` (checklist + scorecard — the release standard is **not** met; see its limitations). Sections below that describe "fully first person" or the "skinned human sculpt" describe the earlier look.
+
+## Controls (defaults, remappable in Settings)
+W A S D move · Shift super-speed sprint · Space jump · Ctrl/B brake-slide · E interact · Q Speed Vision · R lightning · F phase · G tornado · X clones · T time · Z dodge · 1–7 special powers · H heal · Y temporal · V camera view · C outfit · M map · J journal · Tab skills · Esc pause. A gamepad is read through the browser Gamepad API (untested on real controllers here).
+
+## Tests
+`npm test` runs the updater tests (no extra dependencies). `npm run test:browser` runs the headless-Chromium checks in `test/browser/` (save system, interiors, all 25 mission scripts); it needs Playwright. These use software rendering and say nothing about real-GPU frame rate.
+
 ## Run (Windows)
 Unzip `VELOCITY-After-the-Strike-win64.zip` and run `VELOCITY After the Strike.exe`.
 (Unsigned build: Windows SmartScreen may warn — choose *More info → Run anyway*.)
