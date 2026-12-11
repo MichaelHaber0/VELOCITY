@@ -25,5 +25,6 @@ cinematics.js
 cinedefs.js
 bench.js
 ui.js
+access.js
 padnav.js
 game.js

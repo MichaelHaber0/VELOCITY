@@ -16265,6 +16265,75 @@ F3 hides this`;
       d && d(ok);
     }
   };
+  const Access = {
+    defaults: { uiScale: 1, hiCon: false, calm: false },
+    CALM_KEYS: ["shake", "motion", "mblur", "flashing", "reduceFx"],
+    init() {
+      for (const k in this.defaults) if (Settings[k] === void 0) Settings[k] = this.defaults[k];
+      this.apply();
+      const sm = UI.settingsMenu, ui0 = UI.init;
+      const self = this;
+      UI.settingsMenu = function(back) {
+        const r = sm.call(this, back);
+        self.addRows();
+        return r;
+      };
+      UI.init = function() {
+        const r = ui0.apply(this, arguments);
+        self.listen();
+        return r;
+      };
+    },
+    listen() {
+      if (this._on || !UI.ov) return;
+      this._on = true;
+      const self = this;
+      const after = (e) => {
+        const t = e.target, k = t && t.dataset && t.dataset.k;
+        if (k !== "uiScale" && k !== "hiCon" && k !== "calm") return;
+        Settings[k] = k === "uiScale" ? +t.value : t.checked;
+        if (k === "calm") self.setCalm(!!Settings.calm);
+        self.apply();
+        Settings.save();
+      };
+      UI.ov.addEventListener("input", after);
+      UI.ov.addEventListener("change", after);
+    },
+    addRows() {
+      const rows = UI.ov.querySelector(".srows");
+      if (!rows || rows.querySelector("[data-k=uiScale]")) return;
+      const S2 = Settings;
+      rows.insertAdjacentHTML(
+        "beforeend",
+        `<label>Interface size ${'<input type="range" data-k="uiScale" min="0.8" max="1.6" step="0.05" value="' + S2.uiScale + '"><span>' + (+S2.uiScale).toFixed(2) + "</span>"}</label><label>High-contrast HUD (opaque panels, white borders, text outlines) <input type="checkbox" data-k="hiCon" ${S2.hiCon ? "checked" : ""}></label><label>Calm mode (no camera shake, speed streaks, motion blur, flashes or brick debris) <input type="checkbox" data-k="calm" ${S2.calm ? "checked" : ""}></label>`
+      );
+    },
+    apply() {
+      const s = Math.max(0.8, Math.min(1.6, +Settings.uiScale || 1));
+      document.documentElement.style.setProperty("--uis", String(s));
+      document.body.classList.toggle("hicon", !!Settings.hiCon);
+    },
+    // calm mode remembers the previous values so switching it off puts everything back
+    setCalm(on) {
+      const S2 = Settings;
+      if (on) {
+        if (!S2._calmPre) {
+          S2._calmPre = {};
+          for (const k of this.CALM_KEYS) S2._calmPre[k] = S2[k];
+        }
+        S2.shake = 0;
+        S2.motion = 0;
+        S2.mblur = 0;
+        S2.flashing = false;
+        S2.reduceFx = true;
+      } else if (S2._calmPre) {
+        for (const k of this.CALM_KEYS) if (S2._calmPre[k] !== void 0) S2[k] = S2._calmPre[k];
+        S2._calmPre = null;
+      }
+      S2.save();
+    }
+  };
+  Access.init();
   const PadNav = {
     el: null,
     root: null,
@@ -16614,7 +16683,7 @@ F3 hides this`;
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf };
+      window.GAME = { Access, BlobShadow, Bricks, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },

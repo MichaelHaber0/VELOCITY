@@ -125,7 +125,8 @@ STATUS = {
      15: (P, 'Settings > Screen flashes, Screen shake')}},
  24: {'default': (U, '16 scripted cinematics were run to the end in earlier rounds (headless); not re-reviewed by a human')},
  25: {'default': (U, 'not verified'), 'items': {
-     3: (P, 'Settings > Mouse sensitivity'), 4: (P, 'Settings > Field of view'), 6: (NA, 'no spoken dialogue exists: story is on-screen text; voice sounds are non-verbal'),
+     3: (P, 'Settings > Mouse sensitivity'), 4: (P, 'Settings > Field of view'), 5: (P, 'Controls menu rebinding; input.test.cjs (real key events) and save.test.cjs (remap persists after reload, other bindings keep defaults)'),
+     7: (U, 'Settings > Interface size 0.8-1.6x, High-contrast HUD, Calm mode (access.test.cjs); smallest HUD/menu text is 11 px (test); how readable it is on a real monitor has not been reviewed'), 6: (NA, 'no spoken dialogue exists: story is on-screen text; voice sounds are non-verbal'),
      9: (P, 'Settings > Screen shake'), 10: (P, 'Settings > Screen flashes'), 11: (P, 'Settings > Motion blur'), 12: (P, 'Easy / Normal / Hard'),
      13: (P, 'test/browser/save.test.cjs reloads the page and checks settings persist')}},
  27: {'default': (U, 'not profiled on a GPU'), 'items': {
