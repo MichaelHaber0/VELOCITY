@@ -7587,6 +7587,26 @@
         sole: mk("#0a0a0c", 0.9, 0, arm)
       });
       const am = set(true), lm = set(false);
+      const toy = Char.toyOK && Char.toyOK() && toyGeo("toy_arm_u_L") && toyGeo("toy_thigh_L");
+      let tmA, tmL, tp;
+      if (toy) {
+        const mkv = (arm) => {
+          const x = mk("#ffffff", 0.3, 0, arm);
+          x.vertexColors = true;
+          x.envMapIntensity = 1.2;
+          return x;
+        };
+        tmA = mkv(true);
+        tmL = mkv(false);
+        const so = app.outfit | 0, topHex = hero ? app.c1 : app.outfitCol || "#3b4a66", botHex = hero ? app.c1 : app.bottomCol || "#272e40", longS = hero || so !== 0;
+        tp = { sleeve: topHex, fore: longS ? topHex : skin, hand: hero ? app.gloves === 2 ? skin : app.glovesCol || app.c2 : skin, bot: botHex, boot: hero ? app.bootsCol : "#2a2a2a", sole: !hero && app.sneakers ? "#e8e8e8" : "#17171c" };
+      }
+      const tmesh = (n, hex, m, k) => {
+        const q = new T.Mesh(toyColored(n, hex), m);
+        q.frustumCulled = false;
+        q.scale.setScalar(k);
+        return q;
+      };
       const g = this.g = new T.Group();
       this.arms = [];
       for (const s of [-1, 1]) {
@@ -7596,11 +7616,17 @@
         sh.position.set(0.22, -0.22, -0.05);
         root.add(sh);
         g.add(root);
-        sh.add(this.part("fp_upper", am));
         const el2 = new T.Group();
         el2.position.y = -0.33;
         sh.add(el2);
-        el2.add(this.part("fp_fore", am));
+        if (toy) {
+          sh.add(tmesh("toy_arm_u_L", tp.sleeve, tmA, 1.45));
+          el2.add(tmesh("toy_arm_f_L", tp.fore, tmA, 1.45));
+          el2.add(tmesh("toy_hand_L", tp.hand, tmA, 1.45));
+        } else {
+          sh.add(this.part("fp_upper", am));
+          el2.add(this.part("fp_fore", am));
+        }
         const glow = new T.Mesh(new T.SphereGeometry(0.055, 12, 10), new T.MeshBasicMaterial({ color: new C3(0.5, 0.85, 1).multiplyScalar(1.3), transparent: true, opacity: 0, depthTest: false, toneMapped: false }));
         glow.position.set(-0.03, -0.43, 0);
         el2.add(glow);
@@ -7622,11 +7648,18 @@
         hip.position.set(0.1, 1, 0);
         root.add(hip);
         lg.add(root);
-        hip.add(this.part("fp_thigh", lm));
         const kn = new T.Group();
         kn.position.y = -0.46;
         hip.add(kn);
-        kn.add(this.part("fp_shin", lm));
+        if (toy) {
+          hip.add(tmesh("toy_thigh_L", tp.bot, tmL, 1.45));
+          kn.add(tmesh("toy_shin_L", tp.bot, tmL, 1.45));
+          kn.add(tmesh("toy_boot_L", tp.boot, tmL, 1.45));
+          kn.add(tmesh("toy_sole_L", tp.sole, tmL, 1.45));
+        } else {
+          hip.add(this.part("fp_thigh", lm));
+          kn.add(this.part("fp_shin", lm));
+        }
         this.lg.push({ s, hip, kn });
       }
       lg.traverse((o) => {
@@ -7653,7 +7686,7 @@
     },
     update(dt) {
       const P = Player, on = Cam.fp && !P.downed && P.mode !== "ko";
-      const app = G.prog.app, sig = [app.skin, app.skinHex, app.c1, app.c2, app.gloves, app.glovesCol, P.hero, !!G.prog.flags.suit].join("|");
+      const app = G.prog.app, sig = [app.skin, app.skinHex, app.c1, app.c2, app.gloves, app.glovesCol, app.outfit, app.outfitCol, app.bottomCol, app.bootsCol, P.hero, !!G.prog.flags.suit, Settings.toy].join("|");
       if (!this.g || sig !== this.sig) {
         this.sig = sig;
         this.build();
