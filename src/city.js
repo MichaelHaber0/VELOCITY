@@ -144,7 +144,16 @@ const City = {
     this.initAssets();
     for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) this.block(i, j);
     this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs(); try { this.buildRoads(); } catch (e) { console.warn('roads', e); } try { this.buildWarehouse(); } catch (e) { console.warn('warehouse', e); }
+    this.freeze();
   },
+  // Static-subtree freeze. After generate() nothing under the city group moves (breakable props only toggle .visible; fields and kit meshes are instanced), so
+  // recomputing ~6.6k local + world matrices every frame was ~45% of the main-thread JS time in a CPU profile. The group's updateMatrixWorld becomes a no-op until its
+  // direct child list changes (lazy window instancing, kit fallback) or City.thaw() is called. Anything that moves a city descendant later MUST call City.thaw().
+  freeze() {
+    const g = this.group; if (!g || g._frozen) return; g._frozen = true; const full = T.Object3D.prototype.updateMatrixWorld; let n = -1;
+    g.updateMatrixWorld = function (force) { if (this._thaw || this.children.length !== n || Settings.freezeCity === false) { this._thaw = false; n = this.children.length; return full.call(this, true); } };
+  },
+  thaw() { if (this.group) this.group._thaw = true; },
   finalize() {
     const slab = (b) => b.hidden || (b.style === 3 && b.collide === false && b.h <= 1.6); // flat roof caps on houses are replaced by pitched roofs
     const vis = this.blds.filter((b) => !slab(b)); const n = vis.length, geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);

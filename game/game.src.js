@@ -1144,7 +1144,16 @@ const City = {
     this.initAssets();
     for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) this.block(i, j);
     this.landmarks(); this.rail(); this.streetFurniture(); this.finalize(); this.makePOIs(); this.signs(); try { this.buildRoads(); } catch (e) { console.warn('roads', e); } try { this.buildWarehouse(); } catch (e) { console.warn('warehouse', e); }
+    this.freeze();
   },
+  // Static-subtree freeze. After generate() nothing under the city group moves (breakable props only toggle .visible; fields and kit meshes are instanced), so
+  // recomputing ~6.6k local + world matrices every frame was ~45% of the main-thread JS time in a CPU profile. The group's updateMatrixWorld becomes a no-op until its
+  // direct child list changes (lazy window instancing, kit fallback) or City.thaw() is called. Anything that moves a city descendant later MUST call City.thaw().
+  freeze() {
+    const g = this.group; if (!g || g._frozen) return; g._frozen = true; const full = T.Object3D.prototype.updateMatrixWorld; let n = -1;
+    g.updateMatrixWorld = function (force) { if (this._thaw || this.children.length !== n || Settings.freezeCity === false) { this._thaw = false; n = this.children.length; return full.call(this, true); } };
+  },
+  thaw() { if (this.group) this.group._thaw = true; },
   finalize() {
     const slab = (b) => b.hidden || (b.style === 3 && b.collide === false && b.h <= 1.6); // flat roof caps on houses are replaced by pitched roofs
     const vis = this.blds.filter((b) => !slab(b)); const n = vis.length, geo = new T.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
@@ -1467,7 +1476,7 @@ Object.assign(City, {
   // distance culling of building cells (on top of frustum culling); range shrinks with quality / performance lighting, and the fog is thickened to hide the cut
   kitDistCull(cp) { const q = Settings.quality, far = Game.perfLight ? 650 : q === 'low' ? 1000 : q === 'medium' ? 1500 : q === 'high' ? 2300 : 4000; for (const m of this.kitMeshes) { const s = m.boundingSphere; m.visible = !s || Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius < far; } if (this.gableMesh) this.gableMesh.visible = true; },
   kitFail() { // shader unusable: go back to the plain instanced boxes
-    if (!this.kitMat) return; for (const m of this.kitMeshes) this.group.remove(m); this.kitMat = null; this.kitMeshes = []; if (this.bmesh) this.group.add(this.bmesh);
+    if (!this.kitMat) return; for (const m of this.kitMeshes) this.group.remove(m); this.kitMat = null; this.kitMeshes = []; if (this.bmesh) this.group.add(this.bmesh); this.thaw && this.thaw();
   },
   // ---- gable roofs (houses) ----
   gable(x, y, z, sx, sy, sz, ry, color) { if (this.kitOK() && Assets.has('roof_gable')) this._gl.push([x, y, z, sx, sy, sz, ry, color]); else this.roofP.add(x, y, z, sx, sy, sz, ry, color); },
@@ -3317,7 +3326,8 @@ const Interiors = {
   },
   // real furniture models (Assets) placed from a table: [asset, x, z, rotationY, {s, y, solid}]
   deco(I, n, x, z, ry = 0, o = {}) {
-    const g = Assets.make(n, { s: o.s || 1 }); if (!g) return null; g.position.set(x, o.y || 0, z); g.rotation.y = ry; I.g.add(g);
+    const tn = (Settings.toy !== false && Assets.has('toy_' + n)) ? 'toy_' + n : n; // brick-toy variant when present (same footprint, so the solid boxes below still fit)
+    const g = Assets.make(tn, { s: o.s || 1 }); if (!g) return null; g.position.set(x, o.y || 0, z); g.rotation.y = ry; I.g.add(g);
     if (o.solid) { const sz = g.userData.size, c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); I.cols.push(Col.box(I.O.x + x, I.O.z + z, sz.x * c + sz.z * sn, sz.x * sn + sz.z * c, o.y || 0, (o.y || 0) + sz.y, { kind: 'bld' })); }
     return g;
   },

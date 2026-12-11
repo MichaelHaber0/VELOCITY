@@ -48,7 +48,8 @@ const Interiors = {
   },
   // real furniture models (Assets) placed from a table: [asset, x, z, rotationY, {s, y, solid}]
   deco(I, n, x, z, ry = 0, o = {}) {
-    const g = Assets.make(n, { s: o.s || 1 }); if (!g) return null; g.position.set(x, o.y || 0, z); g.rotation.y = ry; I.g.add(g);
+    const tn = (Settings.toy !== false && Assets.has('toy_' + n)) ? 'toy_' + n : n; // brick-toy variant when present (same footprint, so the solid boxes below still fit)
+    const g = Assets.make(tn, { s: o.s || 1 }); if (!g) return null; g.position.set(x, o.y || 0, z); g.rotation.y = ry; I.g.add(g);
     if (o.solid) { const sz = g.userData.size, c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); I.cols.push(Col.box(I.O.x + x, I.O.z + z, sz.x * c + sz.z * sn, sz.x * sn + sz.z * c, o.y || 0, (o.y || 0) + sz.y, { kind: 'bld' })); }
     return g;
   },

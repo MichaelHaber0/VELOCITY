@@ -15,6 +15,9 @@ PAL = dict(
     blue=((0.1, 0.34, 0.78), 0.35, 0), green=((0.14, 0.52, 0.2), 0.4, 0), orange=((1.0, 0.45, 0.08), 0.35, 0), white=((0.94, 0.94, 0.94), 0.4, 0),
     wood=((0.55, 0.34, 0.17), 0.6, 0), grey=((0.46, 0.48, 0.52), 0.5, 0), glass=((0.45, 0.68, 0.85), 0.1, 0), lamp=((1.0, 0.86, 0.55), 0.3, 1), leaf=((0.18, 0.6, 0.16), 0.4, 0),
     soil=((0.3, 0.2, 0.12), 0.8, 0), black=((0.05, 0.05, 0.06), 0.6, 0), olive=((0.34, 0.4, 0.2), 0.5, 0), tan=((0.76, 0.56, 0.34), 0.65, 0), cream=((0.93, 0.86, 0.68), 0.6, 0),
+    brown=((0.36, 0.22, 0.12), 0.6, 0), screen=((0.35, 0.85, 1.0), 0.2, 1), amber=((1.0, 0.62, 0.12), 0.3, 1), neon=((0.2, 0.95, 0.95), 0.3, 1),
+    mint=((0.62, 0.86, 0.76), 0.4, 0), teal=((0.1, 0.55, 0.6), 0.4, 0), rubber=((0.07, 0.07, 0.08), 0.8, 0), rust=((0.55, 0.28, 0.12), 0.7, 0),
+    ledg=((0.2, 1.0, 0.3), 0.3, 1), ledr=((1.0, 0.15, 0.1), 0.3, 1),
 )
 
 
@@ -376,6 +379,462 @@ def bikerack():  # 1.25 x 0.81 x 0.40
 SPECS2 = {'toy_wooden_military_crate': mil_crate, 'toy_wooden_crate_01': wood_crate, 'toy_plastic_crate_01': plastic_crate, 'toy_cardboard_box_01': card_box,
           'toy_trashbag': trashbag, 'toy_sign_pole': signpole, 'toy_bike_rack': bikerack}
 SPECS.update(SPECS2)
+
+
+# ---- third batch: interior furniture and base fittings (footprints = the old models at scale 1) ----
+def legs4(p, key, x, z, h, r=0.04, y0=0.0):
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.box(key, sx * x, y0, sz * z, 2 * r, h, 2 * r, 0.012)
+
+
+def seating(w, h, d, fab, n=1, armw=0.16, seat_h=None):
+    p = Prop()
+    sh = seat_h or min(0.42, h * 0.45)
+    legs4(p, 'wood', w / 2 - 0.07, d / 2 - 0.07, 0.1)
+    p.box(fab, 0, 0.1, 0, w, sh - 0.18, d, 0.03)
+    iw = (w - 2 * armw) / n
+    for i in range(n):
+        p.box(fab, -w / 2 + armw + iw * (i + 0.5), sh - 0.08, 0.06, iw - 0.012, 0.14, d - 0.2, 0.03)
+    p.box(fab, 0, sh - 0.08, -d / 2 + 0.11, w, h - sh + 0.08, 0.22, 0.04)
+    for sx in (-1, 1):
+        p.box(fab, sx * (w / 2 - armw / 2), sh - 0.08, 0, armw, 0.34, d, 0.04)
+        p.studs(fab, sx * (w / 2 - armw / 2) - armw * 0.3, sx * (w / 2 - armw / 2) + armw * 0.3, -d / 2 + 0.3, d / 2 - 0.1, sh + 0.26, 1, 3, 0.045, 0.035)
+    p.studs(fab, -w / 2 + armw + 0.1, w / 2 - armw - 0.1, -d / 2 + 0.05, -d / 2 + 0.17, h, max(2, int(w * 3)), 1, 0.045, 0.035)
+    return p
+
+
+def coffee_table():  # 1.3 x 0.49 x 1.3
+    p = Prop()
+    p.disc('dark', 0, 0, 0, 0.45, 0.4, 0.05, 16, 0.015)
+    p.disc('steel', 0, 0.05, 0, 0.09, 0.09, 0.34, 12, 0.012)
+    p.disc('wood', 0, 0.39, 0, 0.65, 0.65, 0.1, 18, 0.025)
+    for i in range(8):
+        a = i * math.pi / 4
+        p.stud('wood', 0.45 * math.cos(a), 0.49, 0.45 * math.sin(a), 0.07, 0.03)
+    p.stud('wood', 0, 0.49, 0, 0.07, 0.03)
+    return p
+
+
+def dining_chair():  # 0.44 x 0.97 x 0.43
+    p = Prop()
+    legs4(p, 'wood', 0.17, 0.16, 0.42, 0.025)
+    p.box('wood', 0, 0.42, 0, 0.44, 0.06, 0.43, 0.015)
+    for sx in (-1, 1):
+        p.box('wood', sx * 0.185, 0.46, -0.185, 0.05, 0.51, 0.05, 0.012)
+    p.box('wood', 0, 0.78, -0.185, 0.4, 0.07, 0.045, 0.01)
+    p.box('wood', 0, 0.62, -0.185, 0.4, 0.06, 0.045, 0.01)
+    p.studs('wood', -0.1, 0.1, -0.1, 0.1, 0.48, 2, 2, 0.05, 0.03)
+    return p
+
+
+def dining_table():  # 2.26 x 0.88 x 1.4
+    p = Prop()
+    legs4(p, 'wood', 1.03, 0.58, 0.78, 0.06)
+    p.box('wood', 0, 0.78, 0, 2.26, 0.1, 1.4, 0.03)
+    p.box('dark', 0, 0.68, 0, 1.9, 0.1, 1.0, 0.01)
+    p.studs('wood', -1.0, 1.0, -0.55, 0.55, 0.88, 8, 4, 0.075, 0.035)
+    return p
+
+
+def side_table():  # 0.56 x 0.54 x 0.46
+    p = Prop()
+    legs4(p, 'wood', 0.22, 0.17, 0.44, 0.03)
+    p.box('wood', 0, 0.44, 0, 0.56, 0.1, 0.46, 0.02)
+    p.studs('wood', -0.15, 0.15, -0.1, 0.1, 0.54, 2, 2, 0.055, 0.03)
+    return p
+
+
+def bookshelf():  # 1.42 x 2.07 x 0.62
+    p = Prop()
+    for sx in (-1, 1):
+        p.box('wood', sx * 0.685, 0, 0, 0.05, 2.07, 0.62, 0.012)
+    p.box('wood', 0, 0, -0.29, 1.4, 2.07, 0.04, 0.01)
+    for i in range(6):
+        p.box('wood', 0, 0.0 + i * 0.4, 0, 1.4, 0.04, 0.62, 0.01) if i < 5 else p.box('wood', 0, 2.03, 0, 1.42, 0.04, 0.62, 0.012)
+    cols = ['red', 'blue', 'green', 'yellow', 'orange', 'white', 'teal']
+    for r in range(4):
+        x = -0.62
+        k = r * 3
+        while x < 0.6:
+            bw = 0.05 + 0.02 * ((k * 7) % 3)
+            bh = 0.26 + 0.03 * ((k * 5) % 4)
+            p.box(cols[k % len(cols)], x + bw / 2, 0.04 + r * 0.4 + 0.0, 0.05, bw, bh, 0.24, 0.008)
+            x += bw + 0.006
+            k += 1
+    return p
+
+
+def modern_cabinet():  # 2.44 x 0.68 x 0.56
+    p = Prop()
+    legs4(p, 'dark', 1.15, 0.22, 0.1, 0.035)
+    p.box('wood', 0, 0.1, 0, 2.44, 0.58, 0.56, 0.03)
+    for i in range(3):
+        x = (i - 1) * 0.8
+        p.box('dark', x, 0.15, 0.285, 0.76, 0.48, 0.02, 0.008)
+        p.box('steel', x + 0.3, 0.3, 0.3, 0.04, 0.18, 0.025, 0.006)
+    p.studs('wood', -1.05, 1.05, -0.18, 0.18, 0.68, 9, 2, 0.07, 0.03)
+    return p
+
+
+def drawer_cabinet():  # 1.14 x 1.88 x 0.54
+    p = Prop()
+    p.box('wood', 0, 0, 0, 1.14, 1.82, 0.54, 0.03)
+    for i in range(5):
+        y = 0.08 + i * 0.35
+        p.box('dark', 0, y, 0.275, 1.0, 0.3, 0.02, 0.008)
+        p.box('steel', 0, y + 0.13, 0.295, 0.3, 0.035, 0.025, 0.006)
+    p.studs('wood', -0.4, 0.4, -0.12, 0.12, 1.82, 4, 2, 0.07, 0.04)
+    return p
+
+
+def metal_desk():  # 2 x 0.79 x 0.95
+    p = Prop()
+    p.box('grey', 0, 0.72, 0, 2.0, 0.07, 0.95, 0.02)
+    p.box('steel', -0.85, 0, 0, 0.3, 0.72, 0.9, 0.02)
+    p.box('steel', 0.85, 0, 0, 0.3, 0.72, 0.9, 0.02)
+    p.box('steel', 0, 0.2, -0.42, 1.4, 0.5, 0.04, 0.01)
+    for i in range(3):
+        p.box('dark', 0.85, 0.05 + i * 0.22, 0.455, 0.26, 0.18, 0.02, 0.006)
+    p.studs('grey', -0.8, 0.8, -0.3, 0.3, 0.79, 7, 3, 0.07, 0.03)
+    return p
+
+
+def monobloc_chair():  # 0.56 x 0.88 x 0.53
+    p = Prop()
+    legs4(p, 'grey', 0.22, 0.21, 0.44, 0.025)
+    p.box('white', 0, 0.44, 0, 0.56, 0.06, 0.52, 0.02)
+    p.box('white', 0, 0.49, -0.235, 0.52, 0.39, 0.05, 0.02)
+    for sx in (-1, 1):
+        p.box('white', sx * 0.26, 0.44, -0.04, 0.05, 0.2, 0.4, 0.015)
+    p.studs('white', -0.15, 0.15, -0.1, 0.15, 0.5, 2, 2, 0.05, 0.03)
+    return p
+
+
+def desk_lamp():  # 0.2 x 0.87 x 0.49
+    p = Prop()
+    p.disc('dark', 0, 0, -0.16, 0.1, 0.09, 0.05, 12, 0.012)
+    p.disc('steel', 0, 0.05, -0.16, 0.022, 0.022, 0.5, 8, 0.006)
+    p.pipe('steel', 0, 0.55, -0.0, 0.02, 0.36, 'z', 8, 0.006)
+    p.disc('dark', 0, 0.52, 0.2, 0.05, 0.12, 0.13, 12, 0.012)
+    p.stud('lamp', 0, 0.52, 0.2, 0.04, 0.02)
+    return p
+
+
+def apt_bed():  # 4.09 x 1.2 x 2.2
+    p = Prop()
+    p.box('wood', 0, 0.12, 0, 4.09, 0.3, 2.2, 0.04)
+    legs4(p, 'wood', 1.95, 1.0, 0.12, 0.07)
+    p.box('white', -0.05, 0.42, 0, 3.8, 0.26, 2.05, 0.06)
+    p.box('blue', 0.55, 0.66, 0, 2.5, 0.06, 2.1, 0.03)
+    p.box('wood', -1.98, 0.12, 0, 0.12, 1.08, 2.2, 0.03)
+    for z in (-0.5, 0.5):
+        p.box('white', -1.55, 0.66, z, 0.55, 0.15, 0.8, 0.05)
+    p.studs('blue', -0.5, 1.7, -0.9, 0.9, 0.72, 6, 4, 0.08, 0.04)
+    return p
+
+
+def apt_desk():  # 2.4 x 1.13 x 1.2
+    p = Prop()
+    p.box('wood', 0, 0.72, 0, 2.4, 0.08, 1.2, 0.025)
+    for sx in (-1, 1):
+        p.box('cream', sx * 1.1, 0, 0, 0.1, 0.72, 1.1, 0.02)
+    p.box('cream', 0, 0.3, -0.5, 2.1, 0.42, 0.04, 0.01)
+    p.box('black', 0.2, 0.8, -0.35, 0.18, 0.05, 0.2, 0.01)
+    p.box('black', 0.2, 0.85, -0.38, 0.86, 0.28, 0.05, 0.015)
+    p.box('screen', 0.2, 0.89, -0.345, 0.76, 0.2, 0.02, 0.006)
+    p.box('steel', 0.2, 0.8, 0.12, 0.6, 0.03, 0.2, 0.01)
+    p.studs('wood', -1.0, -0.4, -0.4, 0.4, 0.8, 4, 4, 0.07, 0.035)
+    return p
+
+
+def apt_tv():  # 5 x 1.7 x 1.83 (wall unit: low cabinet, big screen, speaker towers)
+    p = Prop()
+    p.box('dark', 0, 0.0, 0.5, 4.2, 0.55, 1.0, 0.04)
+    p.box('black', 0, 0.55, -0.3, 3.6, 1.1, 0.12, 0.04)
+    p.box('screen', 0, 0.62, -0.235, 3.4, 0.96, 0.02, 0.01)
+    for sx in (-1, 1):
+        p.box('dark', sx * 2.3, 0, -0.5, 0.45, 1.7, 0.6, 0.04)
+        p.box('steel', sx * 2.3, 0.4, -0.19, 0.3, 0.3, 0.02, 0.01)
+    p.box('dark', 0, 0.0, 0.9, 3.0, 0.25, 0.93, 0.04)
+    p.studs('dark', -1.8, 1.8, 0.1, 0.9, 0.55, 8, 2, 0.08, 0.035)
+    return p
+
+
+def wardrobe():  # 2.2 x 2.6 x 0.94
+    p = Prop()
+    p.box('wood', 0, 0, 0, 2.2, 2.55, 0.94, 0.04)
+    for sx in (-1, 1):
+        p.box('cream', sx * 0.52, 0.1, 0.475, 1.0, 2.3, 0.025, 0.012)
+        p.box('steel', sx * 0.1, 1.1, 0.5, 0.04, 0.3, 0.03, 0.008)
+    p.studs('wood', -0.9, 0.9, -0.3, 0.3, 2.55, 6, 2, 0.08, 0.04)
+    return p
+
+
+def hosp_bed():  # 2.54 x 1.42 x 1.1
+    p = Prop()
+    p.box('steel', 0, 0.28, 0, 2.3, 0.08, 0.9, 0.02)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.box('rubber', sx * 1.0, 0, sz * 0.4, 0.16, 0.28, 0.16, 0.03)
+    p.box('white', 0.1, 0.36, 0, 2.1, 0.2, 0.86, 0.05)
+    p.box('mint', 0.3, 0.56, 0, 1.6, 0.06, 0.9, 0.03)
+    p.box('white', -0.8, 0.56, 0, 0.5, 0.12, 0.6, 0.05)
+    p.box('mint', -1.2, 0.2, 0, 0.12, 1.22, 1.1, 0.03)
+    p.box('mint', 1.2, 0.2, 0, 0.1, 0.8, 1.1, 0.03)
+    for sz in (-1, 1):
+        p.pipe('steel', 0.2, 0.9, sz * 0.52, 0.025, 1.6, 'x', 8, 0.006)
+    p.studs('mint', -0.1, 1.0, -0.3, 0.3, 0.62, 4, 2, 0.065, 0.035)
+    return p
+
+
+def hosp_desk():  # 6.1 x 1.58 x 1.5
+    p = Prop()
+    p.box('white', 0, 0, 0.1, 6.0, 1.05, 1.1, 0.04)
+    p.box('teal', 0, 1.05, 0.1, 6.1, 0.08, 1.3, 0.03)
+    p.box('steel', 0, 0.0, 0.67, 5.6, 0.12, 0.02, 0.006)
+    for x in (-1.9, 0.4, 2.2):
+        p.box('black', x, 1.13, -0.1, 0.7, 0.38, 0.05, 0.015)
+        p.box('screen', x, 1.18, -0.07, 0.6, 0.28, 0.02, 0.006)
+        p.box('black', x, 1.13, -0.08, 0.14, 0.1, 0.12, 0.01)
+    p.box('red', 2.8, 1.13, 0.4, 0.5, 0.45, 0.04, 0.012)
+    p.studs('teal', -2.8, 2.8, 0.3, 0.7, 1.13, 14, 1, 0.07, 0.035)
+    return p
+
+
+def wh_bench():  # 3.2 x 2.4 x 0.94
+    p = Prop()
+    p.box('steel', 0, 0.82, 0.05, 3.2, 0.1, 0.8, 0.02)
+    legs4(p, 'steel', 1.5, 0.3, 0.82, 0.05)
+    p.box('steel', 0, 0.3, 0.05, 3.0, 0.06, 0.7, 0.01)
+    p.box('red', 0, 1.15, -0.42, 3.2, 1.25, 0.06, 0.02)
+    for i in range(6):
+        p.box('dark', -1.2 + i * 0.5, 1.5 + (i % 2) * 0.35, -0.36, 0.08, 0.4, 0.04, 0.01)
+    p.box('steel', 0, 1.0, -0.3, 3.0, 0.05, 0.2, 0.01)
+    p.studs('steel', -1.3, 1.3, -0.2, 0.3, 0.92, 9, 2, 0.065, 0.03)
+    return p
+
+
+def wh_chair():  # 0.67 x 1.28 x 0.68
+    p = Prop()
+    p.disc('dark', 0, 0, 0, 0.3, 0.3, 0.06, 5, 0.012)
+    p.disc('steel', 0, 0.06, 0, 0.04, 0.04, 0.4, 8, 0.006)
+    p.box('dark', 0, 0.46, 0.0, 0.58, 0.12, 0.56, 0.04)
+    p.box('blue', 0, 0.56, 0.0, 0.54, 0.06, 0.5, 0.03)
+    p.box('blue', 0, 0.62, -0.28, 0.52, 0.62, 0.1, 0.04)
+    p.box('dark', 0, 1.2, -0.28, 0.3, 0.08, 0.1, 0.02)
+    for sx in (-1, 1):
+        p.box('dark', sx * 0.32, 0.64, 0, 0.05, 0.05, 0.4, 0.01)
+    p.studs('blue', -0.14, 0.14, -0.1, 0.1, 0.62, 2, 2, 0.05, 0.03)
+    return p
+
+
+def wh_lockers():  # 3.4 x 2 x 0.56
+    p = Prop()
+    p.box('dark', 0, 0, 0, 3.4, 0.1, 0.56, 0.02)
+    cols = ['blue', 'red', 'blue', 'red', 'blue', 'red']
+    for i in range(6):
+        x = -1.42 + i * 0.57
+        p.box(cols[i], x, 0.1, 0, 0.55, 1.88, 0.56, 0.03)
+        p.box('dark', x, 1.55, 0.285, 0.34, 0.2, 0.02, 0.006)
+        p.box('steel', x + 0.18, 1.0, 0.3, 0.03, 0.2, 0.025, 0.006)
+        p.studs(cols[i], x - 0.12, x + 0.12, -0.1, 0.1, 1.98, 2, 2, 0.05, 0.03)
+    return p
+
+
+def wh_suitstand():  # 1.09 x 2.19 x 1.0
+    p = Prop()
+    p.disc('steel', 0, 0, 0, 0.5, 0.45, 0.1, 14, 0.02)
+    p.disc('steel', 0, 0.1, -0.1, 0.04, 0.04, 0.7, 8, 0.006)
+    p.box('blue', 0, 0.75, -0.1, 0.5, 0.15, 0.28, 0.05)
+    p.box('red', 0, 0.9, -0.1, 0.54, 0.7, 0.3, 0.06)
+    p.box('yellow', 0, 1.2, -0.1, 0.2, 0.2, 0.31, 0.02)
+    for sx in (-1, 1):
+        p.box('blue', sx * 0.36, 1.0, -0.1, 0.14, 0.6, 0.18, 0.05)
+        p.box('blue', sx * 0.14, 0.3, -0.1, 0.18, 0.5, 0.2, 0.05)
+    p.box('red', 0, 1.6, -0.1, 0.34, 0.3, 0.3, 0.07)
+    p.stud('red', 0, 1.9, -0.1, 0.08, 0.05)
+    p.box('neon', 0, 2.1, -0.1, 0.9, 0.05, 0.05, 0.012)
+    return p
+
+
+def wh_lamp():  # 1.1 x 1.9 x 0.8
+    p = Prop()
+    p.disc('dark', 0, 0, 0, 0.4, 0.36, 0.08, 12, 0.02)
+    p.disc('steel', 0, 0.08, 0, 0.05, 0.05, 1.6, 8, 0.008)
+    p.pipe('steel', 0.3, 1.7, 0, 0.04, 0.6, 'x', 8, 0.008)
+    p.disc('steel', 0.55, 1.4, 0, 0.35, 0.12, 0.3, 12, 0.02)
+    p.stud('lamp', 0.55, 1.4, 0, 0.2, 0.03)
+    return p
+
+
+def wheelchair():  # 0.82 x 1.07 x 1.1
+    p = Prop()
+    for sx in (-1, 1):
+        p.pipe('rubber', sx * 0.38, 0.3, 0.0, 0.3, 0.06, 'x', 14, 0.012)
+        p.pipe('rubber', sx * 0.3, 0.09, 0.45, 0.09, 0.05, 'x', 10, 0.01)
+        p.box('steel', sx * 0.3, 0.35, -0.1, 0.04, 0.04, 0.9, 0.01)
+        p.box('steel', sx * 0.3, 0.4, -0.4, 0.04, 0.67, 0.04, 0.01)
+        p.box('dark', sx * 0.3, 0.7, -0.5, 0.06, 0.06, 0.16, 0.012)
+    p.box('blue', 0, 0.42, -0.05, 0.52, 0.08, 0.5, 0.03)
+    p.box('blue', 0, 0.5, -0.32, 0.52, 0.5, 0.07, 0.03)
+    p.studs('blue', -0.12, 0.12, -0.15, 0.1, 0.5, 2, 2, 0.05, 0.03)
+    return p
+
+
+def stove():  # 0.5 x 0.88 x 0.69
+    p = Prop()
+    p.box('white', 0, 0, 0, 0.5, 0.82, 0.69, 0.03)
+    p.box('black', 0, 0.82, 0, 0.5, 0.06, 0.69, 0.02)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.disc('dark', sx * 0.12, 0.88, sz * 0.16, 0.07, 0.07, 0.015, 12, 0.004)
+    p.box('black', 0, 0.12, 0.35, 0.4, 0.44, 0.02, 0.008)
+    p.box('steel', 0, 0.6, 0.36, 0.4, 0.03, 0.03, 0.008)
+    for i in range(4):
+        p.box('red', -0.15 + i * 0.1, 0.7, 0.355, 0.05, 0.05, 0.03, 0.01)
+    return p
+
+
+def lab_console():  # 2.4 x 1.7 x 1.4
+    p = Prop()
+    p.box('steel', 0, 0, 0.05, 2.4, 0.9, 1.2, 0.05)
+    p.box('white', 0, 0.9, 0.05, 2.4, 0.06, 1.2, 0.03)
+    p.box('screen', 0, 0.96, 0.25, 2.1, 0.03, 0.7, 0.01)
+    p.box('dark', 0, 0.9, -0.55, 2.3, 0.8, 0.12, 0.04)
+    p.box('screen', 0, 1.05, -0.485, 2.0, 0.5, 0.02, 0.008)
+    p.box('dark', 0, 0.1, 0.66, 2.0, 0.2, 0.03, 0.008)
+    p.studs('white', -1.0, 1.0, 0.5, 0.58, 0.96, 6, 1, 0.06, 0.03)
+    return p
+
+
+def wh_station():  # 3.3 x 2.8 x 1.7
+    p = Prop()
+    p.box('steel', 0, 0, 0.1, 3.3, 1.0, 1.4, 0.05)
+    p.box('dark', 0, 1.0, 0.1, 3.3, 0.07, 1.4, 0.03)
+    p.box('screen', 0, 1.07, 0.35, 2.9, 0.03, 0.8, 0.01)
+    p.box('dark', 0, 1.0, -0.62, 3.2, 1.8, 0.1, 0.04)
+    p.box('screen', -0.8, 1.3, -0.55, 1.4, 1.2, 0.02, 0.01)
+    p.box('neon', 0.9, 1.3, -0.55, 1.2, 1.2, 0.02, 0.01)
+    p.box('neon', 0, 0.12, 0.81, 3.0, 0.05, 0.03, 0.01)
+    return p
+
+
+def wh_console():  # 9.8 x 4.9 x 2.33
+    p = Prop()
+    p.box('white', 0, 0, 0.3, 9.8, 1.1, 2.0, 0.06)
+    p.box('dark', 0, 1.1, 0.3, 9.8, 0.1, 2.0, 0.04)
+    p.box('screen', 0, 1.2, 0.6, 9.0, 0.03, 1.2, 0.01)
+    p.box('dark', 0, 1.1, -0.95, 9.8, 3.8, 0.14, 0.05)
+    for i, k in enumerate(['screen', 'neon', 'screen', 'amber', 'screen']):
+        p.box(k, -3.8 + i * 1.9, 1.5, -0.86, 1.7, 2.9, 0.02, 0.01)
+    p.studs('white', -4.4, 4.4, 0.5, 1.1, 1.2, 22, 2, 0.07, 0.03)
+    return p
+
+
+def tool_cart():  # 1.32 x 0.97 x 0.88
+    p = Prop()
+    legs4(p, 'rubber', 0.55, 0.32, 0.1, 0.07)
+    p.box('red', 0, 0.1, 0, 1.3, 0.72, 0.8, 0.04)
+    for i in range(3):
+        p.box('dark', 0, 0.16 + i * 0.22, 0.405, 1.1, 0.17, 0.02, 0.008)
+        p.box('steel', 0, 0.24 + i * 0.22, 0.425, 0.5, 0.03, 0.025, 0.006)
+    p.box('steel', 0, 0.82, 0, 1.32, 0.05, 0.88, 0.02)
+    p.studs('steel', -0.55, 0.55, -0.3, 0.3, 0.87, 6, 3, 0.06, 0.03)
+    return p
+
+
+def hand_truck():  # 0.84 x 1.4 x 0.55
+    p = Prop()
+    for sx in (-1, 1):
+        p.box('steel', sx * 0.17, 0.1, -0.2, 0.05, 1.3, 0.05, 0.01)
+        p.pipe('rubber', sx * 0.38, 0.17, -0.1, 0.17, 0.08, 'x', 12, 0.012)
+        p.box('steel', sx * 0.17, 0.08, 0.0, 0.05, 0.05, 0.4, 0.01)
+    for y in (0.5, 0.9, 1.3):
+        p.box('steel', 0, y, -0.2, 0.4, 0.04, 0.05, 0.01)
+    p.box('steel', 0, 0.06, 0.1, 0.42, 0.04, 0.4, 0.012)
+    p.box('red', 0, 1.35, -0.2, 0.4, 0.05, 0.05, 0.015)
+    return p
+
+
+def storage_cart():  # 1.62 x 1.39 x 1.1
+    p = Prop()
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.box('steel', sx * 0.76, 0.12, sz * 0.5, 0.06, 1.25, 0.06, 0.012)
+            p.pipe('rubber', sx * 0.76, 0.09, sz * 0.5, 0.09, 0.06, 'x', 10, 0.01)
+    for y in (0.2, 0.62, 1.04):
+        p.box('steel', 0, y, 0, 1.58, 0.06, 1.06, 0.02)
+        p.studs('steel', -0.6, 0.6, -0.3, 0.3, y + 0.06, 5, 2, 0.06, 0.03)
+    p.box('dark', 0, 1.1, -0.53, 1.5, 0.3, 0.03, 0.01)
+    return p
+
+
+def generator():  # 0.8 x 0.57 x 0.61
+    p = Prop()
+    p.box('steel', 0, 0, 0, 0.8, 0.06, 0.6, 0.015)
+    p.box('red', 0, 0.06, 0.0, 0.7, 0.42, 0.5, 0.05)
+    p.box('dark', 0.2, 0.2, 0.255, 0.3, 0.2, 0.02, 0.006)
+    p.stud('ledg', 0.12, 0.34, 0.27, 0.025, 0.02)
+    p.stud('ledr', 0.28, 0.34, 0.27, 0.025, 0.02)
+    p.box('steel', 0, 0.48, 0, 0.74, 0.04, 0.04, 0.01)
+    for sx in (-1, 1):
+        p.box('steel', sx * 0.36, 0.06, 0, 0.04, 0.46, 0.04, 0.01)
+    p.studs('red', -0.2, 0.2, -0.12, 0.12, 0.48, 3, 2, 0.05, 0.03)
+    return p
+
+
+def searchlight():  # 0.14 x 0.21 x 0.23 (lamp head points along +z)
+    p = Prop()
+    p.box('dark', 0, 0, 0, 0.14, 0.04, 0.14, 0.01)
+    p.disc('steel', 0, 0.04, 0, 0.03, 0.03, 0.07, 8, 0.006)
+    p.pipe('steel', 0, 0.155, 0, 0.055, 0.23, 'z', 10, 0.01)
+    p.box('lamp', 0, 0.12, 0.105, 0.085, 0.07, 0.022, 0.006)
+    p.stud('steel', 0, 0.21, -0.04, 0.025, 0.012)
+    return p
+
+
+def welding_cart():  # 0.96 x 1.41 x 0.69
+    p = Prop()
+    p.box('red', 0, 0.1, 0, 0.9, 0.12, 0.6, 0.03)
+    for sx in (-1, 1):
+        p.pipe('rubber', sx * 0.4, 0.1, 0.25, 0.1, 0.05, 'x', 10, 0.01)
+        p.pipe('rubber', sx * 0.4, 0.1, -0.25, 0.1, 0.05, 'x', 10, 0.01)
+    p.disc('green', -0.2, 0.22, 0.0, 0.14, 0.14, 1.05, 12, 0.02)
+    p.disc('steel', 0.2, 0.22, 0.0, 0.14, 0.14, 1.15, 12, 0.02)
+    p.stud('steel', -0.2, 1.27, 0, 0.05, 0.04)
+    p.stud('steel', 0.2, 1.37, 0, 0.05, 0.04)
+    p.box('dark', 0, 0.8, 0.28, 0.6, 0.04, 0.04, 0.01)
+    p.box('amber', 0.3, 0.5, 0.3, 0.1, 0.1, 0.02, 0.006)
+    return p
+
+
+def barrel_stove():  # 0.6 x 0.87 x 0.61
+    p = Prop()
+    p.disc('rust', 0, 0.0, 0, 0.28, 0.3, 0.6, 14, 0.03)
+    p.disc('dark', 0, 0.6, 0, 0.3, 0.3, 0.05, 14, 0.015)
+    p.disc('dark', 0.05, 0.65, -0.05, 0.07, 0.06, 0.22, 10, 0.01)
+    p.box('dark', 0, 0.18, 0.28, 0.24, 0.22, 0.06, 0.02)
+    p.box('amber', 0, 0.22, 0.31, 0.14, 0.12, 0.02, 0.006)
+    for sx in (-1, 1):
+        p.box('dark', sx * 0.2, 0, 0.0, 0.08, 0.06, 0.4, 0.015)
+    p.stud('rust', 0, 0.6, 0.15, 0.06, 0.03)
+    return p
+
+
+SPECS3 = {
+    'toy_ArmChair_01': lambda: seating(0.84, 1.07, 0.76, 'orange'), 'toy_Sofa_01': lambda: seating(1.58, 0.8, 0.66, 'blue', 2),
+    'toy_sofa_02': lambda: seating(1.8, 0.71, 0.82, 'brown', 2), 'toy_sofa_03': lambda: seating(2.72, 1.12, 0.92, 'red', 3, 0.2),
+    'toy_coffee_table_round_01': coffee_table, 'toy_dining_chair_02': dining_chair, 'toy_dining_table': dining_table, 'toy_side_table_01': side_table,
+    'toy_wooden_bookshelf_worn': bookshelf, 'toy_modern_wooden_cabinet': modern_cabinet, 'toy_drawer_cabinet': drawer_cabinet,
+    'toy_metal_office_desk': metal_desk, 'toy_plastic_monobloc_chair_01': monobloc_chair, 'toy_desk_lamp_arm_01': desk_lamp,
+    'toy_apt_bed': apt_bed, 'toy_apt_desk': apt_desk, 'toy_apt_tv': apt_tv, 'toy_apt_wardrobe': wardrobe, 'toy_hosp_bed': hosp_bed, 'toy_hosp_desk': hosp_desk,
+    'toy_wh_bench': wh_bench, 'toy_wh_chair': wh_chair, 'toy_wh_lockers': wh_lockers, 'toy_wh_suitstand': wh_suitstand, 'toy_wh_lamp': wh_lamp,
+    'toy_wheelchair_01': wheelchair, 'toy_electric_stove': stove, 'toy_lab_console': lab_console, 'toy_wh_station': wh_station, 'toy_wh_console': wh_console,
+    'toy_tool_cart': tool_cart, 'toy_hand_truck': hand_truck, 'toy_industrial_storage_cart': storage_cart, 'toy_portable_generator': generator,
+    'toy_portable_searchlight': searchlight, 'toy_portable_welding_cart': welding_cart, 'toy_barrel_stove': barrel_stove,
+}
+SPECS.update(SPECS3)
 
 
 def finish(name, p):

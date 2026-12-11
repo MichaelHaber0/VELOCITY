@@ -48,7 +48,7 @@ Object.assign(City, {
   // distance culling of building cells (on top of frustum culling); range shrinks with quality / performance lighting, and the fog is thickened to hide the cut
   kitDistCull(cp) { const q = Settings.quality, far = Game.perfLight ? 650 : q === 'low' ? 1000 : q === 'medium' ? 1500 : q === 'high' ? 2300 : 4000; for (const m of this.kitMeshes) { const s = m.boundingSphere; m.visible = !s || Math.hypot(s.center.x - cp.x, s.center.z - cp.z) - s.radius < far; } if (this.gableMesh) this.gableMesh.visible = true; },
   kitFail() { // shader unusable: go back to the plain instanced boxes
-    if (!this.kitMat) return; for (const m of this.kitMeshes) this.group.remove(m); this.kitMat = null; this.kitMeshes = []; if (this.bmesh) this.group.add(this.bmesh);
+    if (!this.kitMat) return; for (const m of this.kitMeshes) this.group.remove(m); this.kitMat = null; this.kitMeshes = []; if (this.bmesh) this.group.add(this.bmesh); this.thaw && this.thaw();
   },
   // ---- gable roofs (houses) ----
   gable(x, y, z, sx, sy, sz, ry, color) { if (this.kitOK() && Assets.has('roof_gable')) this._gl.push([x, y, z, sx, sy, sz, ry, color]); else this.roofP.add(x, y, z, sx, sy, sz, ry, color); },

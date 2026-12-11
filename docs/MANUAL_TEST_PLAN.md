@@ -46,7 +46,7 @@ Target PC from the owner's screenshot (i7-2600 / 16 GB / GT 710): the *Lowest/Lo
 
 ## 5. Visual review (Checklist §2–7, §23, §37) — subjective, please be harsh
 Walk through every district and each interior. For each, note anything that looks unfinished, out of style, too dark/bright, flickers, clips through geometry or pops in. Compare to `docs/evidence/before_after_*.jpg`.
-Known gaps: some props/boats/trains/interior furniture are not restyled; buildings are shader-drawn brick courses, not built from pieces; no IK foot planting.
+Known gaps: interior shells, the metro car, drones and boats are not restyled; buildings are shader-drawn brick courses, not built from pieces; no IK foot planting.
 
 ## 6. Audio review (Checklist §16–21, §38) — nobody has listened to this audio yet
 Use headphones at a normal volume, then laptop/TV speakers. Rate each 1–5 and write what is wrong:

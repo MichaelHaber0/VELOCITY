@@ -39,18 +39,20 @@ for assets we generate anyway. Cost: $0.
 | GPU memory hygiene | Per-figure merged geometry is now disposed on every removal path (NPC despawn/clear, enemies, hero rebuild, creator preview, mission civilians); a spawn/render/despawn cycle returns the renderer to baseline | `test/browser/transitions.test.cjs` |
 | Graphics / input options | FPS cap, AA, shadow resolution, texture quality, reflection quality, controller look sensitivity and dead zone, Toy-brick style, Reduce effects; persisted across reload | `test/browser/limiter.test.cjs`, `input.test.cjs`, `save.test.cjs` |
 | Built-in benchmark | F3 frame-time overlay (avg / 1 % low FPS, p50/p95/p99 ms, >33/>50 ms counts) and a 60 s scripted benchmark from the pause menu; results are stored locally and copyable — this is how the owner produces **real** numbers on the target PC | `src/bench.js`, `test/browser/bench.test.cjs`, `docs/MANUAL_TEST_PLAN.md` |
+| Interior furniture | 37 toy variants (sofas/armchair, tables, chairs, bookshelf, cabinets, beds, desks, TV unit, wardrobe, lockers, consoles, carts, generator, stove, wheelchair, lamps …) with the original footprints; `Interiors.deco` picks the `toy_` variant when `Settings.toy !== false` | `tools/blender_toyprops.py`, `docs/evidence/toy_furniture_a/b/c.jpg`, `toy_interiors_*.jpg`, `test/browser/assets.test.cjs` |
+| CPU: static city freeze | The 6.6k-object city subtree no longer recomputes local/world matrices every frame (≈45 % of main-thread JS in a CPU profile); `City.thaw()` for the rare mover | `test/browser/freeze.test.cjs`; container proxy only, no real-CPU number |
 | Asset pack integrity | Manifest count/hash inventory; every model instantiates; every toy variant keeps its original footprint | `test/browser/assets.test.cjs` |
 | UI | CSS toy-brick skin (plastic panels, studs, primary-colour buttons, chunky HUD) | `docs/evidence/ui_*.jpg` |
 | Audio | **In progress in a separate workstream** (procedural synthesis pipeline, engine, manifest) — see `AUDIO_DIRECTION.md` / `AUDIO_MANIFEST.json` once merged | — |
 
 ## Not implemented / known gaps (do not assume these exist)
-* Not yet re-modelled as toys: interior furniture (sofas, chairs, tables, beds, desks, cabinets), warehouse-base fittings, carts/generators, the metro car, drones, boats, trains; building massing relies on the facade shader (no modelled bricks per building).
+* Not yet re-modelled as toys: interior shells (walls/floors/ceilings, partitions, lab platform, pillars), the metro car, drones, boats, trains, pickups/beacons; building massing relies on the facade shader (no modelled bricks per building).
 * True contact shadows/SSAO changes, new AA mode, new tone-mapping — the existing post stack is unchanged.
 * IK foot placement; animation is the existing procedural pose system on rigid parts.
 * Crowd draw-call budget for toy figures not measured on real hardware (each figure ≈ 11 draw calls).
 * Full destruction of buildings (debris is effect-level; buildings are not deformable).
 * Controller/gamepad play is only tested against a stubbed gamepad object; gamepad menu navigation is not implemented; no accessibility audit beyond the existing toggles.
-* A residual ~5 geometries per 28 interior entries is not proven to level off (no soak test).
+* **Open defect:** renderer geometry grows linearly by ≈ 0.7 per interior entry (Warehouse ≈ 2.5, ruin lab ≈ 1.3, other interiors 0; 40-pass run 607 → 787), from un-owned figure-part geometry. Not root-caused. Small, but unbounded in very long sessions.
 * The toy facade/stud shaders' cost on the target GT 710 is unmeasured; mitigation is Settings → Toy-brick style off, or the Low preset.
 
 ## Next action (for session recovery)

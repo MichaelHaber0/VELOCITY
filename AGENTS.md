@@ -13,6 +13,7 @@ Rules that avoid breaking the game:
 - Do not add city blocks/buildings without presetting `seed` and `ruinF` (the seeded city layout shifts and breaks mission points; see `src/city.js`).
 - Models come from Blender scripts in `tools/blender_*.py` packed into `game/assets.pack.js` by `tools/pack_default.sh`. Do not hand-edit `assets.pack.js`.
 - Every Blender-model use in code keeps a primitive fallback (`Assets.has('name') ? ... : old code`). Keep that pattern.
+- The city group's transforms are frozen after `City.generate()` (`City.freeze()`, `src/city.js`) to save per-frame CPU. Breakable props only toggle `.visible`, which is fine. If you move/rotate/scale anything under `City.group` after generation, call `City.thaw()` (adding a direct child of `City.group` is detected automatically). `test/browser/freeze.test.cjs` checks this.
 - Never claim a feature is finished unless it was actually run. The game has only been run in headless Chromium, not on real Windows hardware.
 
 Automation: pushes to any branch rebuild `game/game.js` automatically (workflow `build.yml`), so edits that only touch `src/` are fine. Pull requests and branch pushes are welcome; the maintainer's Claude session watches the pull request and merges edits.

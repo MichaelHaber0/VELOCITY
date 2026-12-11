@@ -14,7 +14,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     // soft landing (vy -2) must not crouch
     let h2 = mk(); h2.a.mode = 'idle'; step(h2, 30); h2.a.mode = 'air'; step(h2, 10, () => { h2.a.vy = -2; }); h2.a.mode = 'idle'; step(h2, 6); out.kneeSoft = knee(h2);
     // turn in place: yaw sweeps at 3 rad/s while idle -> feet move; no turn -> feet still
-    let h3 = mk(); h3.a.mode = 'idle'; let maxHipTurn = 0; step(h3, 20); step(h3, 40, (i) => { h3.group.rotation.y += 3 / 60; }); maxHipTurn = Math.max(Math.abs(h3.lL.hp.rotation.x), Math.abs(h3.lR.hp.rotation.x)); step(h3, 90); out.hipAfterTurn = Math.abs(h3.lL.hp.rotation.x); out.hipTurn = maxHipTurn;
+    let h3 = mk(); h3.a.mode = 'idle'; let maxHipTurn = 0; step(h3, 20); for (let i = 0; i < 40; i++) { h3.group.rotation.y += 3 / 60; Ch.animate(h3, 1 / 60); maxHipTurn = Math.max(maxHipTurn, Math.abs(h3.lL.hp.rotation.x), Math.abs(h3.lR.hp.rotation.x)); } /* peak over the whole turn: the shuffle is a ~1.75 Hz cycle from a random start phase, so a single end-of-turn sample can land on a zero crossing */ step(h3, 90); out.hipAfterTurn = Math.abs(h3.lL.hp.rotation.x); out.hipTurn = maxHipTurn;
     let h4 = mk(); h4.a.mode = 'idle'; step(h4, 90); out.hipNoTurn = Math.max(Math.abs(h4.lL.hp.rotation.x), Math.abs(h4.lR.hp.rotation.x));
     // run lean: running while turning right vs left rolls the root in opposite directions
     const lean = (dir) => { const hh = mk(); hh.a.mode = 'run'; hh.a.spd = 6; hh.a.spdN = 0.5; step(hh, 60, () => { hh.group.rotation.y += dir * 2 / 60; }); return hh.group.rotation.z; };

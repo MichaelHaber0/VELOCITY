@@ -2771,6 +2771,27 @@
       } catch (e) {
         console.warn("warehouse", e);
       }
+      this.freeze();
+    },
+    // Static-subtree freeze. After generate() nothing under the city group moves (breakable props only toggle .visible; fields and kit meshes are instanced), so
+    // recomputing ~6.6k local + world matrices every frame was ~45% of the main-thread JS time in a CPU profile. The group's updateMatrixWorld becomes a no-op until its
+    // direct child list changes (lazy window instancing, kit fallback) or City.thaw() is called. Anything that moves a city descendant later MUST call City.thaw().
+    freeze() {
+      const g = this.group;
+      if (!g || g._frozen) return;
+      g._frozen = true;
+      const full = T.Object3D.prototype.updateMatrixWorld;
+      let n = -1;
+      g.updateMatrixWorld = function(force) {
+        if (this._thaw || this.children.length !== n || Settings.freezeCity === false) {
+          this._thaw = false;
+          n = this.children.length;
+          return full.call(this, true);
+        }
+      };
+    },
+    thaw() {
+      if (this.group) this.group._thaw = true;
     },
     finalize() {
       const slab = (b) => b.hidden || b.style === 3 && b.collide === false && b.h <= 1.6;
@@ -3656,6 +3677,7 @@
       this.kitMat = null;
       this.kitMeshes = [];
       if (this.bmesh) this.group.add(this.bmesh);
+      this.thaw && this.thaw();
     },
     // ---- gable roofs (houses) ----
     gable(x, y, z, sx, sy, sz, ry, color) {
@@ -10248,7 +10270,8 @@
     },
     // real furniture models (Assets) placed from a table: [asset, x, z, rotationY, {s, y, solid}]
     deco(I, n, x, z, ry = 0, o = {}) {
-      const g = Assets.make(n, { s: o.s || 1 });
+      const tn = Settings.toy !== false && Assets.has("toy_" + n) ? "toy_" + n : n;
+      const g = Assets.make(tn, { s: o.s || 1 });
       if (!g) return null;
       g.position.set(x, o.y || 0, z);
       g.rotation.y = ry;
