@@ -2332,7 +2332,7 @@ const Foes = {
     const d = Object.assign({}, ETYPES[type] || ETYPES.thug, o.override || {}); const e = { type, def: d, name: o.name || d.name, pos: pos.clone(), vel: new V3(), yaw: rnd(0, TAU), hp: d.hp * (o.hpMul || 1) * (Settings.difficulty === 'hard' ? 1.25 : Settings.difficulty === 'easy' ? 0.8 : 1), state: 'idle', t: rnd(0, 1), radius: d.radius || 0.5, armed: !!d.armed, stun: 0, ko: false, removed: false, dazed: 0, adapt: { last: '', n: 0, res: {} }, cd: rnd(0.5, 2), flash: 0, team: 'foe', group: o.group, hover: 0, shieldUp: !!d.shield, aware: !!o.aware, charge: null, boss: o.boss || null, xp: o.xp ?? d.xp, noXp: o.noXp, anchor: pos.clone(), patrol: o.patrol };
     e.maxHp = e.hp; e.height = 1.8 * (d.scale || 1);
     if (d.mech) { e.mesh = this.droneMesh(); e.hum = null; e.hover = rnd(5, 8); e.pos.y = groundHeight(pos.x, pos.z) + e.hover; }
-    else { const app = o.app || this.appFor(type, d); e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: true, civil: true, lod: !(o.boss || d.hero) }); e.mesh = e.hum.group; this.decorate(e, type); }
+    else { const app = o.app || this.appFor(type, d); e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: true, civil: true, lod: !(o.boss || d.hero) }); e.mesh = e.hum.group; this.decorate(e, type); if (o.boss && Assets.has('boss_' + o.boss.id)) e.hum.spine.add(Assets.make('boss_' + o.boss.id, { shadow: false })); }
     e.mesh.position.copy(e.pos); G.scene.add(e.mesh); G.enemies.push(e); if (e.armed) this.giveGun(e); return e;
   },
   appFor(type, d) {
@@ -2342,7 +2342,9 @@ const Foes = {
   },
   decorate(e, type) {
     const h = e.hum; if (!h) return; const B = h.B; const R = h.real; // R: sculpted body (head joint at y 1.58, eyes +0.07, brow +0.10, crown +0.2; chest centre ~0.27 above the spine joint)
-    if (type === 'merc' || type === 'shield') {
+    const GA = (n, o) => Assets.make(n, Object.assign({ shadow: false }, o));
+    if ((type === 'merc' || type === 'shield') && R && Assets.has('gear_helmet')) { const v = GA('gear_vest'); v.position.y = 0.25; h.spine.add(v); h.head.add(GA('gear_helmet')); }
+    else if (type === 'merc' || type === 'shield') {
       const vest = R ? Char.boxm(0.35, 0.3, 0.2, Char.mat('#202820', 0.7)) : Char.boxm(B.w * 1.15, 0.42, B.t * 1.2, Char.mat('#202820', 0.7)); vest.position.y = R ? 0.25 : 0.3; if (R) vest.position.z = 0.0; h.spine.add(vest);
       const helm = Char.ball(R ? 0.115 : 0.13, Char.mat('#1c241c', 0.5, 0.3), 1, R ? 0.62 : 1.0, R ? 1.18 : 1.05); helm.position.set(0, R ? 0.175 : 0.14, R ? 0.01 : 0); h.head.add(helm);
       const vis = Char.boxm(R ? 0.15 : 0.17, 0.03, 0.04, new T.MeshBasicMaterial({ color: new C3(0xff4422).multiplyScalar(2) })); if (R) vis.position.set(0, 0.105, 0.13); else vis.position.set(0, 0.125, 0.1); h.head.add(vis);
@@ -2351,9 +2353,11 @@ const Foes = {
       if (R) { const band = new T.Mesh(new T.TorusGeometry(0.1, 0.014, 6, 18), Char.mat('#a02020', 0.8)); band.rotation.x = Math.PI / 2; band.scale.set(0.98, 1.2, 1); band.position.set(0, 0.135, 0.045); h.head.add(band); }
       else { const band = Char.boxm(0.23, 0.04, 0.23, Char.mat('#a02020', 0.8)); band.position.y = 0.2; h.head.add(band); }
     }
-    if (type === 'shield') { const sh = Char.boxm(0.9, 1.3, 0.08, Char.mat('#3a4a5a', 0.4, 0.6)); sh.position.set(0, -0.2, 0.3); h.aL.el.add(sh); e.shieldMesh = sh; }
-    if (type === 'enhanced') { const g = new T.MeshBasicMaterial({ color: new C3(0xff6633).multiplyScalar(2.5) }); for (const s of [-1, 1]) { const v = Char.boxm(0.03, 0.35, 0.02, g); v.position.set(s * 0.1, 0.3, R ? 0.125 : B.t / 2 + 0.01); h.spine.add(v); } }
-    if (type === 'scientist') { const gg = Char.boxm(R ? 0.16 : 0.2, R ? 0.028 : 0.05, R ? 0.02 : 0.05, new T.MeshBasicMaterial({ color: new C3(0x66ff99).multiplyScalar(2) })); if (R) gg.position.set(0, 0.076, 0.15); else gg.position.set(0, 0.125, 0.1); h.head.add(gg); }
+    if (type === 'shield') { const sh = Assets.has('gear_shield') ? GA('gear_shield') : Char.boxm(0.9, 1.3, 0.08, Char.mat('#3a4a5a', 0.4, 0.6)); sh.position.set(0, -0.2, 0.3); h.aL.el.add(sh); e.shieldMesh = sh; }
+    if (type === 'enhanced' && R && Assets.has('gear_veins')) { const v = GA('gear_veins'); v.position.set(0, 0.3, 0.125); h.spine.add(v); }
+    else if (type === 'enhanced') { const g = new T.MeshBasicMaterial({ color: new C3(0xff6633).multiplyScalar(2.5) }); for (const s of [-1, 1]) { const v = Char.boxm(0.03, 0.35, 0.02, g); v.position.set(s * 0.1, 0.3, R ? 0.125 : B.t / 2 + 0.01); h.spine.add(v); } }
+    if (type === 'scientist' && R && Assets.has('gear_goggles')) h.head.add(GA('gear_goggles'));
+    else if (type === 'scientist') { const gg = Char.boxm(R ? 0.16 : 0.2, R ? 0.028 : 0.05, R ? 0.02 : 0.05, new T.MeshBasicMaterial({ color: new C3(0x66ff99).multiplyScalar(2) })); if (R) gg.position.set(0, 0.076, 0.15); else gg.position.set(0, 0.125, 0.1); h.head.add(gg); }
   },
   giveGun(e) { if (!e.hum) return; const g = Assets.has('enemy_pistol') ? Assets.make('enemy_pistol', { s: 1.2, shadow: false }) : Char.boxm(0.07, 0.1, 0.32, Char.mat('#222', 0.4, 0.6)); g.position.set(0, -0.3, 0.12); e.hum.aR.el.add(g); e.gun = g; },
   droneMesh() {
@@ -2673,7 +2677,7 @@ const Interact = {
     if (dz) { UI.prompt('Takedown', 'interact'); if (Input.pressed('interact')) Foes.takedown(dz); this.cur = null; return; }
     this.cur = best; UI.prompt(best ? best.label : null, 'interact'); if (best && Input.pressed('interact')) { Snd.sfx('ui'); best.onUse(best); }
   },
-  beacon(pos, color = 0xffd23a, h = 2.6) { const g = new T.Group(); const m = new T.Mesh(new T.OctahedronGeometry(0.35), new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false })); m.scale.y = 1.6; g.add(m); G.scene.add(g); return g; },
+  beacon(pos, color = 0xffd23a, h = 2.6) { const g = new T.Group(); if (Assets.has('quest_beacon')) { const bm = Assets.make('quest_beacon', { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false }); bm.traverse((o) => { if (o.isMesh && /greenled/.test(o.material.name || '')) o.material = tm; }); g.add(bm); G.scene.add(g); return g; } const m = new T.Mesh(new T.OctahedronGeometry(0.35), new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false })); m.scale.y = 1.6; g.add(m); G.scene.add(g); return g; },
 };
 const NPCs = {
   targetCount: 34, spawnT: 0, named: {},
@@ -2727,7 +2731,7 @@ const NPCs = {
   removeNamed(id) { const n = this.named[id]; if (n) { G.scene.remove(n.mesh); n.removed = true; delete this.named[id]; } },
   clearTag(tag) { for (const n of G.npcs) if (n.tag === tag) { G.scene.remove(n.mesh); n.removed = true; } },
   clearAll(keepNamed) { for (const n of G.npcs) if (!(keepNamed && n.persistent)) { G.scene.remove(n.mesh); n.removed = true; } G.npcs = G.npcs.filter((n) => !n.removed); },
-  cop(pos, yaw = 0) { const app = randomNPCApp(); Object.assign(app, { outfit: 2, outfitCol: '#1d2d52', bottomCol: '#12203a', hair: 2, hairColor: '#222' }); const n = this.make(app, { kind: 'cop', detail: false }); n.pos.copy(pos); n.yaw = yaw; n.mode = 'idle'; n.persistent = true; n.mesh.position.copy(pos); const cap = Char.boxm(0.25, 0.06, 0.26, Char.mat('#101a30', 0.5)); cap.position.set(0, 0.24, 0); n.hum.head.add(cap); G.npcs.push(n); return n; },
+  cop(pos, yaw = 0) { const app = randomNPCApp(); Object.assign(app, { outfit: 2, outfitCol: '#1d2d52', bottomCol: '#12203a', hair: 2, hairColor: '#222' }); const n = this.make(app, { kind: 'cop', detail: false }); n.pos.copy(pos); n.yaw = yaw; n.mode = 'idle'; n.persistent = true; n.mesh.position.copy(pos); const cap = Assets.has('gear_cap') ? Assets.make('gear_cap', { shadow: false }) : Char.boxm(0.25, 0.06, 0.26, Char.mat('#101a30', 0.5)); if (!Assets.has('gear_cap')) cap.position.set(0, 0.24, 0); n.hum.head.add(cap); G.npcs.push(n); return n; },
 };
 // ---- cars ----
 const CAR_COLORS = [0xb22a2a, 0x2a4a9a, 0xe8e8e8, 0x1a1a1e, 0xd8a020, 0x4a7a4a, 0x8a8a92, 0x6a2a7a, 0xe86a1a];
@@ -2792,7 +2796,7 @@ const Train = {
   s: 0, speed: 22, cars: [], group: null, runaway: false, braking: false, stopped: false, active: true, brakeProg: 0,
   init() {
     this.group = new T.Group(); const bm = Char.mat('#cfd8e0', 0.3, 0.5), wm = new T.MeshBasicMaterial({ color: new C3(0xaaddff).multiplyScalar(0.9) });
-    for (let i = 0; i < 4; i++) { const c = new T.Group(); const b = Char.boxm(3.4, 3.1, 14, bm); b.position.y = 1.55; c.add(b); const w = Char.boxm(3.45, 0.9, 12.5, wm); w.position.y = 2.0; c.add(w); const st = Char.boxm(3.5, 0.2, 14.1, Char.mat('#c8102e', 0.4)); st.position.y = 0.7; c.add(st); c.userData.len = 15; this.group.add(c); this.cars.push(c); } G.scene.add(this.group); City.trainRef = this;
+    for (let i = 0; i < 4; i++) { if (Assets.has('metro_car')) { const c = new T.Group(); c.add(Assets.make('metro_car', { shadow: false })); c.userData.len = 15; this.group.add(c); this.cars.push(c); continue; } const c = new T.Group(); const b = Char.boxm(3.4, 3.1, 14, bm); b.position.y = 1.55; c.add(b); const w = Char.boxm(3.45, 0.9, 12.5, wm); w.position.y = 2.0; c.add(w); const st = Char.boxm(3.5, 0.2, 14.1, Char.mat('#c8102e', 0.4)); st.position.y = 0.7; c.add(st); c.userData.len = 15; this.group.add(c); this.cars.push(c); } G.scene.add(this.group); City.trainRef = this;
   },
   update(dt) {
     if (!this.group) return; if (this.stopped) { this.speed = damp(this.speed, 0, 3, dt); } else if (this.braking) { this.speed = Math.max(0, this.speed - this.brakeRate * dt); if (this.speed <= 0.5) { this.speed = 0; this.stopped = true; Bus.emit('trainStopped'); } } else if (this.runaway) { this.speed = Math.min(78, this.speed + 2.4 * dt); }

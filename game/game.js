@@ -6407,6 +6407,7 @@
         e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: true, civil: true, lod: !(o.boss || d.hero) });
         e.mesh = e.hum.group;
         this.decorate(e, type);
+        if (o.boss && Assets.has("boss_" + o.boss.id)) e.hum.spine.add(Assets.make("boss_" + o.boss.id, { shadow: false }));
       }
       e.mesh.position.copy(e.pos);
       G.scene.add(e.mesh);
@@ -6430,7 +6431,13 @@
       if (!h) return;
       const B = h.B;
       const R = h.real;
-      if (type === "merc" || type === "shield") {
+      const GA = (n, o) => Assets.make(n, Object.assign({ shadow: false }, o));
+      if ((type === "merc" || type === "shield") && R && Assets.has("gear_helmet")) {
+        const v = GA("gear_vest");
+        v.position.y = 0.25;
+        h.spine.add(v);
+        h.head.add(GA("gear_helmet"));
+      } else if (type === "merc" || type === "shield") {
         const vest = R ? Char.boxm(0.35, 0.3, 0.2, Char.mat("#202820", 0.7)) : Char.boxm(B.w * 1.15, 0.42, B.t * 1.2, Char.mat("#202820", 0.7));
         vest.position.y = R ? 0.25 : 0.3;
         if (R) vest.position.z = 0;
@@ -6457,12 +6464,16 @@
         }
       }
       if (type === "shield") {
-        const sh = Char.boxm(0.9, 1.3, 0.08, Char.mat("#3a4a5a", 0.4, 0.6));
+        const sh = Assets.has("gear_shield") ? GA("gear_shield") : Char.boxm(0.9, 1.3, 0.08, Char.mat("#3a4a5a", 0.4, 0.6));
         sh.position.set(0, -0.2, 0.3);
         h.aL.el.add(sh);
         e.shieldMesh = sh;
       }
-      if (type === "enhanced") {
+      if (type === "enhanced" && R && Assets.has("gear_veins")) {
+        const v = GA("gear_veins");
+        v.position.set(0, 0.3, 0.125);
+        h.spine.add(v);
+      } else if (type === "enhanced") {
         const g = new T.MeshBasicMaterial({ color: new C3(16737843).multiplyScalar(2.5) });
         for (const s of [-1, 1]) {
           const v = Char.boxm(0.03, 0.35, 0.02, g);
@@ -6470,7 +6481,8 @@
           h.spine.add(v);
         }
       }
-      if (type === "scientist") {
+      if (type === "scientist" && R && Assets.has("gear_goggles")) h.head.add(GA("gear_goggles"));
+      else if (type === "scientist") {
         const gg = Char.boxm(R ? 0.16 : 0.2, R ? 0.028 : 0.05, R ? 0.02 : 0.05, new T.MeshBasicMaterial({ color: new C3(6750105).multiplyScalar(2) }));
         if (R) gg.position.set(0, 0.076, 0.15);
         else gg.position.set(0, 0.125, 0.1);
@@ -7971,6 +7983,15 @@
     },
     beacon(pos, color = 16765498, h = 2.6) {
       const g = new T.Group();
+      if (Assets.has("quest_beacon")) {
+        const bm = Assets.make("quest_beacon", { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false });
+        bm.traverse((o) => {
+          if (o.isMesh && /greenled/.test(o.material.name || "")) o.material = tm;
+        });
+        g.add(bm);
+        G.scene.add(g);
+        return g;
+      }
       const m = new T.Mesh(new T.OctahedronGeometry(0.35), new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false }));
       m.scale.y = 1.6;
       g.add(m);
@@ -8234,8 +8255,8 @@
       n.mode = "idle";
       n.persistent = true;
       n.mesh.position.copy(pos);
-      const cap = Char.boxm(0.25, 0.06, 0.26, Char.mat("#101a30", 0.5));
-      cap.position.set(0, 0.24, 0);
+      const cap = Assets.has("gear_cap") ? Assets.make("gear_cap", { shadow: false }) : Char.boxm(0.25, 0.06, 0.26, Char.mat("#101a30", 0.5));
+      if (!Assets.has("gear_cap")) cap.position.set(0, 0.24, 0);
       n.hum.head.add(cap);
       G.npcs.push(n);
       return n;
@@ -8554,6 +8575,14 @@
       this.group = new T.Group();
       const bm = Char.mat("#cfd8e0", 0.3, 0.5), wm = new T.MeshBasicMaterial({ color: new C3(11197951).multiplyScalar(0.9) });
       for (let i = 0; i < 4; i++) {
+        if (Assets.has("metro_car")) {
+          const c2 = new T.Group();
+          c2.add(Assets.make("metro_car", { shadow: false }));
+          c2.userData.len = 15;
+          this.group.add(c2);
+          this.cars.push(c2);
+          continue;
+        }
         const c = new T.Group();
         const b = Char.boxm(3.4, 3.1, 14, bm);
         b.position.y = 1.55;
