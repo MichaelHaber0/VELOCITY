@@ -18,8 +18,8 @@ const TRAIL_NAMES = ['Lightning Streak', 'Afterimage', 'Spark Ribbon', 'Plasma W
 const RUNFX_NAMES = ['Static Sparks', 'Shock Rings', 'Footfall Flames', 'Dust Burst', 'None'];
 const DEFAULT_APP = {
   name: 'Alex Mercer', alias: 'Velocity', voice: 0, face: 0, skin: 2, body: 2, height: 0.5, hair: 2, hairColor: '#2b1a10', eye: '#5a3a1a', facial: 0,
-  outfit: 0, outfitCol: '#3f6aa0', bottomCol: '#2a2f3d',
-  suit: 0, c1: '#c8102e', c2: '#ffc61a', emblem: 0, emblemCol: '#ffffff', mask: 2, boots: 0, bootsCol: '#d9a617', gloves: 0, glovesCol: '#d9a617', lightning: '#66ddff', trail: 0, eyeGlow: '#66ddff', runfx: 0,
+  outfit: 0, outfitCol: '#2567aa', bottomCol: '#344461',
+  suit: 0, c1: '#17597e', c2: '#ffad27', emblem: 2, emblemCol: '#fafdff', mask: 2, boots: 0, bootsCol: '#203752', gloves: 0, glovesCol: '#ffad27', lightning: '#66ddff', trail: 0, eyeGlow: '#66ddff', runfx: 0,
   costumes: [],
 };
 const GEO = {};
@@ -449,8 +449,7 @@ const Char = {
   },
   // pose targets
   animate(h, dt) {
-    const a = h.a, c = h.cur; a.phase += dt; const T0 = {};
-    const set = (k, v) => (T0[k] = v);
+    const a = h.a, c = h.cur; a.phase += dt; const T0 = h.poseTarget || (h.poseTarget = {});
     const B = h.B; const mode = a.mode; let bob = 0, rootPitch = 0, rootRoll = 0, rootYaw = 0, rootY = 0, k = 16;
     const spdN = a.spdN, freq = 2.2 + a.spd * 0.55; const ph = a.runPh = (a.runPh || 0) + dt * (mode === 'run' ? clamp(freq, 2.2, 15) * (1 - 0.85 * (a.swoosh || 0)) : mode === 'walk' ? clamp(1.2 + a.spd * 0.7, 1.4, 4.6) : 0) * Math.PI * 2 * 0.5;
     const sw = Math.sin(ph), co = Math.cos(ph);
@@ -464,12 +463,74 @@ const Char = {
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
     T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.04 + br * 2; T0.aLsz = 0.05; T0.aRsx = 0.02 - br * 2; T0.aRsz = -0.05; T0.aLe = -0.16 - br * 3; T0.aRe = -0.2 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
-    if (a.fight && mode === 'idle') { T0.aLsx = -1.1; T0.aRsx = -1.0; T0.aLsz = 0.2; T0.aRsz = -0.2; T0.aLe = -1.7; T0.aRe = -1.8; T0.lLh = -0.35; T0.lRh = 0.35; T0.lLk = 0.4; T0.lRk = 0.4; T0.spineX = 0.18; rootY = -0.06; }
+    // The mesh authors use +Z for the face. World movement and NPC yaw use -Z.
+    // Turn the rig only, leaving the creator camera, gameplay yaw and contact disc alone.
+    let guard = a.fight;
+    if (h.toy) {
+      h.pelvis.rotation.y = h.group.parent === G.scene ? Math.PI : 0;
+      // Only the player samples the existing enemies, without changing combat or their AI.
+      if (!guard && h === Player.hum && !Player.locked && mode === 'idle' && G.state === 'play') {
+        for (let i = 0; i < G.enemies.length; i++) {
+          const e = G.enemies[i];
+          if (!e.ko && !e.removed && e.aware && e.pos.distanceToSquared(Player.pos) < 81) { guard = true; break; }
+        }
+      }
+      T0.shift = 0; T0.stance = 0; T0.toes = 0; T0.headZ = 0;
+      if (mode === 'idle' && !guard) {
+        const weight = Math.sin(a.phase*.86), breath = Math.sin(a.phase*2.1);
+        const look = Math.sin(a.phase*.72)*Math.sin(a.phase*.39);
+        T0.shift = weight*.025;
+        T0.stance = .045; T0.toes = .13;
+        T0.spineX = .014 + .021*breath;
+        T0.spineZ = weight*.037; T0.spineY = -.061 + weight*.045;
+        T0.headX = -.018 - .014*breath + .022*Math.sin(a.phase*1.4);
+        T0.headY = .05 + .24*look; T0.headZ = -.043*weight;
+        // Shoulder roll splays away from the torso on this rig.
+        T0.aLsz = -.128 - br; T0.aRsz = .136 + br;
+        T0.aLsx = .11 + weight*.05; T0.aRsx = .025 - weight*.046;
+        T0.aLe = -.21 + br*2; T0.aRe = -.29 - br*2;
+        T0.aLsy = .095; T0.aRsy = -.11;
+      }
+    }
+    if (h.toy && guard && mode === 'idle') {
+      const beat = Math.sin(a.phase*4.1);
+      T0.stance = .09; T0.toes = .17; T0.shift = -.016 + .016*beat;
+      T0.spineX = .135 + br; T0.spineY = .24; T0.spineZ = -.055;
+      T0.headX = -.078; T0.headY = -.23; T0.headZ = .035;
+      T0.aLsx = -1.18 + beat*.055; T0.aRsx = -.81 + br;
+      T0.aLsz = -.075; T0.aRsz = .06; T0.aLsy = .47; T0.aRsy = -.5;
+      T0.aLe = -1.53 - br; T0.aRe = -1.96 - beat*.068;
+      T0.lLh = -.39; T0.lRh = -.051; T0.lLk = .46; T0.lRk = .052;
+      rootY = .003 + beat*.002;
+    } else if (a.fight && mode === 'idle') { T0.aLsx = -1.1; T0.aRsx = -1.0; T0.aLsz = 0.2; T0.aRsz = -0.2; T0.aLe = -1.7; T0.aRe = -1.8; T0.lLh = -0.35; T0.lRh = 0.35; T0.lLk = 0.4; T0.lRk = 0.4; T0.spineX = 0.18; rootY = -0.06; }
     if (mode === 'run' || mode === 'walk') {
       const run = mode === 'run', n = a.spdN, sprint = h.hero && n > 0.55; const amp = run ? 0.55 + n * 0.6 : 0.35;
-      T0.lLh = sw * amp; T0.lRh = -sw * amp; T0.lLk = Math.max(0, -co * (run ? 1.3 : 0.5) + (run ? 0.3 : 0)) * (0.7 + n * 0.5); T0.lRk = Math.max(0, co * (run ? 1.3 : 0.5) + (run ? 0.3 : 0)) * (0.7 + n * 0.5);
-      if (sprint) { const q = clamp((n - 0.55) / 0.45, 0, 1); T0.lLh = sw * (0.9 + q * 0.5) - 0.2; T0.lRh = -sw * (0.9 + q * 0.5) - 0.2; T0.lLk = (0.9 + Math.max(0, -co) * 1.5); T0.lRk = (0.9 + Math.max(0, co) * 1.5); T0.aLsx = 1.15 + q * 0.5; T0.aRsx = 1.15 + q * 0.5; T0.aLsz = 0.15; T0.aRsz = -0.15; T0.aLe = -0.25; T0.aRe = -0.25; T0.spineX = 0.55 + q * 0.6; T0.headX = -0.4 - q * 0.45; rootPitch = 0; bob = 0.03; }
-      else { T0.aLsx = -sw * amp * 0.9; T0.aRsx = sw * amp * 0.9; T0.aLe = -0.3 - (run ? 0.9 : 0.1) * (0.5 + n); T0.aRe = -0.3 - (run ? 0.9 : 0.1) * (0.5 + n); T0.spineX = (run ? 0.12 + n * 0.3 : 0.03); T0.spineY = sw * (run ? 0.15 : 0.06); bob = Math.abs(co) * (run ? 0.06 : 0.02); }
+      if (!h.toy) {
+        T0.lLh = sw * amp; T0.lRh = -sw * amp; T0.lLk = Math.max(0, -co * (run ? 1.3 : 0.5) + (run ? 0.3 : 0)) * (0.7 + n * 0.5); T0.lRk = Math.max(0, co * (run ? 1.3 : 0.5) + (run ? 0.3 : 0)) * (0.7 + n * 0.5);
+        if (sprint) { const q = clamp((n - 0.55) / 0.45, 0, 1); T0.lLh = sw * (0.9 + q * 0.5) - 0.2; T0.lRh = -sw * (0.9 + q * 0.5) - 0.2; T0.lLk = (0.9 + Math.max(0, -co) * 1.5); T0.lRk = (0.9 + Math.max(0, co) * 1.5); T0.aLsx = 1.15 + q * 0.5; T0.aRsx = 1.15 + q * 0.5; T0.aLsz = 0.15; T0.aRsz = -0.15; T0.aLe = -0.25; T0.aRe = -0.25; T0.spineX = 0.55 + q * 0.6; T0.headX = -0.4 - q * 0.45; rootPitch = 0; bob = 0.03; }
+        else { T0.aLsx = -sw * amp * 0.9; T0.aRsx = sw * amp * 0.9; T0.aLe = -0.3 - (run ? 0.9 : 0.1) * (0.5 + n); T0.aRe = -0.3 - (run ? 0.9 : 0.1) * (0.5 + n); T0.spineX = (run ? 0.12 + n * 0.3 : 0.03); T0.spineY = sw * (run ? 0.15 : 0.06); bob = Math.abs(co) * (run ? 0.06 : 0.02); }
+      } else {
+        // Opposing arms lead the feet fractionally. Fold the recovering elbow and
+        // counter-rotate the head so the eyes stay on the line of travel.
+        // Lead the damped joint by a fraction of the cycle. At each multiple of pi
+        // the corresponding foot is extended and the other knee is recovering.
+        k = run ? Math.min(61, 24 + 2.5*freq) : 20;
+        const drive = -.935*co + .35*sw, flex = run ? .93 + .26*n : .31;
+        const swing = (run ? .93 + .43*n : .41) * drive;
+        const stride = run ? .78 + n*.34 : .365, lift = run ? 1.16 + n*.34 : .46;
+        const offset = run ? -.29 : -.09, bend = run ? .4 : .14;
+        T0.lLh = offset + drive*stride; T0.lRh = offset - drive*stride;
+        T0.lLk = bend + lift*Math.max(0,-sw); T0.lRk = bend + lift*Math.max(0,sw);
+        T0.aLsx = (run ? .2 : .13) - swing; T0.aRsx = (run ? .2 : .13) + swing;
+        T0.aLe = -flex - drive*(run ? .35 : .115); T0.aRe = -flex + drive*(run ? .35 : .115);
+        T0.aLsz = -.135; T0.aRsz = .135;
+        T0.aLsy = .12 + .09*drive; T0.aRsy = -.12 + .09*drive;
+        T0.spineX = run ? .18 + .52*n : .045;
+        T0.spineY = drive * (run ? .21 : .1); T0.spineZ = -.038*sw;
+        T0.headY = -T0.spineY*.78; T0.headX = -.8*T0.spineX;
+        T0.stance = .018; T0.shift = sw*.012;
+        bob = Math.abs(sw)*(run ? .061 : .032);
+      }
       if (h.hero && (a.swoosh || 0) > 0.05) { const w = clamp(a.swoosh * 1.4, 0, 1), L = (x, y) => lerp(x, y, w); // streak pose: legs trail together, arms swept back, body horizontal
         T0.lLh = L(T0.lLh, 0.35); T0.lRh = L(T0.lRh, -0.25); T0.lLk = L(T0.lLk, 0.15); T0.lRk = L(T0.lRk, 0.55); T0.aLsx = L(T0.aLsx, 1.5); T0.aRsx = L(T0.aRsx, 1.5); T0.aLsz = L(T0.aLsz, 0.1); T0.aRsz = L(T0.aRsz, -0.1); T0.aLe = L(T0.aLe, -0.1); T0.aRe = L(T0.aRe, -0.1); T0.spineX = L(T0.spineX, 1.15); T0.headX = L(T0.headX, -0.9); rootRoll = (a.side || 0) * 0.0; }
     } else if (mode === 'air') {
@@ -495,7 +556,7 @@ const Char = {
     // turning pose: lean into the turn while running; shuffle the feet when turning on the spot (idle only, never during a fight stance or the streak pose)
     { const tr = a.turn || 0, at = Math.abs(tr);
       if ((mode === 'run' || mode === 'walk') && !((a.swoosh || 0) > 0.3)) rootRoll += clamp(-tr * 0.03, -0.2, 0.2) * (mode === 'run' ? 0.5 + a.spdN : 0.4);
-      else if (mode === 'idle' && !a.fight && !(a.atkT > 0) && at > 1.0) { const t = clamp((at - 1.0) / 2.5, 0, 1), st = Math.sin(a.phase * 11); T0.lLh = st * 0.5 * t; T0.lRh = -st * 0.5 * t; T0.lLk = Math.max(0, st) * 0.7 * t; T0.lRk = Math.max(0, -st) * 0.7 * t; T0.spineY = (T0.spineY || 0) + clamp(tr * 0.05, -0.22, 0.22); T0.headY = (T0.headY || 0) + clamp(tr * 0.06, -0.3, 0.3); } }
+      else if (mode === 'idle' && !guard && !(a.atkT > 0) && at > 1.0) { const t = clamp((at - 1.0) / 2.5, 0, 1), st = Math.sin(a.phase * 11); T0.lLh = st * 0.5 * t; T0.lRh = -st * 0.5 * t; T0.lLk = Math.max(0, st) * 0.7 * t; T0.lRk = Math.max(0, -st) * 0.7 * t; T0.spineY = (T0.spineY || 0) + clamp(tr * 0.05, -0.22, 0.22); T0.headY = (T0.headY || 0) + clamp(tr * 0.06, -0.3, 0.3); } }
     // landing crouch (knees bend, torso folds forward, arms drop out), eased out over landDur
     if (a.landT > 0 && mode !== 'air' && mode !== 'ko' && mode !== 'slide' && mode !== 'crash') { a.landT -= dt; const w = clamp(a.landT / (a.landDur || 0.2), 0, 1), e = Math.sin(w * Math.PI * 0.5) * (a.landA || 0.6), L = (x, y) => lerp(x === undefined ? 0 : x, y, e);
       T0.lLh = L(T0.lLh, -0.85); T0.lRh = L(T0.lRh, -0.7); T0.lLk = L(T0.lLk, 1.5); T0.lRk = L(T0.lRk, 1.35); T0.spineX = L(T0.spineX, 0.45); T0.aLsz = L(T0.aLsz, 0.55); T0.aRsz = L(T0.aRsz, -0.55); T0.aLsx = L(T0.aLsx, 0.3); T0.aRsx = L(T0.aRsx, 0.3); rootY -= 0.2 * e; k = 22; }
@@ -508,12 +569,34 @@ const Char = {
       else if (kind === 4) { T0.aRsx = -1.6; T0.aRe = 0; T0.aLsx = 1.2; T0.spineY = -0.5; T0.spineX = 0.9; T0.lLh = 0.9; T0.lRh = -0.9; T0.lLk = 0.6; T0.lRk = 0.2; }
     }
     if (a.hit > 0) { a.hit -= dt; T0.spineX = (T0.spineX || 0) - 0.5 * clamp(a.hit * 4, 0, 1); T0.headX = (T0.headX || 0) - 0.4 * clamp(a.hit * 4, 0, 1); }
+    // A carried shield has its own arm pose; the other arm is free for gestures.
+    if (h.shield && mode !== 'ko') {
+      T0.aLsx = -.71; T0.aLsy = .32; T0.aLsz = 0; T0.aLe = -1.04;
+      T0.spineY *= .2;
+    }
     // apply with damping
     for (const key in T0) c[key] = c[key] === undefined ? T0[key] : damp(c[key], T0[key], k, dt);
-    h.pelvis.position.y = (h.py || 0.93) + rootY * 0.9 - bob * 0 + bob * 0.5; h.pelvis.rotation.x = c.pelvisX || 0;
+    h.pelvis.position.y = (h.py || 0.93) + rootY * 0.9 + bob * 0.5; h.pelvis.rotation.x = c.pelvisX || 0;
     h.spine.rotation.set(c.spineX, c.spineY, c.spineZ); h.head.rotation.set(c.headX, c.headY, 0);
     h.aL.sh.rotation.set(c.aLsx, c.aLsy, c.aLsz); h.aR.sh.rotation.set(c.aRsx, c.aRsy, c.aRsz); h.aL.el.rotation.x = c.aLe; h.aR.el.rotation.x = c.aRe;
     h.lL.hp.rotation.x = c.lLh; h.lR.hp.rotation.x = c.lRh; h.lL.kn.rotation.x = c.lLk; h.lR.kn.rotation.x = c.lRk;
+    if (h.toy) {
+      // Counter the lateral hip shift at the ankles. Roll sign reverses on the
+      // opposite leg. Keep the feet separated in the idle and guard stances.
+      h.pelvis.position.x = h.pelvis.rotation.y ? -c.shift : c.shift;
+      const width = h.hipWidth + c.stance*.26, slide = c.shift*.68;
+      h.lL.hp.position.x = -width - slide; h.lR.hp.position.x = width - slide;
+      h.lL.hp.rotation.z = -c.stance*.58 - c.shift*.32/h.py;
+      h.lR.hp.rotation.z = c.stance*.58 - c.shift*.32/h.py;
+      h.lL.hp.rotation.y = -c.toes; h.lR.hp.rotation.y = c.toes;
+      h.head.rotation.z = c.headZ;
+    }
+    if (h.shield) {
+      // Follow the grip in translation only; don't inherit the elbow's swing.
+      h.aL.hand.updateWorldMatrix(true, false);
+      h.shield.position.setFromMatrixPosition(h.aL.hand.matrixWorld);
+      h.pelvis.worldToLocal(h.shield.position);
+    }
     if (mode === 'slide' || mode === 'crash') { h.pelvis.position.y = (h.py || 0.93) * 0.59; }
     h.group.rotation.x = damp(h.group.rotation.x, rootPitch + a.pitch, 14, dt); h.group.rotation.z = damp(h.group.rotation.z, rootRoll + (a.roll || 0), 10, dt);
     h.inner = h.inner || 0; h.group.position.y += 0; if (rootYaw) h.spine.rotation.y += rootYaw;
