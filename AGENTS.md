@@ -11,7 +11,7 @@ npm run dist:win            # optional: Windows build in dist/win-unpacked
 Rules that avoid breaking the game:
 - All `src/` files share one scope; a syntax error only shows at runtime, so always run `node tools/build.mjs` and load `game/index.html` once.
 - Do not add city blocks/buildings without presetting `seed` and `ruinF` (the seeded city layout shifts and breaks mission points; see `src/city.js`).
-- Models come from Blender scripts in `tools/blender_*.py` packed into `game/assets.pack.js` by `tools/pack_default.sh`. Do not hand-edit `assets.pack.js`.
+- Models come from Blender scripts in `tools/blender_*.py` packed into `game/assets.pack.js` by `tools/pack_default.sh`. Do not hand-edit `assets.pack.js`. To test a single re-modelled GLB without the download folders: `python3 tools/repack_assets.py GLB_DIR` (replaces/adds entries in the pack, keeps order; `--list`, `--extract DIR`), then `python3 tools/gen_asset_manifest.py && node tools/build.mjs`.
 - Every Blender-model use in code keeps a primitive fallback (`Assets.has('name') ? ... : old code`). Keep that pattern.
 - The city group's transforms are frozen after `City.generate()` (`City.freeze()`, `src/city.js`) to save per-frame CPU. Breakable props only toggle `.visible`, which is fine. If you move/rotate/scale anything under `City.group` after generation, call `City.thaw()` (adding a direct child of `City.group` is detected automatically). `test/browser/freeze.test.cjs` checks this.
 - Never claim a feature is finished unless it was actually run. The game has only been run in headless Chromium, not on real Windows hardware.
