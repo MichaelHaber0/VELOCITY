@@ -406,7 +406,7 @@ const World = {
           vec3 fall=position+wind*(16.+7.*seed)*uTime;
           vec3 p=mod(fall-cameraPosition+span*.5,span)-span*.5;
           float d=length(p);
-          vAlpha=(.18+.28*seed)*(.34+.66*tip)*uRain*smoothstep(1.7,5.,d)
+          vAlpha=(.23+.33*seed)*(.34+.66*tip)*uRain*smoothstep(1.7,5.,d)
             *(1.-smoothstep(16.,24.,d))*(1.-smoothstep(8.,11.5,abs(p.y)));
           p+=wind*(.36+.63*seed)*tip;
           gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);

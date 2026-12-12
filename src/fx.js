@@ -74,7 +74,7 @@ const FX = {
       transparent: true, blending: T.AdditiveBlending, depthWrite: false, uniforms,
       vertexShader: `
         attribute vec4 drop; uniform float uTime,uRain;
-        varying vec2 vUv; varying float vAlpha;
+        varying vec2 vUv; varying float vAlpha,vAge;
         void main(){
           float t=drop.z+uTime*(1.15+drop.w*.73);
           vec2 p=mod(22.*drop.xy+floor(t)*vec2(11.1,7.97)-cameraPosition.xz+11.,22.)-11.;
@@ -84,17 +84,22 @@ const FX = {
           vec2 cell=abs(mod(p+60.,120.)-60.);
           float curb=min(cell.x,cell.y);
           float y=curb<12. ? .056 : curb<15.6 ? .105 : .013;
-          vUv=position.xy;
-          p+=vUv*(.048+age*(.34+.18*drop.w));
-          y+=.043*max(0.,sin(age*6.283));
+          // Rotate the break in each ripple independently, keeping the quad facing up.
+          float a=6.283*drop.x;
+          vAge=age; vUv=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy;
+          p+=vec2(position.x,-position.y)*(.036+age*(.27+.12*drop.w));
+          y+=.016*max(0.,sin(age*6.283));
           gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);
         }`,
       fragmentShader: `
-        varying vec2 vUv; varying float vAlpha;
+        varying vec2 vUv; varying float vAlpha,vAge;
         void main(){
           float r=length(vUv);
-          float ring=(1.-smoothstep(.085,.33,abs(r-.69)))*(.52+.43*cos(15.*vUv.x));
-          gl_FragColor=vec4(vec3(.49,.71,.94),vAlpha*(ring+.46*(1.-smoothstep(.0,.36,r))));
+          float aa=min(.22,.65*fwidth(r));
+          float line=1.-smoothstep(.012,.055+aa,abs(r-.72));
+          float arc=.19+.68*smoothstep(.05,.7,abs(vUv.x+.24*vUv.y));
+          float crown=1.-smoothstep(.02,.13+aa,min(length(vUv-vec2(.25,.13)),length(vUv+vec2(.18,.32))));
+          gl_FragColor=vec4(vec3(.105,.19,.26),vAlpha*(line*arc+crown*(1.-smoothstep(.06,.3,vAge))));
         }`,
     });
     const mesh = new T.Mesh(geo, mat);
