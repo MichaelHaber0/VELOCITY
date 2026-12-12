@@ -28,7 +28,78 @@ const SCENES = [
   { id: 'interior_apartment', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'apartment', note: 'player apartment interior' },
   { id: 'interior_base', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'nexus', note: 'warehouse HQ interior' },
   { id: 'destruction', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, smash: true, settle: 20, note: 'brick destruction of street props' },
+  // WS5 · additional gameplay, menu and director shots. Use --only <id>, e.g. ws5_prop,ws5_impact.
+  ...['menu', 'pause', 'settings', 'minimap', 'park', 'gallery', 'skills', 'journal', 'costumes',
+    'prop', 'impact', 'settle', 'hit', 'day_hit', 'swoosh'].map(job => ({ id: 'ws5_' + job, job, note: 'WS5 / ' + job })),
+  ...Object.entries({ awakening: 10, rush: 2, wallrun: 4.6, waterrun: 5.5, phase: 4.9, lightning: 7,
+    tornado: 3, clones: 3, rewind: 5.5, vision: 3, brawl: 5.4, boss_overload: 2.5, boss_frostbite: 4.5,
+    rescue: 4.4, drift: 1.8, finale: 2 }).map(([cine, sec]) => ({ id: 'ws5_' + cine, job: 'cine', cine, sec, note: cine + ' at ' + sec + ' s' })),
 ];
+
+// WS5 shots use real menus, camera paths, collisions and damage events. No overlays added for review.
+async function ws5Shot(p, sc, file) {
+  await p.evaluate(sc => {
+    const { Game, G, UI, Player: P, World, Foes, City, Cinema, Cam, T, Bricks, FX } = GAME;
+    const V = T.Vector3, tick = n => { for (let i = 0; i < n; i++) Game.tick(1 / 60); };
+    if (Cinema.active) Cinema.stop(true);
+    UI.closePanels(false); UI.cinema(false); UI.bars.style.display = ''; UI.hideMenu(); UI.click.classList.add('hidden');
+    document.getElementById('ui').style.display = ''; UI.banner.classList.add('hidden');
+    if (G.interior) World.exitInterior();
+    Foes.clear(); Bricks.clear(); Cam.override = Cam.lookOverride = null;
+    G.state = 'play'; World.stormLock = false; World.setTime(15); World.setWeather(0, true);
+    P.locked = false; P.teleport(new V(60, 0, 112), 0); Cam.yaw = 0; UI.showHud(true);
+    const job = sc.job;
+    if (job === 'menu') { Game.menu(); tick(2); }
+    else if (job === 'cine') {
+      if (!Cinema.play(sc.cine)) throw Error('Cannot stage ' + sc.cine);
+      tick(Math.round(sc.sec * 60));
+    } else {
+      G.prog.flags.suit = true; P.setHero(true, true); P.rebuild();
+      if (job === 'minimap' || job === 'park') {
+        P.teleport(job === 'park' ? new V(85, 0, -685) : new V(60, 0, 112), 0.44); Cam.yaw = 0.44;
+        GAME.Settings.uiScale = 1.6; GAME.Access.apply();
+      }
+      tick(40);
+      if (['prop', 'impact', 'settle'].includes(job)) {
+        const prop = City.props.filter(b => b.kind === 'news' && b.y < 1).sort((a,b) => Math.hypot(a.x,a.z) - Math.hypot(b.x,b.z))[0];
+        const { x, y, z } = prop;
+        // Reset the selected prop between samples, just as its respawn timer does.
+        prop.alive = prop.mesh.visible = true; prop.col.dead = false;
+        const side = Math.abs(x - Math.round(x / 120) * 120) < 15, dir = new V(side ? Math.sign(Math.round(x / 120) * 120 - x) : 0, 0, side ? 0 : Math.sign(Math.round(z / 120) * 120 - z));
+        const across = new V(dir.z, 0, -dir.x), at = (d, h, a) => new V(x, y + h, z).addScaledVector(dir, d).addScaledVector(across, a);
+        P.teleport(at(0.55, 0, -1.35), Math.atan2(dir.x + 2 * across.x, dir.z + 2 * across.z));
+        Cam.override = { pos: at(3.55, 1.32, 0.92), look: at(0, 0.93, -0.46) }; tick(8);
+        if (job !== 'prop') { World.breakProp(prop, P.pos); tick(job === 'impact' ? 9 : 104); }
+      } else if (job === 'hit' || job === 'day_hit') {
+        const day = job === 'day_hit'; World.setTime(day ? 13 : 19.5);
+        const z = day ? 87 : 119; P.teleport(new V(60, 0, z), 0); Cam.yaw = 0;
+        Foes.spawn('thug', new V(60.8, 0, z - 1.65), {});
+        Foes.spawn('enhanced', new V(58.5, 0, z - 1.8), {});
+        Foes.spawn('merc', new V(62.4, 0, z - 3.8), {});
+        tick(14); P.attack(P.stats(), true); tick(17);
+      } else if (job === 'swoosh') {
+        P.teleport(new V(47, 0, 120), 0); Cam.yaw = 0;
+        for (let i = 0; i < 21; i++) {
+          P.vel.set(38, 0, -3); P.pos.addScaledVector(P.vel, 1/60); P.speed = 38; P.speedN = 0.88;
+          P.updateEffects(1/60, P.stats()); P.updateModel(1/60); FX.update(1/60);
+        }
+        Cam.override = { pos: P.pos.clone().add(new V(1.8, 1.6, 5)), look: P.pos.clone().add(new V(-1, 1, 0)) };
+        Cam.update(1/60, P); UI.update(1/60);
+      } else if (job === 'pause') UI.showPause(true);
+      else if (job === 'settings') { UI.showPause(true); UI.settingsMenu(() => UI.showPause(true)); }
+      else if (job === 'gallery') Cinema.gallery(true);
+      else if (job === 'skills') UI.openSkills();
+      else if (job === 'journal') UI.openJournal();
+      else if (job === 'costumes') UI.openCostumes();
+    }
+    UI.click.classList.add('hidden'); Game._pvOK = false; Game.render(1 / 60);
+  }, sc);
+  await p.waitForTimeout(sc.cine ? 850 : 300);
+  const crop = ['minimap', 'park'].includes(sc.job);
+  const clip = crop ? await p.locator('.mm-box').boundingBox() : undefined;
+  await p.screenshot({ path: file, type: 'jpeg', quality: 90, clip });
+  if (crop) await p.evaluate(() => { GAME.Settings.uiScale = 1; GAME.Access.apply(); });
+}
 
 (async () => {
   const toy = arg('toy', '1') !== '0';
@@ -38,6 +109,10 @@ const SCENES = [
   const log = [];
   for (const sc of SCENES) {
     if (ONLY.length && !ONLY.includes(sc.id)) continue;
+    if (sc.job) {
+      await ws5Shot(p, sc, path.join(OUT, sc.id + '.jpg'));
+      log.push(sc.id + ' — ' + sc.note); console.log('captured', sc.id); continue;
+    }
     await p.evaluate((sc) => {
       const g = GAME, V = g.T.Vector3, P = g.Player; const $ = (id) => document.getElementById(id);
       if (g.Cinema && g.Cinema.active) g.Cinema.stop(true); g.UI.banner && g.UI.banner.classList.add('hidden'); g.UI.cinema && g.UI.cinema(false); if (g.UI.bars) g.UI.bars.style.display = 'none'; /* story letterbox can start after the first ticks */ g.G.state = 'play'; g.UI.closePanels && g.UI.closePanels(false); if (g.G.interior) g.World.exitInterior(); g.Cam.override = null; g.Cam.lookOverride = null; g.Foes.clear(); g.Bricks.clear && g.Bricks.clear();
@@ -48,7 +123,8 @@ const SCENES = [
     }, sc);
     await p.evaluate((n) => { for (let i = 0; i < n; i++) GAME.Game.tick(1 / 60); }, sc.settle || 90);
     if (sc.combat) await p.evaluate(() => { const g = GAME, V = g.T.Vector3, P = g.Player; const ty = ['merc', 'merc', 'shield', 'thug', 'enhanced']; ty.forEach((t, i) => { const a = P.yaw + (i - 2) * 0.55; g.Foes.spawn(t, new V(P.pos.x + Math.sin(a) * 6, P.pos.y, P.pos.z + Math.cos(a) * 6), {}); }); for (let i = 0; i < 70; i++) { if (i === 30) g.Input && (g.Input.pressedKeys = g.Input.pressedKeys || {}); g.Game.tick(1 / 60); } });
-    if (sc.smash) await p.evaluate(() => { const g = GAME, P = g.Player; if (g.Bricks.burst) g.Bricks.burst(P.pos.clone().add(new g.T.Vector3(Math.sin(P.yaw) * 4, 1, Math.cos(P.yaw) * 4)), 1.4, 0xd0302a); else if (g.Bricks.spawn) g.Bricks.spawn(P.pos.clone(), 40); for (let i = 0; i < 20; i++) g.Game.tick(1 / 60); });
+    // Bricks.burst takes (position, colour, count).
+    if (sc.smash) await p.evaluate(() => { const g = GAME, P = g.Player; if (g.Bricks.burst) g.Bricks.burst(P.pos.clone().add(new g.T.Vector3(Math.sin(P.yaw) * 4, 1, Math.cos(P.yaw) * 4)), 0xd0302a, 36); else if (g.Bricks.spawn) g.Bricks.spawn(P.pos.clone(), 40); for (let i = 0; i < 20; i++) g.Game.tick(1 / 60); });
     if (sc.cam) await p.evaluate((cam) => { const g = GAME, V = g.T.Vector3, P = g.Player; const f = new V(Math.sin(P.yaw), 0, Math.cos(P.yaw)), s = new V(f.z, 0, -f.x); const c = P.pos.clone(); const look = c.clone().add(new V(0, 1.05, 0)); let pos;
       if (cam === 'front') pos = c.clone().add(f.clone().multiplyScalar(2.3)).add(new V(0, 1.25, 0)); else if (cam === 'side') pos = c.clone().add(s.clone().multiplyScalar(2.3)).add(new V(0, 1.2, 0)); else if (cam === 'close') { pos = c.clone().add(f.clone().multiplyScalar(1.15)).add(s.clone().multiplyScalar(0.55)).add(new V(0, 1.45, 0)); look.copy(c).add(new V(0, 1.3, 0)); } else if (cam === 'back') pos = c.clone().add(f.clone().multiplyScalar(-2.3)).add(new V(0, 1.3, 0));
       else { pos = c.clone().add(new V(0, 70, 0)).add(f.clone().multiplyScalar(-90)); look.copy(c).add(f.clone().multiplyScalar(60)); }
