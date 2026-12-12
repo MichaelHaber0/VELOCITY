@@ -9,7 +9,7 @@ const ETYPES = {
   shield: { name: 'Riot Mercenary', hp: 150, speed: 4.4, melee: true, dmg: 12, shield: true, armor: 0.3, adapt: true, xp: 45, outfit: 5, col: ['#2a3040', '#1a1e28'], radius: 0.6 },
   scientist: { name: 'Rogue Scientist', hp: 50, speed: 4.0, caster: true, dmg: 14, xp: 30, outfit: 3, col: ['#e8eef0', '#2a2a34'], radius: 0.5, fire: 3 },
   drone: { name: 'Combat Drone', hp: 42, speed: 9, ranged: true, fly: true, dmg: 5, xp: 22, radius: 0.7, fire: 1.8, mech: true },
-  enhanced: { name: 'Enhanced Human', hp: 230, speed: 5.5, charge: true, dmg: 18, adapt: true, xp: 70, scale: 1.28, outfit: 0, col: ['#5a2a6a', '#1a1a1a'], radius: 0.8, glow: 0xff6633 },
+  enhanced: { name: 'Enhanced Human', hp: 230, speed: 5.5, melee: true, charge: true, dmg: 18, adapt: true, xp: 70, scale: 1.28, outfit: 0, col: ['#5a2a6a', '#1a1a1a'], radius: 0.8, glow: 0xff6633 },
   speedster: { name: 'Rogue Speedster', hp: 170, speed: 15, blink: true, melee: true, dmg: 10, adapt: true, xp: 95, hero: true, outfit: 0, radius: 0.5, glow: 0xffaa22 },
 };
 const Foes = {
@@ -88,7 +88,7 @@ const Foes = {
   target(e) { let best = Player, bd = Player.pos.distanceTo(e.pos); for (const c of Player.clones) { if (!c.taunt) continue; const d = c.pos.distanceTo(e.pos); if (d < bd + 8) { best = c; bd = d; } } return best; },
   update(dt) {
     const P = Player, list = G.enemies; let melee = 0; let combat = false;
-    for (const e of list) if (!e.ko && e.state === 'attack' && e.def.melee) melee++; this.tokens = melee;
+    for (const e of list) if (!e.ko && (e.state === 'attack' || e.state === 'windup') && e.def.melee && !e.boss) melee++; this.tokens = melee; // a wind-up holds its token too, otherwise a whole crowd winds up in the same frame
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i]; if (e.removed) continue; for (const k in e.adapt.res) if (e.adapt.res[k] > 0) e.adapt.res[k] -= dt;
       if (e.ko) { e.koT += dt; if (e.hum && !e.def.mech) { e.hum.a.mode = 'ko'; e.mesh.position.copy(e.pos); Char.animate(e.hum, dt); } if (e.koT > (e.boss ? 1e9 : 6) && !e.boss) { this.remove(e); } else if (e.koT > 4.5 && !e.boss && e.mesh) { e.mesh.visible = Math.floor(e.koT * 12) % 2 === 0; } continue; }

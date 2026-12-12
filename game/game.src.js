@@ -2891,7 +2891,7 @@ Object.defineProperty(Cam, 'fp', { get() { return G.state === 'play' && !this.ov
 const Player = {
   pos: new V3(0, 0, 0), vel: new V3(), yaw: 0, hum: null, hero: false, mode: 'normal', grounded: true, speed: 0, speedN: 0, throttle: 1, sprinting: false, sliding: false,
   hp: 100, maxHp: 100, en: 100, maxEn: 100, h: 1.8, r: 0.42, locked: false, vision: false, coyote: 0, airDash: false, wallN: null, wallBox: null, wallT: 0, dodgeT: 0, dodgeAge: 9, dodgeSide: 0, dodgeCd: 0,
-  atkCd: 0, combo: 0, comboT: 0, counterT: 0, phaseT: 0, cd: {}, invuln: 0, noDmgT: 0, lastHurt: 99, afterT: 0, trailT: 0, stepT: 0, crashT: 0, dashT: 0, dashDir: new V3(), dashHit: new Set(), swim: false, justTeleported: false,
+  atkCd: 0, atkBuf: 0, atkBufT: 0, combo: 0, comboT: 0, counterT: 0, phaseT: 0, cd: {}, invuln: 0, noDmgT: 0, lastHurt: 99, afterT: 0, trailT: 0, stepT: 0, crashT: 0, dashT: 0, dashDir: new V3(), dashHit: new Set(), swim: false, justTeleported: false,
   hist: [], histT: 0, rewinding: 0, stunT: 0, clones: [], tornado: null, healHold: false, prevMph: 0, koT: 0, downed: false, castT: 0, fightT: 0, lastGround: 0, ghosts: [], suppress: 0,
   prog() { return G.prog; },
   tier() { return Math.min(7, G.prog.tier || 0); },
@@ -2951,7 +2951,7 @@ const Player = {
   // ------------------------------------------------------------------
   update(dtRaw) {
     const dt = dtRaw * G.playerScale; const inp = (G.state === 'play' || (G.state === 'cutscene' && Cinema.active)) && !this.downed && !this.locked; const st = this.stats(); const hero = this.hero;
-    this.invuln = Math.max(0, this.invuln - dt); this.dodgeT = Math.max(0, this.dodgeT - dt); this.dodgeAge += dt; this.dodgeCd = Math.max(0, this.dodgeCd - dt); this.counterT = Math.max(0, this.counterT - dt); this.atkCd = Math.max(0, this.atkCd - dt); this.comboT -= dt; this.lastHurt += dt; this.stunT = Math.max(0, this.stunT - dt); this.fightT = Math.max(0, this.fightT - dt); this.suppress = Math.max(0, this.suppress - dt);
+    this.invuln = Math.max(0, this.invuln - dt); this.dodgeT = Math.max(0, this.dodgeT - dt); this.dodgeAge += dt; this.dodgeCd = Math.max(0, this.dodgeCd - dt); this.counterT = Math.max(0, this.counterT - dt); this.atkCd = Math.max(0, this.atkCd - dt); if (this.atkBuf && (this.atkBufT -= dt) <= 0) this.atkBuf = 0; this.comboT -= dt; this.lastHurt += dt; this.stunT = Math.max(0, this.stunT - dt); this.fightT = Math.max(0, this.fightT - dt); this.suppress = Math.max(0, this.suppress - dt);
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
     if (this.comboT <= 0) this.combo = 0;
     // ---- input ----
@@ -2976,6 +2976,7 @@ const Player = {
     const hero = this.hero; const cdm = st.cdMul;
     if (Input.pressed('jump')) this.jumpReq = 0.12;
     if (Input.pressed('dodge') && hero && this.dodgeCd <= 0 && !this.sliding) this.startDodge(st);
+    if (this.atkBuf && this.atkCd <= 0) { const h = this.atkBuf === 2; this.atkBuf = 0; this.attack(st, h); }
     if (Input.mouse.lp) this.attack(st, false); if (Input.mouse.rp) this.attack(st, true);
     this.healHold = Input.down('heal') && this.has('healing') && this.speed < 3;
     if (!hero) return;
@@ -3031,21 +3032,22 @@ const Player = {
     }
     // gravity & jump
     const gh = Col.groundAt(p.x, p.z, p.y, this.r, 0.75);
-    if (this.mode !== 'wallrun' && this.mode !== 'dash') { if (!this.grounded) v.y -= 30 * dt * (this.vision ? 0.6 : 1); }
+    let vy0 = null; // vertical velocity before this frame's gravity: position uses the average of old and new (exact for constant gravity, so jump height does not depend on the frame rate)
+    if (this.mode !== 'wallrun' && this.mode !== 'dash') { if (!this.grounded) { vy0 = v.y; v.y -= 30 * dt * (this.vision ? 0.6 : 1); } }
     this.coyote = this.grounded ? 0.1 : this.coyote - dt;
-    if (this.jumpReq > 0 && (this.grounded || this.coyote > 0) && this.mode !== 'crash' && !this.swim) { v.y = (hero ? 11.5 : 8.5) + Math.hypot(v.x, v.z) * 0.045; this.grounded = false; this.coyote = 0; this.jumpReq = 0; this.sliding = false; this.airDash = false; Snd.sfx('jump', 0.6); if (this.hero && hs > 20) FX.ring(p, 0x66ddff, 3, 0.35); }
-    else if (this.jumpReq > 0 && !this.grounded && hero && !this.airDash && (this.tier() >= 1 || this.sk('v2')) && this.mode !== 'wallrun' && this.mode !== 'crash') { this.airDash = true; v.y = Math.max(v.y, 9); const f = wl > 0.1 ? wish : new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); const sp = Math.max(hs, 18) * 1.1; v.x = f.x * sp; v.z = f.z * sp; this.jumpReq = 0; Snd.sfx('whoosh', 0.6); FX.ring(p.clone().add(new V3(0, 0.9, 0)), 0x99eeff, 2.5, 0.3, 0); }
+    if (this.jumpReq > 0 && (this.grounded || this.coyote > 0) && this.mode !== 'crash' && !this.swim) { const j0 = (hero ? 11.5 : 8.5) + Math.hypot(v.x, v.z) * 0.045, jv = Math.sqrt(j0 * j0 + 0.5 * j0); /* jv keeps the 60 fps apex of the old Euler step */ vy0 = jv; v.y = jv - 30 * dt * (this.vision ? 0.6 : 1); this.grounded = false; this.coyote = 0; this.jumpReq = 0; this.sliding = false; this.airDash = false; Snd.sfx('jump', 0.6); if (this.hero && hs > 20) FX.ring(p, 0x66ddff, 3, 0.35); }
+    else if (this.jumpReq > 0 && !this.grounded && hero && !this.airDash && (this.tier() >= 1 || this.sk('v2')) && this.mode !== 'wallrun' && this.mode !== 'crash') { this.airDash = true; vy0 = null; v.y = Math.max(v.y, 9); const f = wl > 0.1 ? wish : new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); const sp = Math.max(hs, 18) * 1.1; v.x = f.x * sp; v.z = f.z * sp; this.jumpReq = 0; Snd.sfx('whoosh', 0.6); FX.ring(p.clone().add(new V3(0, 0.9, 0)), 0x99eeff, 2.5, 0.3, 0); }
     // vault / wall jump when wallrunning handled in wallrun()
     // integrate with substeps
-    const total = new V3(v.x, v.y, v.z).multiplyScalar(dt); const n = Math.max(1, Math.ceil(total.length() / 1.1)); const sub = dt / n; let wallHit = null;
+    let vyI = vy0 === null ? v.y : (vy0 + v.y) / 2; const total = new V3(v.x, vyI, v.z).multiplyScalar(dt); const n = Math.max(1, Math.ceil(total.length() / 1.1)); const sub = dt / n; let wallHit = null;
     const phase = this.phaseT > 0; const hgt = this.sliding ? 0.9 : this.h;
     for (let i = 0; i < n; i++) {
-      p.x += v.x * sub; p.z += v.z * sub; p.y += v.y * sub;
+      p.x += v.x * sub; p.z += v.z * sub; p.y += vyI * sub;
       const r = Col.resolve(p, this.r, hgt, 0.55, phase); if (r.hit) { wallHit = r; }
       // ceiling
-      if (v.y > 0) { const c = Col.ceilingAt(p.x, p.z, p.y, hgt, this.r * 0.8); if (p.y + hgt > c) { p.y = c - hgt; v.y = Math.min(0, v.y); } }
+      if (v.y > 0) { const c = Col.ceilingAt(p.x, p.z, p.y, hgt, this.r * 0.8); if (p.y + hgt > c) { p.y = c - hgt; v.y = Math.min(0, v.y); vyI = Math.min(0, vyI); } }
       const g = phase ? groundHeight(p.x, p.z) : Col.groundAt(p.x, p.z, p.y, this.r, 0.75);
-      if (p.y <= g + 0.02 && v.y <= 0 && this.mode !== 'wallrun') { if (!this.grounded && v.y < -18) this.land(-v.y); else if (!this.grounded && v.y < -5) Snd.sfx('land', clamp(-v.y / 40, 0.15, 0.5)); p.y = g; v.y = 0; this.grounded = true; this.lastGround = 0; }
+      if (p.y <= g + 0.02 && v.y <= 0 && this.mode !== 'wallrun') { if (!this.grounded && v.y < -18) this.land(-v.y); else if (!this.grounded && v.y < -5) Snd.sfx('land', clamp(-v.y / 40, 0.15, 0.5)); p.y = g; v.y = 0; vyI = 0; this.grounded = true; this.lastGround = 0; }
       else if (this.grounded && p.y > g + 0.65) { this.grounded = false; }
       else if (this.grounded && p.y > g + 0.02 && v.y <= 0) { p.y = Math.max(g, p.y - 14 * sub); if (p.y - g < 0.05) p.y = g; }
     }
@@ -3107,7 +3109,9 @@ const Player = {
     for (let i = 0; i < 3; i++) this.addGhost(0x66ddff, 0.4 - i * 0.1, i * 0.04); Timers.after(0.38, () => { if (this.mode === 'dodge') this.mode = 'normal'; });
   },
   attack(st, heavy) {
-    if (!this.hero || this.atkCd > 0 || this.mode === 'crash' || this.mode === 'dash' || this.downed || this.stunT > 0) return; const nearest = this.nearestFoe(14, 0.2); this.fightT = 1.2;
+    if (!this.hero || this.mode === 'crash' || this.mode === 'dash' || this.downed || this.stunT > 0) return;
+    if (this.atkCd > 0) { if (this.atkCd <= 0.2) { this.atkBuf = heavy ? 2 : 1; this.atkBufT = 0.25; } return; } // a press in the last 0.2 s of recovery is remembered, so mashing at human speed does not drop every second click
+    this.atkBuf = 0; const nearest = this.nearestFoe(14, 0.2); this.fightT = 1.2;
     if (nearest) this.fightFace = Math.atan2(-(nearest.pos.x - this.pos.x), -(nearest.pos.z - this.pos.z));
     // counter strike
     if (this.counterT > 0 && nearest) { this.counterStrike(nearest, st); return; }
@@ -3331,7 +3335,7 @@ const ETYPES = {
   shield: { name: 'Riot Mercenary', hp: 150, speed: 4.4, melee: true, dmg: 12, shield: true, armor: 0.3, adapt: true, xp: 45, outfit: 5, col: ['#2a3040', '#1a1e28'], radius: 0.6 },
   scientist: { name: 'Rogue Scientist', hp: 50, speed: 4.0, caster: true, dmg: 14, xp: 30, outfit: 3, col: ['#e8eef0', '#2a2a34'], radius: 0.5, fire: 3 },
   drone: { name: 'Combat Drone', hp: 42, speed: 9, ranged: true, fly: true, dmg: 5, xp: 22, radius: 0.7, fire: 1.8, mech: true },
-  enhanced: { name: 'Enhanced Human', hp: 230, speed: 5.5, charge: true, dmg: 18, adapt: true, xp: 70, scale: 1.28, outfit: 0, col: ['#5a2a6a', '#1a1a1a'], radius: 0.8, glow: 0xff6633 },
+  enhanced: { name: 'Enhanced Human', hp: 230, speed: 5.5, melee: true, charge: true, dmg: 18, adapt: true, xp: 70, scale: 1.28, outfit: 0, col: ['#5a2a6a', '#1a1a1a'], radius: 0.8, glow: 0xff6633 },
   speedster: { name: 'Rogue Speedster', hp: 170, speed: 15, blink: true, melee: true, dmg: 10, adapt: true, xp: 95, hero: true, outfit: 0, radius: 0.5, glow: 0xffaa22 },
 };
 const Foes = {
@@ -3410,7 +3414,7 @@ const Foes = {
   target(e) { let best = Player, bd = Player.pos.distanceTo(e.pos); for (const c of Player.clones) { if (!c.taunt) continue; const d = c.pos.distanceTo(e.pos); if (d < bd + 8) { best = c; bd = d; } } return best; },
   update(dt) {
     const P = Player, list = G.enemies; let melee = 0; let combat = false;
-    for (const e of list) if (!e.ko && e.state === 'attack' && e.def.melee) melee++; this.tokens = melee;
+    for (const e of list) if (!e.ko && (e.state === 'attack' || e.state === 'windup') && e.def.melee && !e.boss) melee++; this.tokens = melee; // a wind-up holds its token too, otherwise a whole crowd winds up in the same frame
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i]; if (e.removed) continue; for (const k in e.adapt.res) if (e.adapt.res[k] > 0) e.adapt.res[k] -= dt;
       if (e.ko) { e.koT += dt; if (e.hum && !e.def.mech) { e.hum.a.mode = 'ko'; e.mesh.position.copy(e.pos); Char.animate(e.hum, dt); } if (e.koT > (e.boss ? 1e9 : 6) && !e.boss) { this.remove(e); } else if (e.koT > 4.5 && !e.boss && e.mesh) { e.mesh.visible = Math.floor(e.koT * 12) % 2 === 0; } continue; }
@@ -3563,7 +3567,7 @@ const Bosses = {
   cur: null,
   spawn(id, pos, o = {}) {
     const d = BOSS_DEFS[id]; const hpMul = o.hpMul || 1;
-    const e = Foes.spawn('enhanced', pos, { boss: { id, phase: 0, cd: 2.5, busy: 0, t: 0, col: d.col, adapt: !!d.adaptive, exposed: 0, trans: 0, move: null, decoys: [], field: null, drainT: 0, nullT: 0 }, name: d.name, hero: true, noXp: true, hpMul: d.hp * hpMul / 230, override: { name: d.name, hp: 230, speed: d.speed, scale: d.scale, dmg: 16, glow: 0, adapt: false, charge: false, radius: 0.7 + d.scale * 0.15 }, app: Object.assign(randomNPCApp(), { bootsCol: d.app.c1, glovesCol: d.app.c1 }, d.app, { name: d.name }) });
+    const e = Foes.spawn('enhanced', pos, { boss: { id, phase: 0, cd: 2.5, busy: 0, t: 0, col: d.col, adapt: !!d.adaptive, exposed: 0, trans: 0, move: null, decoys: [], field: null, drainT: 0, nullT: 0 }, name: d.name, hero: true, noXp: true, hpMul: d.hp * hpMul / 230, override: { name: d.name, hp: 230, speed: d.speed, scale: d.scale, dmg: 16, glow: 0, adapt: false, charge: false, melee: false, radius: 0.7 + d.scale * 0.15 }, app: Object.assign(randomNPCApp(), { bootsCol: d.app.c1, glovesCol: d.app.c1 }, d.app, { name: d.name }) });
     e.boss.def = d; e.aware = true; e.state = 'approach'; e.xp = 400; e.maxHp = e.hp = d.hp * hpMul * (Settings.difficulty === 'hard' ? 1.2 : Settings.difficulty === 'easy' ? 0.8 : 1); e.shieldUp = false; e.name = d.name;
     this.cur = e; G.boss = e; Snd.music('boss'); UI.bossBar(e); Bus.emit('bossSpawn', e); return e;
   },
