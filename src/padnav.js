@@ -28,17 +28,24 @@ const PadNav = {
     });
     return out.filter((e) => !out.some((o) => o !== e && e.contains(o))); // a container that holds another control is not itself a target
   },
+  // Position used for navigation: the enclosing settings / key-binding cell when it holds just this one control (so controls of different widths line up in their grid
+  // columns), otherwise the control itself.
+  rectOf(e) {
+    const c = e.closest && e.closest('label, .krow');
+    if (c && c !== e && c.querySelectorAll('button, input:not([type=hidden]), select').length === 1) { const r = c.getBoundingClientRect(); if (r.width >= 4 && r.height >= 4) return r; }
+    return e.getBoundingClientRect();
+  },
   clear() { if (this.el) this.el.classList.remove('padfocus'); this.shown = false; },
   focus(e) {
     if (this.el && this.el !== e) this.el.classList.remove('padfocus');
-    this.el = e; e.classList.add('padfocus'); this.shown = true; const r = e.getBoundingClientRect(); this.last = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    this.el = e; e.classList.add('padfocus'); this.shown = true; const r = this.rectOf(e); this.last = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     try { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (x) { }
   },
-  nearest(x, y) { let best = null, bd = 1e12; for (const e of this.list) { const r = e.getBoundingClientRect(), d = (r.left + r.width / 2 - x) ** 2 + (r.top + r.height / 2 - y) ** 2; if (d < bd) { bd = d; best = e; } } return best; },
+  nearest(x, y) { let best = null, bd = 1e12; for (const e of this.list) { const r = this.rectOf(e), d = (r.left + r.width / 2 - x) ** 2 + (r.top + r.height / 2 - y) ** 2; if (d < bd) { bd = d; best = e; } } return best; },
   move(dx, dy) {
-    if (!this.el) return false; const c = this.el.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2; let best = null, bs = 1e12;
+    if (!this.el) return false; const c = this.rectOf(this.el), cx = c.left + c.width / 2, cy = c.top + c.height / 2; let best = null, bs = 1e12;
     for (const e of this.list) {
-      if (e === this.el) continue; const r = e.getBoundingClientRect(), x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
+      if (e === this.el) continue; const r = this.rectOf(e), x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
       const along = x * dx + y * dy, across = Math.abs(x * dy - y * dx); if (along < 2 || across > along * 3) continue;
       const sc = along + across * 2.2; if (sc < bs) { bs = sc; best = e; }
     }

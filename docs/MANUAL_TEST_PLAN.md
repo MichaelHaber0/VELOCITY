@@ -42,7 +42,7 @@ Target PC from the owner's screenshot (i7-2600 / 16 GB / GT 710): the *Lowest/Lo
 ## 4. Controller (Checklist §8, §22, §25)
 - [ ] Plug in an Xbox-style pad. Left stick moves, right stick looks, RT sprints, A jumps, X attacks, Y interacts.
 - [ ] Settings → Controller dead zone / look sensitivity change the feel.
-- [ ] Menus: Start pauses; D-pad / left stick shows a white focus ring and moves it; A activates, B goes back, left/right changes a focused slider; the Skill Tree does not close when D-pad right is pressed; moving the mouse hides the ring. (Implemented in `src/padnav.js`, automated test uses a synthetic pad only.)
+- [ ] Menus: Start pauses; D-pad / left stick shows a white focus ring and moves it; A activates, B goes back, left/right changes a focused slider; the Skill Tree does not close when D-pad right is pressed; in Settings and Controls every row (including the last sliders and Back) can be reached with the D-pad; moving the mouse hides the ring. (Implemented in `src/padnav.js`, automated test uses a synthetic pad only.)
 
 ## 5. Visual review (Checklist §2–7, §23, §37) — subjective, please be harsh
 Walk through every district and each interior. For each, note anything that looks unfinished, out of style, too dark/bright, flickers, clips through geometry or pops in. Compare to `docs/evidence/before_after_*.jpg`.

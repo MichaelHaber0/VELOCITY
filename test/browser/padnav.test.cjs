@@ -56,5 +56,23 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // 7. main menu
   const mm = await p.evaluate(() => { GAME.UI.showMenu(); window.frame(2); window.tap(13); const f = window.focused(); window.tap(13); const f2 = window.focused(); return { f, f2, state: GAME.G.state }; });
   ok(mm.f && mm.f2 && mm.f !== mm.f2, `main menu is navigable (${mm.f} -> ${mm.f2})`);
-  ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 3).join(' | ') : '')); await b.close(); process.exit(fails ? 1 : 0);
+  ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 3).join(' | ') : '')); await b.close();
+  // 8. reachability: in the dense Settings grid (3 columns on short windows) and the Controls grid every control must be reachable by D-pad / stick alone.
+  // The graph mirrors PadNav.step: left/right on a slider or drop-down changes its value, so those only move up/down; other controls also fall back to previous / next row.
+  for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [1024, 600]]) {
+    const pg = await open(w, h); await startPlay(pg.p);
+    for (const panel of ['settings', 'controls']) {
+      const r = await pg.p.evaluate((panel) => {
+        const g = GAME, N = g.PadNav; g.G.state = 'play'; g.UI.closePanels && g.UI.closePanels(false); g.UI.showPause(true); if (panel === 'settings') g.UI.settingsMenu(() => g.UI.showPause(true)); else g.UI.controlsMenu(() => g.UI.showPause(true));
+        const root = N.menuRoot(); N.root = root; N.list = N.items(root); const L = N.list; const edges = new Map(); const id = (e) => (e.dataset.k || e.dataset.act || e.dataset.a || e.tagName);
+        for (const e of L) { const out = []; for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { N.el = e; if (dx && (e.type === 'range' || e.tagName === 'SELECT')) continue; const moved = N.move(dx, dy) || (dx && N.move(0, dx)); if (moved && N.el !== e) out.push(N.el); } edges.set(e, out); }
+        const seen = new Set([L[0]]), q = [L[0]]; while (q.length) { const c = q.shift(); for (const n of edges.get(c)) if (!seen.has(n)) { seen.add(n); q.push(n); } }
+        // and the way back: from the last control, B / Back must exist
+        return { total: L.length, reach: seen.size, lost: L.filter((e) => !seen.has(e)).map(id), hasBack: !!root.querySelector('[data-a=back]') };
+      }, panel);
+      ok(r.total > 10 && r.reach === r.total && r.hasBack, `${w}x${h}: every ${panel} control is reachable with the D-pad (${r.reach}/${r.total}${r.lost.length ? ', unreachable: ' + r.lost.join(',') : ''})`);
+    }
+    await pg.b.close();
+  }
+  process.exit(fails ? 1 : 0);
 })();
