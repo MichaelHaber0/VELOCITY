@@ -154,6 +154,7 @@
     toy: true,
     reduceFx: false,
     fpsCap: "off",
+    resCap: "auto",
     aa: "auto",
     shadowQ: "auto",
     padDead: 0.15,
@@ -16526,7 +16527,7 @@
       }
     },
     env() {
-      return { gpu: this.gpu(), screen: innerWidth + "x" + innerHeight, dpr: +(window.devicePixelRatio || 1).toFixed(2), quality: Settings.quality, renderScale: Settings.scale, dynamicResStep: +(Game._dyn || 1).toFixed(2), perfLighting: !!(Game.perfLight || Settings.perfLight), toy: Settings.toy !== false, reduceFx: !!Settings.reduceFx, fpsCap: Settings.fpsCap, aa: Settings.aa, texQ: Settings.texQ, reflQ: Settings.reflQ, shadowQ: Settings.shadowQ, ua: navigator.userAgent.replace(/\s+/g, " ").slice(0, 140) };
+      return { gpu: this.gpu(), screen: innerWidth + "x" + innerHeight, dpr: +(window.devicePixelRatio || 1).toFixed(2), quality: Settings.quality, renderScale: Settings.scale, resCap: Settings.resCap, dynamicResStep: +(Game._dyn || 1).toFixed(2), perfLighting: !!(Game.perfLight || Settings.perfLight), toy: Settings.toy !== false, reduceFx: !!Settings.reduceFx, fpsCap: Settings.fpsCap, aa: Settings.aa, texQ: Settings.texQ, reflQ: Settings.reflQ, shadowQ: Settings.shadowQ, ua: navigator.userAgent.replace(/\s+/g, " ").slice(0, 140) };
     },
     fmt(s) {
       return s ? `${s.avgFps.toFixed(1)} FPS avg | ${s.low1Fps.toFixed(1)} FPS 1% low | p95 ${s.p95ms.toFixed(1)} ms | p99 ${s.p99ms.toFixed(1)} ms | worst ${s.maxMs.toFixed(1)} ms | ${s.over33ms} frames > 33 ms` : "no frames";
@@ -16651,7 +16652,7 @@ F3 hides this`;
         this.fmt(s),
         `frames ${s.frames} over ${s.seconds.toFixed(1)} s, median ${s.p50ms.toFixed(1)} ms, > 50 ms: ${s.over50ms}`,
         `GPU: ${e.gpu}`,
-        `Screen ${e.screen} @ dpr ${e.dpr} | preset ${e.quality} | render scale ${e.renderScale} | dynamic-res step ${e.dynamicResStep} | perf lighting ${e.perfLighting}`,
+        `Screen ${e.screen} @ dpr ${e.dpr} | preset ${e.quality} | render scale ${e.renderScale} | height cap ${e.resCap} | dynamic-res step ${e.dynamicResStep} | perf lighting ${e.perfLighting}`,
         `toy style ${e.toy} | reduce FX ${e.reduceFx} | fps cap ${e.fpsCap} | AA ${e.aa} | textures ${e.texQ} | reflections ${e.reflQ} | shadows ${e.shadowQ}`,
         `${e.ua}`
       ].join("\n");
@@ -17164,7 +17165,7 @@ F3 hides this`;
       const rng = (k, mn, mx, st) => `<input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${S2[k]}"><span>${(+S2[k]).toFixed(2)}</span>`;
       const chk = (k) => `<input type="checkbox" data-k="${k}" ${S2[k] ? "checked" : ""}>`;
       const o = this.panelOpen(G.state === "menu" || G.state === "creator" ? "menu" : "paused", `<div class="pbox wide"><h2>SETTINGS</h2><div class="srows">
-      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Camera view ${sel("view", ["third", "first"])}</label><label>Frame-rate limit (fps) ${sel("fpsCap", ["off", "30", "60", "120"])}</label><label>Antialiasing (restart to raise) ${sel("aa", ["auto", "off", "2x", "4x"])}</label><label>Shadow resolution ${sel("shadowQ", ["auto", "low", "medium", "high"])}</label><label>Texture quality ${sel("texQ", ["auto", "low", "medium", "high"])}</label><label>Reflection quality ${sel("reflQ", ["auto", "low", "medium", "high"])}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Gore (blood, gibs) ${chk("gore")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
+      <label>Graphics quality ${sel("quality", ["low", "medium", "high", "ultra"])}</label><label>Render scale ${rng("scale", 0.5, 1.5, 0.05)}</label><label>Render height cap (px) ${sel("resCap", ["auto", "1440", "1080", "900", "720", "576", "480"])}</label><label>Camera view ${sel("view", ["third", "first"])}</label><label>Frame-rate limit (fps) ${sel("fpsCap", ["off", "30", "60", "120"])}</label><label>Antialiasing (restart to raise) ${sel("aa", ["auto", "off", "2x", "4x"])}</label><label>Shadow resolution ${sel("shadowQ", ["auto", "low", "medium", "high"])}</label><label>Texture quality ${sel("texQ", ["auto", "low", "medium", "high"])}</label><label>Reflection quality ${sel("reflQ", ["auto", "low", "medium", "high"])}</label><label>Field of view ${rng("fov", 60, 100, 1)}</label><label>Performance lighting (no shadows/bloom/AO, cheap lights) ${chk("perfLight")}</label><label>Gore (blood, gibs) ${chk("gore")}</label><label>Bloom ${chk("bloom")}</label><label>Ambient occlusion ${chk("ao")}</label><label>Shadows ${chk("shadows")}</label><label>Motion effects ${chk("motion")}</label><label>Motion blur ${rng("mblur", 0, 1, 0.05)}</label><label>Screen flashes ${chk("flashing")}</label><label>Camera shake ${rng("shake", 0, 1.5, 0.05)}</label>
       <label>Mouse sensitivity ${rng("sens", 0.3, 3, 0.05)}</label><label>Controller look sensitivity ${rng("padSens", 0.3, 3, 0.05)}</label><label>Controller dead zone ${rng("padDead", 0, 0.4, 0.01)}</label><label>Invert Y ${chk("invertY")}</label><label>Master volume ${rng("master", 0, 1, 0.05)}</label><label>Music volume ${rng("music", 0, 1, 0.05)}</label><label>Effects volume ${rng("sfx", 0, 1, 0.05)}</label><label>Ambience volume ${rng("amb", 0, 1, 0.05)}</label><label>Voice volume ${rng("voice", 0, 1, 0.05)}</label><label>Interface volume ${rng("ui", 0, 1, 0.05)}</label><label>Reduced dynamic range (night mode) ${chk("dynRange")}</label><label>Difficulty ${sel("difficulty", ["easy", "normal", "hard"])}</label><label>Toy-brick style (restart world to apply to props) ${chk("toy")}</label><label>Reduce effects (no brick debris, fewer particles) ${chk("reduceFx")}</label><label>Show FPS and frame times (F3) ${chk("showFps")}</label></div>${G.state === "paused" ? '<button data-a="bench">Run 60-second benchmark</button> ' : ""}<button data-a="back">Back</button></div>`, "dark");
       const apply = (e) => {
         const k = e.target.dataset.k;
@@ -17174,7 +17175,7 @@ F3 hides this`;
         if (e.target.type === "range") e.target.nextElementSibling.textContent = (+v).toFixed(2);
         S2.save();
         if (k === "perfLight") S2.perfAuto = false;
-        if (/quality|scale|bloom|shadows|shadowQ|perfLight|texQ|reflQ|^aa$/.test(k)) Game.applyQuality();
+        if (/quality|scale|resCap|bloom|shadows|shadowQ|perfLight|texQ|reflQ|^aa$/.test(k)) Game.applyQuality();
         Snd.applyVolume && Snd.applyVolume();
       };
       o.oninput = apply;
@@ -18081,6 +18082,13 @@ F3 hides this`;
         } catch (e) {
         }
       }
+      {
+        const spr = r.setPixelRatio.bind(r), G2 = this;
+        r.setPixelRatio = (v) => {
+          r._prWant = v;
+          spr(G2.capPR(v));
+        };
+      }
       r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale);
       r.setSize(innerWidth, innerHeight, false);
       r.toneMapping = T.ACESFilmicToneMapping;
@@ -18266,10 +18274,16 @@ F3 hides this`;
       this.composer.reset(rt);
     },
     // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
+    // Settings.resCap: 'auto' or a maximum render height in pixels (480..1440); the pixel ratio is lowered so the canvas never has more lines than that
+    capPR(v) {
+      const h = +Settings.resCap;
+      return h > 0 && innerHeight > 0 ? Math.max(0.25, Math.min(v, h / innerHeight)) : v;
+    },
     resize() {
       const r = this.renderer;
       if (!r) return;
       const w = innerWidth, h = innerHeight;
+      if (r._prWant) r.setPixelRatio(r._prWant);
       r.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();

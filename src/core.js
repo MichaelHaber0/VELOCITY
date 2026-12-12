@@ -53,7 +53,7 @@ const BIND_LABELS = {
   dodge: 'Dodge', storm: 'Lightning storm', mirage: 'Speed mirage', disarm: 'Instant disarm', heal: 'Rapid healing', temporal: 'Temporal travel', journal: 'Mission journal', boom: 'Sonic boom', flash: 'Flash step', vortex: 'Vortex pull', trail: 'Friction fire',
 };
 const Settings = {
-  view: 'third', toy: true, reduceFx: false, fpsCap: 'off', aa: 'auto', shadowQ: 'auto', padDead: 0.15, padSens: 1, texQ: 'auto', reflQ: 'auto', quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, master: 0.9, music: 0.55, sfx: 0.85, amb: 0.8, voice: 0.9, ui: 0.8, dynRange: false, subtitles: true, subs: true,
+  view: 'third', toy: true, reduceFx: false, fpsCap: 'off', resCap: 'auto', aa: 'auto', shadowQ: 'auto', padDead: 0.15, padSens: 1, texQ: 'auto', reflQ: 'auto', quality: 'high', sens: 1, invertY: false, fov: 70, shake: 1, motion: 1, mblur: 0.6, perfLight: false, perfAuto: true, ao: true, flashing: true, master: 0.9, music: 0.55, sfx: 0.85, amb: 0.8, voice: 0.9, ui: 0.8, dynRange: false, subtitles: true, subs: true,
   difficulty: 'normal', bind: JSON.parse(JSON.stringify(DEFAULT_BIND)), autosave: true, showFps: false, adaptive: true, bloom: true, shadows: true, gore: true, scale: 1,
   save() { Store.set('vats_settings', JSON.stringify(this, (k, v) => (typeof v === 'function' ? undefined : v))); },
   load() { try { const o = JSON.parse(Store.get('vats_settings') || '{}'); for (const k in o) if (k !== 'bind') this[k] = o[k]; if (o.bind) for (const a in DEFAULT_BIND) if (o.bind[a]) this.bind[a] = o.bind[a]; } catch (e) { } },

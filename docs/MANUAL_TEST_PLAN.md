@@ -62,7 +62,7 @@ Use headphones at a normal volume, then laptop/TV speakers. Rate each 1–5 and 
 ## 7. Settings (Checklist §25, §29)
 Open every option in Settings; change it; confirm it does what it says (and survives quit/relaunch):
 FOV, mouse sensitivity, invert Y, shake, flashing, motion blur, difficulty, camera view (first/third), frame-rate limit, AA, shadow resolution,
-texture quality, reflection quality, render scale, toy style, reduce effects, key remapping.
+texture quality, reflection quality, render scale, render height cap (try 480 on a slow PC and check the picture gets softer but the frame rate improves), toy style, reduce effects, key remapping.
 Accessibility: Interface size (try 0.8, 1.0, 1.6 on the main menu, HUD, pause, skills, journal, dialogue; the map and creator are meant to stay unzoomed), High-contrast HUD, Calm mode (then switch it off and confirm shake/blur/flashes/effects return to what you had). Is any text still too small or low-contrast for you?
 
 ## 8. In-game updater (docs/UPDATER.md)

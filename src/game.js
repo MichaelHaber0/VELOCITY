@@ -64,6 +64,7 @@ const Game = {
     if (!Settings.gpuChecked) { Settings.gpuChecked = true; try { const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''; this.gpuName = name;
       if (/GeForce\s*(GT\s*)?[0-9]{3}\b(?!.*(GTX|RTX))|GT\s*[1-7][0-9]{2}\b|GeForce\s*(8|9)\d{3}|Intel.*(HD|UHD)\s*Graphics\s*[2-6]?\d{3}\b|Radeon\s*HD|Intel.*GMA/i.test(name) && !/GTX|RTX|Iris|Arc/i.test(name)) { Object.assign(Settings, { quality: 'low', perfLight: true, scale: 0.85, mblur: 0, ao: false, bloom: false, shadows: false }); }
       Settings.save(); } catch (e) { } }
+    { const spr = r.setPixelRatio.bind(r), G2 = this; r.setPixelRatio = (v) => { r._prWant = v; spr(G2.capPR(v)); }; } // every pixel-ratio change (quality presets, dynamic resolution, render scale) goes through the render-height cap
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale); r.setSize(innerWidth, innerHeight, false); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
     const scene = this.scene = new T.Scene(); const cam = this.camera = new T.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000); scene.add(cam);
     G.scene = scene; G.camera = cam; G.renderer = r; G.settings = Settings; G.prog = Prog.blank(); G.stats = G.prog.stats;
@@ -122,7 +123,9 @@ const Game = {
   },
   msaaFor() { const a = Settings.aa; if (a === 'off') return 0; if (a === '2x') return 2; if (a === '4x') return 4; return Settings.perfLight || Settings.quality === 'low' || Settings.quality === 'medium' ? 2 : 4; },
   setMSAA(n) { if (!this.composer || n >= this._msaa) return; this._msaa = n; const r = this.renderer, sz = r.getDrawingBufferSize(new T.Vector2()); const rt = new T.WebGLRenderTarget(sz.x, sz.y, { type: T.HalfFloatType, samples: n }); rt.depthTexture = new T.DepthTexture(sz.x, sz.y); this.composer.reset(rt); },  // lowering only: raising MSAA live trips a WebGL feedback loop, so it applies on the next launch
-  resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
+  // Settings.resCap: 'auto' or a maximum render height in pixels (480..1440); the pixel ratio is lowered so the canvas never has more lines than that
+  capPR(v) { const h = +Settings.resCap; return h > 0 && innerHeight > 0 ? Math.max(0.25, Math.min(v, h / innerHeight)) : v; },
+  resize() { const r = this.renderer; if (!r) return; const w = innerWidth, h = innerHeight; if (r._prWant) r.setPixelRatio(r._prWant); r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(w, h); this.post.uniforms.uAsp.value = w / h; if (this.preview) { this.preview.cam.aspect = w / h; this.preview.cam.updateProjectionMatrix(); } },
   slowmo(scale, dur) { if (dur > this.slowT || scale < this.slowS) { this.slowS = scale; } this.slowT = Math.max(this.slowT, dur); },
   // ---- states ----
   menu() { if (!this._warm) { this._warm = 1; try { this.renderer.compile(this.scene, this.camera); } catch (e) { } } G.state = 'menu'; Player.setHero(false, true); Player.locked = true; Player.hum.group.visible = false; Player.teleport(new V3(0, 0.5, -40)); World.setTime(21.5); World.setWeather(3, true); World.stormLock = true; Snd.music('menu'); UI.showMenu(); Input.unlock(); },

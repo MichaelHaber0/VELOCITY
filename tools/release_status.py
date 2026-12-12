@@ -172,7 +172,7 @@ STATUS = {
      13: (U, 'transitions.test.cjs: two real GPU-geometry leaks were found and fixed (11 per despawned figure; then 5 per figure when several figures are alive because clone() shared the dispose flag), both with deterministic regression checks; a 100-pass interior churn is now flat within noise, but no 2-hour soak was run, so no soak claim'),
      9: (P, 'automated resource-count monitoring in transitions.test.cjs (software GL)')}},
  29: {'default': (U, 'not verified'), 'items': {
-     1: (P, 'Low'), 2: (P, 'Medium'), 3: (P, 'High'), 4: (P, 'Ultra (4096 shadow map, MSAA 4)'), 5: (F, 'no resolution picker (render scale + fullscreen only)'),
+     1: (P, 'Low'), 2: (P, 'Medium'), 3: (P, 'High'), 4: (P, 'Ultra (4096 shadow map, MSAA 4)'), 5: (P, 'Settings > Render height cap (auto, 1440, 1080, 900, 720, 576, 480 px): the canvas never has more lines than the cap through presets, render scale, dynamic resolution and window resize (test/browser/resolution.test.cjs). It caps the internal render height; it does not change the window size or the monitor mode'),
      6: (U, 'F11 / Alt+Enter toggle fullscreen in the Electron shell; never run in a real window'), 7: (U, 'not tested'),
      8: (F, 'VSync is browser-controlled; no option'), 9: (P, 'Settings > Frame-rate limit (off/30/60/120), verified with synthetic timestamps in limiter.test.cjs'),
      10: (P, 'Settings > Texture quality (anisotropic filtering cap), verified in limiter.test.cjs'), 11: (P, 'Settings > Shadow resolution, applies live, verified'),

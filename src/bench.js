@@ -20,7 +20,7 @@ const Perf = {
   },
   recent() { const n = Math.min(this.n, 300), a = new Float32Array(n); for (let j = 0; j < n; j++) a[j] = this.ring[(this.i - 1 - j + this.ring.length * 2) % this.ring.length]; return a; },
   gpu() { try { const gl = Game.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown (extension unavailable)'; } catch (e) { return 'unknown'; } },
-  env() { return { gpu: this.gpu(), screen: innerWidth + 'x' + innerHeight, dpr: +(window.devicePixelRatio || 1).toFixed(2), quality: Settings.quality, renderScale: Settings.scale, dynamicResStep: +(Game._dyn || 1).toFixed(2), perfLighting: !!(Game.perfLight || Settings.perfLight), toy: Settings.toy !== false, reduceFx: !!Settings.reduceFx, fpsCap: Settings.fpsCap, aa: Settings.aa, texQ: Settings.texQ, reflQ: Settings.reflQ, shadowQ: Settings.shadowQ, ua: navigator.userAgent.replace(/\s+/g, ' ').slice(0, 140) }; },
+  env() { return { gpu: this.gpu(), screen: innerWidth + 'x' + innerHeight, dpr: +(window.devicePixelRatio || 1).toFixed(2), quality: Settings.quality, renderScale: Settings.scale, resCap: Settings.resCap, dynamicResStep: +(Game._dyn || 1).toFixed(2), perfLighting: !!(Game.perfLight || Settings.perfLight), toy: Settings.toy !== false, reduceFx: !!Settings.reduceFx, fpsCap: Settings.fpsCap, aa: Settings.aa, texQ: Settings.texQ, reflQ: Settings.reflQ, shadowQ: Settings.shadowQ, ua: navigator.userAgent.replace(/\s+/g, ' ').slice(0, 140) }; },
   fmt(s) { return s ? `${s.avgFps.toFixed(1)} FPS avg | ${s.low1Fps.toFixed(1)} FPS 1% low | p95 ${s.p95ms.toFixed(1)} ms | p99 ${s.p99ms.toFixed(1)} ms | worst ${s.maxMs.toFixed(1)} ms | ${s.over33ms} frames > 33 ms` : 'no frames'; },
   step(dt) { // once per processed frame (Game.frame)
     if (Input.pressedKeys && Input.pressedKeys.F3) { Settings.showFps = !Settings.showFps; Settings.save && Settings.save(); }
@@ -63,7 +63,7 @@ const Perf = {
   text(res) {
     const s = res.stats, e = res.env; if (!s) return 'Benchmark produced no frames.';
     return [`VELOCITY benchmark (${res.seconds} s scripted run: look around -> sprint streets -> fight + destruction)`, this.fmt(s), `frames ${s.frames} over ${s.seconds.toFixed(1)} s, median ${s.p50ms.toFixed(1)} ms, > 50 ms: ${s.over50ms}`,
-      `GPU: ${e.gpu}`, `Screen ${e.screen} @ dpr ${e.dpr} | preset ${e.quality} | render scale ${e.renderScale} | dynamic-res step ${e.dynamicResStep} | perf lighting ${e.perfLighting}`,
+      `GPU: ${e.gpu}`, `Screen ${e.screen} @ dpr ${e.dpr} | preset ${e.quality} | render scale ${e.renderScale} | height cap ${e.resCap} | dynamic-res step ${e.dynamicResStep} | perf lighting ${e.perfLighting}`,
       `toy style ${e.toy} | reduce FX ${e.reduceFx} | fps cap ${e.fpsCap} | AA ${e.aa} | textures ${e.texQ} | reflections ${e.reflQ} | shadows ${e.shadowQ}`, `${e.ua}`].join('\n');
   },
   show(res) {
