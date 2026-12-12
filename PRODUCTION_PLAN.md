@@ -27,10 +27,10 @@ Budget: **$0**. Everything below is free/open tooling, run in a Linux container.
 4. Environment/material pass — done (shader-level; Blender brick props not done).
 5. Destruction — done (effect-level).
 6. Camera — done (third person default, V toggles).
-7. Audio — separate workstream, in progress.
-8. UI skin — CSS done; new settings toggles pending the audio merge.
+7. Audio — done and merged (measured only; no listening possible here). See `AUDIO_DIRECTION.md`, `docs/AUDIO_REPORT.md`.
+8. UI skin — CSS done; audio bus sliders, reduced dynamic range, interface size / high-contrast / calm mode in Settings.
 9. Performance — only proxy measurements possible here; see `TEST_RESULTS.md`.
-10. Packaging — `npm run dist:win` after merge.
+10. Packaging — `npm run dist:win` (Windows zip; not tested on Windows).
 
 ## Risks
 * Audio merge conflicts in `src/ui.js`, `src/game.js`, `src/player.js`, `src/npc.js`.

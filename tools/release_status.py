@@ -66,8 +66,8 @@ SCORE = [
  ('Lighting', 5, 4, 3, 'existing ACES + hemisphere/sun + AO + sun shafts; nothing added; no contact shadows'),
  ('Animation', 10, 9, 5, 'procedural rigid-limb pose system with landing crouch and turn lean/foot shuffle (anim.test.cjs, landing_turn_poses.jpg); no IK foot placement, no expression changes; self-assessed, no outside review'),
  ('Gameplay and controls', 15, 14, 9, 'large existing game; scripted smoke tests pass; no human playtest, controller untested'),
- ('Sound effects and mixing', 10, 9, 3, 'INTERIM: this branch still has only the pre-existing synthesised WebAudio set (no plastic/brick-specific layers, no footsteps, no mix buses); the new audio engine is a separate workstream and is NOT merged; nothing could be listened to, so quality is unverified'),
- ('Music and atmosphere', 5, 4, 2, 'INTERIM: pre-existing music/ambience only; no listening review possible; the new music director is unmerged'),
+ ('Sound effects and mixing', 10, 9, 5, 'engine merged: 252 original procedural events (plastic, impacts, combat, powers, 9-surface footsteps, vehicles, voices), voice caps, limiter, bus sliders, measured clipping/latency/roll-off; nothing has been listened to, so quality is unverified and the score is capped'),
+ ('Music and atmosphere', 5, 4, 3, '8 original adaptive pieces with 8 stems each, bar-quantised switching, stingers, seamless ambience layers, all measured; no listening review, so quality is unverified'),
  ('Interface and presentation', 5, 4, 3, 'consistent plastic UI skin verified in screenshots; no controller navigation'),
  ('Performance and optimization', 10, 9, 3, 'lighter figures, pooled debris, frozen city transforms (-1.3 ms render-submit per frame in the container CPU profile), built-in F3 overlay + 60 s benchmark; all proxy numbers; no real-hardware measurement, targets unverified'),
  ('Stability and completeness', 5, 5, 3, 'all 25 mission scripts, 7 interiors and the save system pass automated checks; no playthrough, no soak, no packaged test'),
@@ -109,7 +109,7 @@ STATUS = {
  9: {'default': (U, 'pre-existing system (combos, heavy attack, perfect-dodge counter, telegraphs); no human feel test')},
  10: {'default': (U, 'procedural pose system; not reviewed by a human animator'), 'items': {
      5: (P, 'lean into turns while running, foot shuffle when turning on the spot (test/browser/anim.test.cjs checks the joint angles)'), 8: (P, 'landing crouch scaled by fall speed (anim.test.cjs)'), 18: (F, 'no IK foot placement'), 21: (P, 'figures are rigid parts only (toy_animation_poses.jpg)'),
-     22: (U, 'footstep events are wired from the run cycle only if the audio branch is merged')}},
+     22: (P, 'foot strikes come from the stride phase (Char.animate onStep) and drive Snd.step by surface and gait; walking now advances the stride phase too (anim.test.cjs, footsteps.test.cjs)')}},
  11: {'default': (U, 'not verified'), 'items': {3: (P, 'Settings > Field of view'), 10: (P, 'Settings > Screen shake')}},
  12: {'default': (U, 'pre-existing AI; boss/enemy/NPC spawn runs show no errors, behaviour not reviewed')},
  13: {'default': (U, 'not verified'), 'items': {
@@ -118,6 +118,42 @@ STATUS = {
  14: {'default': (U, 'pre-existing; not verified by a human')},
  15: {'default': (U, 'pre-existing; not verified'), 'items': {
      1: (NA, 'the player has no drivable vehicles; cars are traffic and set pieces'), 2: (NA, 'same'), 3: (NA, 'same'), 7: (NA, 'same'), 8: (NA, 'same')}},
+ 16: {'default': (U, 'the sound exists and was measured (docs/AUDIO_REPORT.md, spectrogram sheets in docs/audio/) but nobody has listened to it; whether it sounds like toy plastic is UNVERIFIED'), 'items': {
+     1: (U, 'plastic_xs/s clicks exist (16 + 14 files); not listened to'), 2: (U, 'plastic_snap: 6 files, 12 ms decay, centroid ~8.9 kHz; not listened to'),
+     7: (U, 'xs 11 ms / 5.3 kHz centroid vs xl 68 ms / 1.4 kHz (docs/AUDIO_REPORT.md); whether that reads as distinct is a listening question'), 8: (U, 'hit_light/hit_heavy and impact_s/m/l classes exist and differ in the measurements; not listened to'),
+     9: (U, 'brick reassembly only reuses the scatter sound; no dedicated assembly sound design'), 10: (U, 'toy-mechanical movement sounds are limited to cloth/climb/wallrun/vehicle sets; not listened to'),
+     11: (P, 'tools/audio/validate.py + tests/audio: plastic_xs 16, plastic_s 14, other plastic classes 6 variants, impact classes 16 each, footsteps 6 per surface and gait; played with random variant selection'),
+     12: (U, 'Snd.impact scales volume/pitch/event size with strength and size in code; not measured separately and not listened to'), 14: (U, 'the old synthesised beeps remain only as the fallback while samples decode; not listened to')}},
+ 17: {'default': (U, 'the sounds exist (combat.hit.light/heavy/finisher, counter, hurt, KO, powers: 13 combat + 14 power events) and were triggered in the real game loop (gameplay_audio_test: melee_hits_and_ko, player_hurt, powers_and_dash); nobody has listened to them'), 'items': {
+     11: (U, 'call-to-first-sample latency 9 / 14.8 / 17.7 / 34.6 ms (graph only, headless); device latency and visual sync unmeasured'),
+     12: (U, 'voice limiter: 700 mixed calls in a frame gave at most 48 audible voices, peak -0.2 dBFS, 0 clipped; whether it stays clear is a listening question')}},
+ 18: {'default': (U, 'not listened to'), 'items': {
+     1: (P, 'foot strikes are emitted by the stride animation (Char.animate -> Player.footstep -> Snd.step); test/browser/footsteps.test.cjs + anim.test.cjs; alignment to the visible foot on screen not reviewed by a person'),
+     3: (P, 'concrete on roads, grass in the park, water, interior floors (wood/tile/metal) selected per position: test/browser/footsteps.test.cjs; 9 surface sets in the engine'),
+     5: (U, 'step.<surface>.land plays on landing (gameplay_audio_test jump_and_land); not listened to'), 6: (U, 'move.jump plays on jump (gameplay_audio_test); not listened to'),
+     7: (U, 'move.climb / move.wallrun events exist; not listened to'), 8: (U, 'move.cloth event exists; no gear/equipment-specific movement sounds'),
+     9: (P, '54 files per gait over 9 surfaces = 6 variants per surface and gait (docs/AUDIO_REPORT.md, validate.py)'), 12: (P, 'no foot strikes while idle, airborne, sliding, swimming, downed or paused: footsteps.test.cjs, anim.test.cjs')}},
+ 19: {'default': (U, 'the layers exist and were measured (docs/AUDIO_REPORT.md ambience table); not listened to'), 'items': {
+     2: (P, 'measured active layers per state: city bed, traffic, low/high wind, light/heavy rain, room tone, hum, machinery (docs/AUDIO_REPORT.md)'),
+     8: (P, 'one-shots and vehicles use PannerNodes; roll-off 3/15/30/140 m = -3.2/-13.2/-19.1 dBFS/culled (docs/AUDIO_REPORT.md)'),
+     13: (P, 'every measured ambience state is non-silent (-29..-33.5 dBFS RMS, 7 states); headless container, not real hardware'),
+     1: (U, 'ambience follows day/night, rain, speed and indoor/outdoor, not individual districts')}},
+ 20: {'default': (U, 'not listened to'), 'items': {
+     3: (P, 'menu piece: 8 stems, measured (docs/AUDIO_REPORT.md)'), 4: (P, 'explore_day and explore_night pieces: 8 stems each, measured'), 5: (P, 'tension piece, measured'), 6: (P, 'combat piece with 8 intensity stems, measured'),
+     7: (P, 'boss piece, measured'), 8: (U, 'a story piece exists but cutscenes are not wired to it explicitly'), 9: (P, 'stingers success/failure/mission_complete/level_up play over the bed with ducking (docs/AUDIO_REPORT.md)'),
+     10: (U, 'piece switches land on bar lines, worst dip -3.5/-4.6 dB, 0 clipped (measured); smoothness is a listening question'),
+     11: (P, 'intensity 0.05/0.5/0.95 = 1/5/8 audible stems on the combat piece (docs/AUDIO_REPORT.md); Snd.music.set(state, intensity) and the director in Snd.update'),
+     13: (P, 'every sample is generated by tools/audio/ (original, CC0); no external audio or compositions (THIRD_PARTY_ASSETS.md)')}},
+ 21: {'default': (U, 'not listened to'), 'items': {
+     1: (P, 'src/audio.js (Snd): one engine for SFX, ambience, music, vehicles and voices; old engine kept only as a fallback'),
+     2: (P, 'Settings: Master, Music, Effects, Ambience, Voice and Interface volume; measured: master 0.5 -7 vs -3 dBFS, effects 0 = -180 dBFS, voice 0 silent (gameplay_audio_test)'),
+     3: (P, 'PannerNode per positioned voice; roll-off measured'), 5: (P, 'roll-off 3/15/30/140 m = -3.2/-13.2/-19.1 dBFS/culled'),
+     6: (P, 'priority-based voice stealing and per-event voice caps (400 calls of one event -> at most 5 voices)'), 7: (P, '700 mixed calls in a frame -> at most 48 audible voices; 100 debris calls -> 5 voices'),
+     8: (P, '0 clipped samples; stress peak -0.2 dBFS with the output limiter; worst-case music + stinger + finisher + explosion peak -1.2 dBFS'), 4: (U, 'left/right panning was not measured'),
+     12: (U, 'graph latency 9 / 14.8 / 17.7 / 34.6 ms measured headless; real device/driver latency unmeasured'), 13: (P, 'validate.py 0 errors/0 warnings (866 files, 252 events), tests/audio 14 passed, 809/809 samples decoded, 0 failed decodes'),
+     15: (P, 'Ogg Vorbis, 8.28 MB of SFX and 10.30 MB of music against 9 and 14 MB budgets (docs/AUDIO_REPORT.md)'),
+     16: (P, 'Settings > Reduced dynamic range (stronger compression, lower peaks); engine test measured the effect, not listened to'),
+     18: (F, 'no listening test was performed; nobody can listen in this environment'), 19: (P, 'headless stress run and all 25 mission scripts ran with the engine active and no page errors; real hardware not measured')}},
  22: {'default': (U, 'inspected in screenshots only (docs/evidence/ui_*.jpg)'), 'items': {
      3: (P, 'one plastic skin across menu/HUD/panels'), 11: (U, 'src/padnav.js: D-pad / left stick moves a focus ring, A activates, B backs out, left/right adjusts sliders; automated test with a synthetic gamepad only (padnav.test.cjs), never used with a real controller')}},
  23: {'default': (U, 'not verified'), 'items': {
@@ -125,7 +161,7 @@ STATUS = {
      15: (P, 'Settings > Screen flashes, Screen shake')}},
  24: {'default': (U, '16 scripted cinematics were run to the end in earlier rounds (headless); not re-reviewed by a human')},
  25: {'default': (U, 'not verified'), 'items': {
-     3: (P, 'Settings > Mouse sensitivity'), 4: (P, 'Settings > Field of view'), 5: (P, 'Controls menu rebinding; input.test.cjs (real key events) and save.test.cjs (remap persists after reload, other bindings keep defaults)'),
+     1: (P, 'Settings > Master volume (measured: 0.5 = -7 dBFS vs -3 dBFS, gameplay_audio_test)'), 2: (P, 'Settings > Music / Effects / Ambience / Voice / Interface volume and Reduced dynamic range'), 3: (P, 'Settings > Mouse sensitivity'), 4: (P, 'Settings > Field of view'), 5: (P, 'Controls menu rebinding; input.test.cjs (real key events) and save.test.cjs (remap persists after reload, other bindings keep defaults)'),
      7: (U, 'Settings > Interface size 0.8-1.6x, High-contrast HUD, Calm mode (access.test.cjs); smallest HUD/menu text is 11 px (test); how readable it is on a real monitor has not been reviewed'), 6: (NA, 'no spoken dialogue exists: story is on-screen text; voice sounds are non-verbal'),
      9: (P, 'Settings > Screen shake'), 10: (P, 'Settings > Screen flashes'), 11: (P, 'Settings > Motion blur'), 12: (P, 'Easy / Normal / Hard'),
      13: (P, 'test/browser/save.test.cjs reloads the page and checks settings persist')}},
@@ -164,7 +200,11 @@ STATUS = {
  37: {'default': (U, 'not verified'), 'items': {
      1: (P, 'docs/evidence/before_after_*.jpg'), 2: (P, 'toy_lineup.jpg, bosses_as_toys.jpg'), 4: (P, 'toy_hero_closeup.jpg'), 5: (P, 'third_person_sheet.jpg and clip_*.mp4'),
      7: (P, 'brick_destruction.jpg'), 11: (P, 'frame-stepped clips, not real time'), 12: (P, 'TEST_RESULTS.md §4'), 13: (P, 're-rendered after each fix')}},
- 38: {'default': (U, 'INTERIM: the new audio engine is not merged into this branch and no audio could be listened to; objective measurements will be in AUDIO_DIRECTION.md after the merge; subjective items stay UNVERIFIED')},
+ 38: {'default': (U, 'measured, not listened to: docs/AUDIO_REPORT.md and docs/audio/ (spectrogram sheets) were inspected as numbers and images only'), 'items': {
+     1: (P, 'tools/audio/gameplay_audio_test.js plays 15 real-game scenarios and 173 one-shots through the engine and captures the output (docs/audio/gameplay_results.json)'), 9: (P, '0 clipped samples; worst true peak -0.2 dBTP over 233 captures'),
+     10: (P, 'loudness measured per category against targets (validate.py); music pieces within 5 dB of each other'), 11: (P, 'foot strikes tested against the stride animation (footsteps.test.cjs); call-to-first-sample latency measured; not checked against video on a device'),
+     14: (P, 'failures found by the tests were fixed in the engine or pipeline (decode pump budget, voice-slider test, a NaN panner position from bricks.js found in the merge dry run), thresholds were not loosened'), 15: (P, 'gameplay_audio_test final run PASS; merged tree 146 browser checks PASS, 14 pytest, 9 updater tests'),
+     16: (F, 'no listening was possible in this environment')}},
  39: {'default': (F, 'no full playthrough was performed'), 'items': {2: (P, 'newGame() is exercised by every automated test')}},
  40: {'default': (U, 'not verified'), 'items': {
      3: (P, 'portable zip, no installer'), 5: (P, 'no paid dependencies'), 8: (P, 'VELOCITY: After the Strike'), 13: (P, 'README.md'),
