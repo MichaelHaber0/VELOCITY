@@ -81,6 +81,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     g.Input.virt = null; const hp0 = e.hp; if (counter) { T.tick(2); T.click(false); T.tick(10); } return { counter, dmg: hp0 - e.hp, hurt: P.maxHp - P.hp, tele: P.pos.distanceTo(e.pos) }; });
   ok(CS.counter && CS.dmg >= 50 && CS.hurt === 0, `perfect dodge opens a counter: the next attack teleports behind the enemy for ${CS.dmg.toFixed(0)} damage and the dodge took no damage (${CS.hurt})`);
 
+  // ---------- walls stop blows (both ways) ----------
+  const WL = await p.evaluate(() => { const g = GAME, P = g.Player, T = window.T, V3 = g.T.Vector3, o = {};
+    for (const wallOn of [false, true]) { T.reset(); const wall = wallOn ? g.Col.box(122, 38.9, 12, 0.4, 0, 6, { kind: 'testwall' }) : null; const e = g.Foes.spawn('thug', new V3(122, 0, 36.9)); e.aware = true; e.state = 'windup'; e.t = 0; e.windT = 0.2; const hp0 = P.hp; for (let i = 0; i < 40; i++) T.tick(1); o['enemyHits' + (wallOn ? 'Wall' : 'Open')] = hp0 - P.hp; if (wall) wall.dead = true; }
+    for (const wallOn of [false, true]) { T.reset(); const wall = wallOn ? g.Col.box(122, 38.9, 12, 0.4, 0, 6, { kind: 'testwall' }) : null; const e = g.Foes.spawn('thug', new V3(122, 0, 37.0)); e.stun = 1e6; e.state = 'stagger'; e.aware = true; e.pos.set(122, e.pos.y, 37.4); T.click(false); T.tick(15); o['playerHits' + (wallOn ? 'Wall' : 'Open')] = e.maxHp - e.hp; if (wall) wall.dead = true; }
+    return o; });
+  ok(WL.enemyHitsOpen > 0 && WL.enemyHitsWall === 0, `an enemy's melee blow lands in the open (${WL.enemyHitsOpen} damage) but not through a 0.4 m wall (${WL.enemyHitsWall}); before the line-of-sight check it did`);
+  ok(WL.playerHitsOpen > 0 && WL.playerHitsWall === 0, `the player's blow lands in the open (${WL.playerHitsOpen}) but not through a wall (${WL.playerHitsWall})`);
+
   // ---------- attacker limit ----------
   const TK = await p.evaluate(() => { const g = GAME, P = g.Player, T = window.T, o = {};
     for (const diff of ['normal', 'hard']) { g.Settings.difficulty = diff; T.reset(); const ring = []; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const e = g.Foes.spawn('thug', new g.T.Vector3(122 + Math.cos(a) * 5, 0, 40 + Math.sin(a) * 5)); e.aware = true; e.state = 'approach'; ring.push(e); }

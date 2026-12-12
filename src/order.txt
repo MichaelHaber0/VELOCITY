@@ -13,6 +13,7 @@ character.js
 toy.js
 player.js
 fpview.js
+nav.js
 enemies.js
 bosses.js
 npc.js

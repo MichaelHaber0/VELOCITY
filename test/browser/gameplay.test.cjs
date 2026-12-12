@@ -7,7 +7,9 @@ const { open, startPlay } = require('./harness.cjs');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
   const { b, p, errors } = await open(480, 270); await startPlay(p);
-  await p.evaluate(() => { const g = GAME; g.Player.setHero(true, true); g.G.prog.flags.suit = 1; g.G.prog.mission = Math.max(g.G.prog.mission, 10); g.Settings.difficulty = 'normal'; });
+  await p.evaluate(() => { const g = GAME; g.Player.setHero(true, true); g.G.prog.flags.suit = 1; g.G.prog.mission = Math.max(g.G.prog.mission, 10); g.Settings.difficulty = 'normal';
+    // random traffic crossing the road legitimately knocks a sprinting player (34 -> 21 m/s, seen in ~8 % of 3-second sprints at the start position): park the cars so the measurements only see the movement code
+    g.Cars.update = () => {}; for (const c of g.G.cars) c.pos.set(9e4, 0, 9e4); });
 
   // ---------- A. frame-rate independence + smoothness ----------
   const A = await p.evaluate(() => {

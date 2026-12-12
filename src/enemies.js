@@ -84,10 +84,26 @@ const Foes = {
   },
   blink(e, r, toPos) { const from = e.pos.clone().add(new V3(0, 1, 0)); const a = rnd(0, TAU); const p = toPos ? toPos.clone() : e.pos.clone().add(new V3(Math.cos(a) * r, 0, Math.sin(a) * r)); const col = e.hum ? e.hum.app.lightning : '#ffaa22'; const c = new C3(e.boss ? e.boss.col : col).getHex(); FX.bolt(from, p.clone().add(new V3(0, 1, 0)), c, 0.18, 0.8); FX.burst(from, c, 10, 3, 0.15, 0.3); e.pos.x = p.x; e.pos.z = p.z; e.pos.y = Col.groundAt(p.x, p.z, p.y + 2, 0.4, 3); e.vel.set(0, 0, 0); FX.burst(e.pos.clone().add(new V3(0, 1, 0)), c, 10, 3, 0.15, 0.3); Snd.sfx('zap', 0.6); },
   takedown(e) { if (!e || e.ko || e.dazed <= 0) return false; Game.slowmo(0.2, 0.7); const P = Player; const from = P.pos.clone(); const to = new V3().subVectors(e.pos, from).setY(0).normalize(); P.pos.x = e.pos.x - to.x * 1.4; P.pos.z = e.pos.z - to.z * 1.4; P.yaw = Math.atan2(-to.x, -to.z); P.hum.a.atkKind = 4; P.hum.a.atkT = P.hum.a.atkDur = 0.5; Cam.finisher = 0.7; FX.ring(e.pos, 0xffffff, 6, 0.5, 1); FX.addShake(0.6); Snd.sfx('heavy'); FX.text(e.pos.clone().add(new V3(0, 2.4, 0)), 'TAKEDOWN', '#ffd23a', 24); this.ko(e, 'takedown'); P.hp = Math.min(P.maxHp, P.hp + (P.sk('c5') ? 15 : 6)); G.stats.takedowns = (G.stats.takedowns || 0) + 1; return true; },
+  // Direction round an obstacle toward the target for a ground walker or a hovering drone, or null when walking straight is fine. Blocked = no line of sight to the target, or hardly moving
+  // for a second; the route is a Nav path refreshed about once a second and followed waypoint by waypoint.
+  navDir(e, tpos, dt) {
+    e.nvT = (e.nvT || 0) - dt;
+    if (e.nvT <= 0) {
+      e.nvT = 0.3 + Math.random() * 0.1; const c1 = e.pos.clone(); c1.y += 1.2; const c2 = tpos.clone(); c2.y += 1.2;
+      const seen = this.los(c1, c2), moved = e.nvPos ? Math.hypot(e.pos.x - e.nvPos.x, e.pos.z - e.nvPos.z) : 9; e.nvPos = e.pos.clone();
+      e.nvStuck = moved < 0.12 * (e.def.speed || 5) ? (e.nvStuck || 0) + 1 : 0; e.nvBlocked = !seen || e.nvStuck >= 3;
+    }
+    if (!e.nvBlocked) { e.path = null; return null; }
+    e.pT = (e.pT || 0) - dt;
+    if (e.pT <= 0 && Nav.budget > 0) { Nav.budget--; e.pT = 1 + Math.random() * 0.4; e.path = Nav.path(e.pos.x, e.pos.z, tpos.x, tpos.z, (e.radius || 0.5) + 0.15, e.pos.y, tpos.y); e.pi = 0; }
+    const Pth = e.path; if (!Pth || !Pth.length) return null;
+    let w = Pth[Math.min(e.pi, Pth.length - 1)]; while (e.pi < Pth.length - 1 && Math.hypot(w.x - e.pos.x, w.z - e.pos.z) < 1.5) { e.pi++; w = Pth[e.pi]; }
+    const dx = w.x - e.pos.x, dz = w.z - e.pos.z, l = Math.hypot(dx, dz); return l < 0.05 ? null : new V3(dx / l, 0, dz / l);
+  },
   los(from, to) { const d = new V3().subVectors(to, from); const L = d.length(); if (L < 1) return true; d.divideScalar(L); const t = Col.ray(from.x, from.y, from.z, d.x, d.y, d.z, L, (b) => b.kind === 'prop' || b.kind === 'rail'); return t < 0; },
   target(e) { let best = Player, bd = Player.pos.distanceTo(e.pos); for (const c of Player.clones) { if (!c.taunt) continue; const d = c.pos.distanceTo(e.pos); if (d < bd + 8) { best = c; bd = d; } } return best; },
   update(dt) {
-    const P = Player, list = G.enemies; let melee = 0; let combat = false;
+    Nav.budget = 1; const P = Player, list = G.enemies; let melee = 0; let combat = false;
     for (const e of list) if (!e.ko && (e.state === 'attack' || e.state === 'windup') && e.def.melee && !e.boss) melee++; this.tokens = melee; // a wind-up holds its token too, otherwise a whole crowd winds up in the same frame
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i]; if (e.removed) continue; for (const k in e.adapt.res) if (e.adapt.res[k] > 0) e.adapt.res[k] -= dt;
@@ -112,16 +128,17 @@ const Foes = {
     if (e.boss) { Bosses.update(e, dt, P, tgt, tpos, toT, dT); return; }
     // awareness
     if (!e.aware) { if (dist < (d.fly ? 40 : 30) && (dist < 10 || this.los(e.pos.clone().add(new V3(0, 1.5, 0)), P.pos.clone().add(new V3(0, 1.5, 0))))) { e.aware = true; e.state = 'approach'; if (e.group) for (const o of G.enemies) if (o.group === e.group && !o.ko) o.aware = true; } else { if (e.hum) { e.hum.a.mode = e.patrol ? 'walk' : 'idle'; e.hum.a.spd = 1.5; } if (e.patrol) { e.t += 0; const a = e.t * 0.3; const tp = e.anchor.clone().add(new V3(Math.cos(a) * 4, 0, Math.sin(a) * 4)); const dd = new V3().subVectors(tp, e.pos).setY(0); if (dd.length() > 0.3) { dd.normalize(); e.pos.addScaledVector(dd, 1.4 * dt); e.yaw = dampAng(e.yaw, Math.atan2(-dd.x, -dd.z), 6, dt); } } return; } }
-    const face = (k = 10) => { e.yaw = dampAng(e.yaw, Math.atan2(-toT.x, -toT.z), k, dt); };
+    const face = (k = 10, dir = toT) => { e.yaw = dampAng(e.yaw, Math.atan2(-dir.x, -dir.z), k, dt); };
     const moveTo = (dir, spd) => { const mv = dir.clone().multiplyScalar(spd * dt); e.pos.add(mv); Col.resolve(e.pos, e.radius, 1.6, 0.5, false); if (e.hum) { e.hum.a.mode = 'run'; e.hum.a.spd = spd; e.hum.a.spdN = spd / 12; } };
     if (e.hum) { e.hum.a.fight = true; }
+    const nd = e.state === 'approach' && dT > 2.6 ? this.navDir(e, tpos, dt) : null; // a way round the obstacle when the target is out of sight or the unit is stuck (drones hover at head height, so buildings block them too)
     switch (e.state) {
       case 'idle': case 'stagger': e.state = 'approach'; break;
       case 'approach': {
-        face(); const spd = d.speed * (Settings.difficulty === 'hard' ? 1.1 : 1);
-        if (d.melee) { if (dT > 2.0) { const side = new V3(-toT.z, 0, toT.x).multiplyScalar(Math.sin(e.t * 1.5 + e.pos.x) * 0.3); moveTo(toT.clone().add(side).normalize(), spd); } else if (this.tokens < (Settings.difficulty === 'hard' ? 3 : 2) && e.cd <= 0) { e.state = 'windup'; e.t = 0; e.windT = d.blink ? 0.3 : 0.55; this.tokens++; } else { e.hum && (e.hum.a.mode = 'walk', e.hum.a.spd = 2); moveTo(new V3(-toT.z, 0, toT.x), 2.2); } if (d.blink && e.cd <= 0 && dT > 6 && Math.random() < dt * 1.2) { this.blink(e, 0, tpos.clone().addScaledVector(toT, -2.5 + 0)); e.state = 'windup'; e.t = 0; e.windT = 0.25; } if (d.charge && dT > 7 && dT < 22 && e.cd <= 0) { e.state = 'windup'; e.t = 0; e.windT = 0.9; e.charge = { dir: toT.clone(), t: 0 }; Tele.line(e.pos, toT, 24, 2.2, 0.9, 0, 0xff5522); } }
-        else if (d.ranged) { const want = d.fly ? 12 : 11; if (dT < want - 3) moveTo(toT.clone().multiplyScalar(-1), spd * 0.8); else if (dT > want + 5) moveTo(toT, spd); else { moveTo(new V3(-toT.z, 0, toT.x).multiplyScalar(Math.sin(e.t * 0.7 + e.pos.z) > 0 ? 1 : -1), 3); } if (e.cd <= 0 && dT < 38 && this.los(e.pos.clone().add(new V3(0, 1.5, 0)), tpos.clone().add(new V3(0, 1.4, 0)))) { e.state = 'windup'; e.t = 0; e.windT = (e.def.burst ? 0.9 : 0.8) * (Settings.difficulty === 'hard' ? 0.8 : 1); e.shots = d.burst || 1; } }
-        else if (d.caster) { if (dT < 9) moveTo(toT.clone().multiplyScalar(-1), spd); else if (dT > 16) moveTo(toT, spd); if (e.cd <= 0 && dT < 30) { e.state = 'windup'; e.t = 0; e.windT = 1.0; Tele.circle(tpos.clone(), 4.2, 1.2, d.dmg, 0x66ffcc, e); } }
+        face(10, nd || toT); const spd = d.speed * (Settings.difficulty === 'hard' ? 1.1 : 1);
+        if (d.melee) { if (dT > 2.0) { const side = nd ? new V3() : new V3(-toT.z, 0, toT.x).multiplyScalar(Math.sin(e.t * 1.5 + e.pos.x) * 0.3); moveTo((nd || toT).clone().add(side).normalize(), spd); } else if (this.tokens < (Settings.difficulty === 'hard' ? 3 : 2) && e.cd <= 0) { e.state = 'windup'; e.t = 0; e.windT = d.blink ? 0.3 : 0.55; this.tokens++; } else { e.hum && (e.hum.a.mode = 'walk', e.hum.a.spd = 2); moveTo(new V3(-toT.z, 0, toT.x), 2.2); } if (d.blink && e.cd <= 0 && dT > 6 && Math.random() < dt * 1.2) { this.blink(e, 0, tpos.clone().addScaledVector(toT, -2.5 + 0)); e.state = 'windup'; e.t = 0; e.windT = 0.25; } if (d.charge && dT > 7 && dT < 22 && e.cd <= 0) { e.state = 'windup'; e.t = 0; e.windT = 0.9; e.charge = { dir: toT.clone(), t: 0 }; Tele.line(e.pos, toT, 24, 2.2, 0.9, 0, 0xff5522); } }
+        else if (d.ranged) { const want = d.fly ? 12 : 11; if (nd) moveTo(nd, spd); else if (dT < want - 3) moveTo(toT.clone().multiplyScalar(-1), spd * 0.8); else if (dT > want + 5) moveTo(toT, spd); else { moveTo(new V3(-toT.z, 0, toT.x).multiplyScalar(Math.sin(e.t * 0.7 + e.pos.z) > 0 ? 1 : -1), 3); } if (e.cd <= 0 && dT < 38 && this.los(e.pos.clone().add(new V3(0, 1.5, 0)), tpos.clone().add(new V3(0, 1.4, 0)))) { e.state = 'windup'; e.t = 0; e.windT = (e.def.burst ? 0.9 : 0.8) * (Settings.difficulty === 'hard' ? 0.8 : 1); e.shots = d.burst || 1; } }
+        else if (d.caster) { if (nd) moveTo(nd, spd); else if (dT < 9) moveTo(toT.clone().multiplyScalar(-1), spd); else if (dT > 16) moveTo(toT, spd); if (e.cd <= 0 && dT < 30) { e.state = 'windup'; e.t = 0; e.windT = 1.0; Tele.circle(tpos.clone(), 4.2, 1.2, d.dmg, 0x66ffcc, e); } }
         break; }
       case 'windup': {
         face(14); const w = e.windT; if (e.hum) { e.hum.a.mode = 'idle'; if (d.melee) { e.hum.a.atkKind = e.def.charge ? 3 : 0; e.hum.a.atkT = Math.max(e.hum.a.atkT, 0.05); e.hum.a.atkDur = 0.5; } } if (e.charge) e.charge.t += dt; if (d.ranged && e.gun) { e.laser = true; }
@@ -137,7 +154,7 @@ const Foes = {
   doAttack(e, P, tgt, tpos, toT, dT) {
     const d = e.def; if (d.melee && !e.charge) {
       if (e.hum) { e.hum.a.atkKind = Math.floor(rnd(0, 3)); e.hum.a.atkT = e.hum.a.atkDur = 0.3; }
-      const hits = d.blink ? 3 : 1; for (let i = 0; i < hits; i++) Timers.after(0.1 + i * 0.22, () => { if (e.ko || e.stun > 0 || e.removed) return; if (d.blink && i > 0) { e.pos.x += (Player.pos.x - e.pos.x) * 0.3; e.pos.z += (Player.pos.z - e.pos.z) * 0.3; } const dd = e.pos.distanceTo(P.pos); if (dd < 2.7 + e.radius) { if (P.dodgeT <= 0 || P.dodgeAge > 0.3) { if (P.hurt(d.dmg, e.pos, 'melee', { knock: 3 })) { FX.spark(P.pos.clone().add(new V3(0, 1.3, 0)), 0xff8844, 6, 4, 0.12, 0.3); } } else P.hurt(d.dmg, e.pos, 'melee'); } else if (dd < 6 && P.dodgeT > 0 && P.dodgeAge < 0.3) { P.hurt(0, e.pos, 'melee'); } if (d.adapt && false) { } });
+      const hits = d.blink ? 3 : 1; for (let i = 0; i < hits; i++) Timers.after(0.1 + i * 0.22, () => { if (e.ko || e.stun > 0 || e.removed) return; if (d.blink && i > 0) { e.pos.x += (Player.pos.x - e.pos.x) * 0.3; e.pos.z += (Player.pos.z - e.pos.z) * 0.3; } const dd = e.pos.distanceTo(P.pos); if (dd < 2.7 + e.radius && !this.los(e.pos.clone().setY(e.pos.y + 1.2), P.pos.clone().setY(P.pos.y + 1.2))) return; /* a wall between them stops the blow */ if (dd < 2.7 + e.radius) { if (P.dodgeT <= 0 || P.dodgeAge > 0.3) { if (P.hurt(d.dmg, e.pos, 'melee', { knock: 3 })) { FX.spark(P.pos.clone().add(new V3(0, 1.3, 0)), 0xff8844, 6, 4, 0.12, 0.3); } } else P.hurt(d.dmg, e.pos, 'melee'); } else if (dd < 6 && P.dodgeT > 0 && P.dodgeAge < 0.3) { P.hurt(0, e.pos, 'melee'); } if (d.adapt && false) { } });
     }
     if (d.caster) { e.shots = 0; e.state = 'approach'; e.cd = d.fire; }
     if (d.charge) { e.charge = e.charge || { dir: toT.clone(), t: 0 }; }

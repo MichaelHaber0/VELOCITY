@@ -290,7 +290,7 @@ const Player = {
   },
   meleeHit(range, half, dmg, kind, knock, stun) {
     const f = this.fightFace !== undefined && this.fightT > 0 ? this.fightFace : this.yaw; const fv = new V3(-Math.sin(f), 0, -Math.cos(f)); let hit = 0;
-    for (const e of G.enemies.slice()) { if (e.ko || e.removed) continue; const to = new V3().subVectors(e.pos, this.pos).setY(0); const d = to.length(); if (d > range + e.radius) continue; if (d > 0.5 && to.clone().normalize().dot(fv) < Math.cos(half * 1.3)) continue; if (Foes.hurt(e, dmg, kind, this.pos, { knock, stun })) hit++; }
+    for (const e of G.enemies.slice()) { if (e.ko || e.removed) continue; const to = new V3().subVectors(e.pos, this.pos).setY(0); const d = to.length(); if (d > range + e.radius) continue; if (d > 0.5 && to.clone().normalize().dot(fv) < Math.cos(half * 1.3)) continue; if (d > 1 && !Foes.los(this.pos.clone().setY(this.pos.y + 1.2), e.pos.clone().setY(e.pos.y + 1.2))) continue; /* no hitting through walls */ if (Foes.hurt(e, dmg, kind, this.pos, { knock, stun })) hit++; }
     if (World.hitProps) World.hitProps(this.pos.clone().addScaledVector(fv, 1.5), 2.2, kind === 'heavy');
     for (const c of G.cars) if (c.pos.distanceTo(this.pos) < range + 2 && kind === 'heavy') c.knock(this.pos, 6);
     if (hit) { this.combo > 0 && FX.text(this.pos.clone().add(new V3(0, 2.3, 0)), this.combo > 1 ? this.combo + ' HIT' : '', '#ffd', 18); G.stats.hits = (G.stats.hits || 0) + hit; this.en = Math.min(this.maxEn, this.en + 2 * hit); G.comboN = this.combo; }

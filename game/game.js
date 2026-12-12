@@ -8642,6 +8642,7 @@
         const d = to.length();
         if (d > range + e.radius) continue;
         if (d > 0.5 && to.clone().normalize().dot(fv) < Math.cos(half * 1.3)) continue;
+        if (d > 1 && !Foes.los(this.pos.clone().setY(this.pos.y + 1.2), e.pos.clone().setY(e.pos.y + 1.2))) continue;
         if (Foes.hurt(e, dmg, kind, this.pos, { knock, stun })) hit++;
       }
       if (World.hitProps) World.hitProps(this.pos.clone().addScaledVector(fv, 1.5), 2.2, kind === "heavy");
@@ -9439,6 +9440,153 @@
       this.shadow.scale.setScalar(k);
     }
   };
+  const Nav = {
+    CELL: 2,
+    MARGIN: 40,
+    MAXSPAN: 260,
+    budget: 1,
+    lastMs: 0,
+    maxMs: 0,
+    calls: 0,
+    tmp: [],
+    // true when the box blocks a walker standing at height y (feet): taller than a step, and low enough to meet the body (terrain is not flat: districts sit on hills)
+    solid(b, ylo = 0, yhi = ylo) {
+      return !b.noBlock && !b.dead && !(b.phase && b.phaseActive) && b.y1 > ylo + 1.2 && b.y0 < yhi + 1.5;
+    },
+    // returns [{x,z}, ...] (last = goal), [] when the straight line is fine, or null when no route exists / too far
+    path(ax, az, bx, bz, rad = 0.6, ay = 0, by = ay) {
+      const t0 = performance.now();
+      this.calls++;
+      const C = this.CELL, M = this.MARGIN;
+      const gx0 = Math.min(ax, bx) - M, gz0 = Math.min(az, bz) - M, gx1 = Math.max(ax, bx) + M, gz1 = Math.max(az, bz) + M;
+      if (gx1 - gx0 > this.MAXSPAN || gz1 - gz0 > this.MAXSPAN) return null;
+      const W = Math.ceil((gx1 - gx0) / C), H = Math.ceil((gz1 - gz0) / C), blk = new Uint8Array(W * H);
+      const cxm = (gx0 + gx1) / 2, czm = (gz0 + gz1) / 2, rr = Math.max(gx1 - gx0, gz1 - gz0) / 2 + 2;
+      const list = Col.near(cxm, czm, rr, this.tmp);
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (!this.solid(b, Math.min(ay, by), Math.max(ay, by))) continue;
+        let i0 = Math.ceil((b.x0 - rad - gx0) / C - 0.5), i1 = Math.floor((b.x1 + rad - gx0) / C - 0.5), j0 = Math.ceil((b.z0 - rad - gz0) / C - 0.5), j1 = Math.floor((b.z1 + rad - gz0) / C - 0.5);
+        if (i0 > i1) i0 = i1 = Math.round(((b.x0 + b.x1) / 2 - gx0) / C - 0.5);
+        if (j0 > j1) j0 = j1 = Math.round(((b.z0 + b.z1) / 2 - gz0) / C - 0.5);
+        i0 = Math.max(0, i0);
+        i1 = Math.min(W - 1, i1);
+        j0 = Math.max(0, j0);
+        j1 = Math.min(H - 1, j1);
+        for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) blk[j * W + k] = 1;
+      }
+      const cell = (x, z) => ({ i: Math.min(W - 1, Math.max(0, Math.floor((x - gx0) / C))), j: Math.min(H - 1, Math.max(0, Math.floor((z - gz0) / C))) });
+      const S2 = cell(ax, az), G2 = cell(bx, bz);
+      blk[S2.j * W + S2.i] = 0;
+      if (blk[G2.j * W + G2.i]) {
+        let best = null, bd = 1e9;
+        for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+          const i = G2.i + di, j = G2.j + dj;
+          if (i < 0 || j < 0 || i >= W || j >= H || blk[j * W + i]) continue;
+          const d = di * di + dj * dj;
+          if (d < bd) {
+            bd = d;
+            best = { i, j };
+          }
+        }
+        if (!best) return null;
+        G2.i = best.i;
+        G2.j = best.j;
+      }
+      const los = (i0, j0, i1, j1) => {
+        const n = Math.max(Math.abs(i1 - i0), Math.abs(j1 - j0)) * 2 + 1;
+        for (let s = 0; s <= n; s++) {
+          const t = s / n, i = Math.round(i0 + (i1 - i0) * t), j = Math.round(j0 + (j1 - j0) * t);
+          if (blk[j * W + i]) return false;
+        }
+        return true;
+      };
+      if (los(S2.i, S2.j, G2.i, G2.j) && G2.i === cell(bx, bz).i && G2.j === cell(bx, bz).j) return [];
+      const N = W * H, gC = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+      const heap = [];
+      const hh = (i, j) => {
+        const dx = Math.abs(i - G2.i), dz = Math.abs(j - G2.j);
+        return dx + dz + (1.4142 - 2) * Math.min(dx, dz);
+      };
+      const push = (id, f) => {
+        heap.push([f, id]);
+        let c = heap.length - 1;
+        while (c > 0) {
+          const p = c - 1 >> 1;
+          if (heap[p][0] <= heap[c][0]) break;
+          [heap[p], heap[c]] = [heap[c], heap[p]];
+          c = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[0], last = heap.pop();
+        if (heap.length) {
+          heap[0] = last;
+          let c = 0;
+          for (; ; ) {
+            const l = c * 2 + 1, r = l + 1;
+            let m = c;
+            if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+            if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+            if (m === c) break;
+            [heap[m], heap[c]] = [heap[c], heap[m]];
+            c = m;
+          }
+        }
+        return top;
+      };
+      const sid = S2.j * W + S2.i, gid = G2.j * W + G2.i;
+      gC[sid] = 0;
+      push(sid, hh(S2.i, S2.j));
+      let found = false, exp = 0;
+      while (heap.length && exp++ < 14e3) {
+        const [, id] = pop();
+        if (closed[id]) continue;
+        closed[id] = 1;
+        if (id === gid) {
+          found = true;
+          break;
+        }
+        const ci = id % W, cj = id / W | 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const ni = ci + di, nj = cj + dj;
+          if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+          const nid = nj * W + ni;
+          if (blk[nid] || closed[nid]) continue;
+          if (di && dj && (blk[cj * W + ni] || blk[nj * W + ci])) continue;
+          const g = gC[id] + (di && dj ? 1.4142 : 1);
+          if (g < gC[nid]) {
+            gC[nid] = g;
+            from[nid] = id;
+            push(nid, g + hh(ni, nj));
+          }
+        }
+      }
+      if (!found) {
+        this.lastMs = performance.now() - t0;
+        return null;
+      }
+      const cells = [];
+      for (let id = gid; id !== -1; id = from[id]) cells.push({ i: id % W, j: id / W | 0 });
+      cells.reverse();
+      const out = [];
+      let a = 0;
+      while (a < cells.length - 1) {
+        let b = cells.length - 1;
+        while (b > a + 1 && !los(cells[a].i, cells[a].j, cells[b].i, cells[b].j)) b--;
+        out.push({ x: gx0 + (cells[b].i + 0.5) * C, z: gz0 + (cells[b].j + 0.5) * C });
+        a = b;
+      }
+      if (out.length) {
+        out[out.length - 1] = { x: bx, z: bz };
+        if (blk[cell(bx, bz).j * W + cell(bx, bz).i]) out[out.length - 1] = { x: gx0 + (G2.i + 0.5) * C, z: gz0 + (G2.j + 0.5) * C };
+      }
+      this.lastMs = performance.now() - t0;
+      this.maxMs = Math.max(this.maxMs, this.lastMs);
+      return out;
+    }
+  };
   const ETYPES = {
     thug: { name: "Street Thug", hp: 55, speed: 5.6, melee: true, dmg: 8, xp: 18, scale: 1, outfit: 1, col: ["#3a2a2a", "#222"], radius: 0.5 },
     gangster: { name: "Gangster", hp: 48, speed: 4.6, ranged: true, dmg: 6, armed: true, xp: 22, outfit: 2, col: ["#2a2a3a", "#1c1c24"], radius: 0.5, fire: 1.5 },
@@ -9757,6 +9905,42 @@
       G.stats.takedowns = (G.stats.takedowns || 0) + 1;
       return true;
     },
+    // Direction round an obstacle toward the target for a ground walker or a hovering drone, or null when walking straight is fine. Blocked = no line of sight to the target, or hardly moving
+    // for a second; the route is a Nav path refreshed about once a second and followed waypoint by waypoint.
+    navDir(e, tpos, dt) {
+      e.nvT = (e.nvT || 0) - dt;
+      if (e.nvT <= 0) {
+        e.nvT = 0.3 + Math.random() * 0.1;
+        const c1 = e.pos.clone();
+        c1.y += 1.2;
+        const c2 = tpos.clone();
+        c2.y += 1.2;
+        const seen = this.los(c1, c2), moved = e.nvPos ? Math.hypot(e.pos.x - e.nvPos.x, e.pos.z - e.nvPos.z) : 9;
+        e.nvPos = e.pos.clone();
+        e.nvStuck = moved < 0.12 * (e.def.speed || 5) ? (e.nvStuck || 0) + 1 : 0;
+        e.nvBlocked = !seen || e.nvStuck >= 3;
+      }
+      if (!e.nvBlocked) {
+        e.path = null;
+        return null;
+      }
+      e.pT = (e.pT || 0) - dt;
+      if (e.pT <= 0 && Nav.budget > 0) {
+        Nav.budget--;
+        e.pT = 1 + Math.random() * 0.4;
+        e.path = Nav.path(e.pos.x, e.pos.z, tpos.x, tpos.z, (e.radius || 0.5) + 0.15, e.pos.y, tpos.y);
+        e.pi = 0;
+      }
+      const Pth = e.path;
+      if (!Pth || !Pth.length) return null;
+      let w = Pth[Math.min(e.pi, Pth.length - 1)];
+      while (e.pi < Pth.length - 1 && Math.hypot(w.x - e.pos.x, w.z - e.pos.z) < 1.5) {
+        e.pi++;
+        w = Pth[e.pi];
+      }
+      const dx = w.x - e.pos.x, dz = w.z - e.pos.z, l = Math.hypot(dx, dz);
+      return l < 0.05 ? null : new V3(dx / l, 0, dz / l);
+    },
     los(from, to) {
       const d = new V3().subVectors(to, from);
       const L = d.length();
@@ -9778,6 +9962,7 @@
       return best;
     },
     update(dt) {
+      Nav.budget = 1;
       const P = Player, list = G.enemies;
       let melee = 0;
       let combat = false;
@@ -9906,8 +10091,8 @@
           return;
         }
       }
-      const face = (k = 10) => {
-        e.yaw = dampAng(e.yaw, Math.atan2(-toT.x, -toT.z), k, dt);
+      const face = (k = 10, dir = toT) => {
+        e.yaw = dampAng(e.yaw, Math.atan2(-dir.x, -dir.z), k, dt);
       };
       const moveTo = (dir, spd) => {
         const mv = dir.clone().multiplyScalar(spd * dt);
@@ -9922,18 +10107,19 @@
       if (e.hum) {
         e.hum.a.fight = true;
       }
+      const nd = e.state === "approach" && dT > 2.6 ? this.navDir(e, tpos, dt) : null;
       switch (e.state) {
         case "idle":
         case "stagger":
           e.state = "approach";
           break;
         case "approach": {
-          face();
+          face(10, nd || toT);
           const spd = d.speed * (Settings.difficulty === "hard" ? 1.1 : 1);
           if (d.melee) {
             if (dT > 2) {
-              const side = new V3(-toT.z, 0, toT.x).multiplyScalar(Math.sin(e.t * 1.5 + e.pos.x) * 0.3);
-              moveTo(toT.clone().add(side).normalize(), spd);
+              const side = nd ? new V3() : new V3(-toT.z, 0, toT.x).multiplyScalar(Math.sin(e.t * 1.5 + e.pos.x) * 0.3);
+              moveTo((nd || toT).clone().add(side).normalize(), spd);
             } else if (this.tokens < (Settings.difficulty === "hard" ? 3 : 2) && e.cd <= 0) {
               e.state = "windup";
               e.t = 0;
@@ -9958,7 +10144,8 @@
             }
           } else if (d.ranged) {
             const want = d.fly ? 12 : 11;
-            if (dT < want - 3) moveTo(toT.clone().multiplyScalar(-1), spd * 0.8);
+            if (nd) moveTo(nd, spd);
+            else if (dT < want - 3) moveTo(toT.clone().multiplyScalar(-1), spd * 0.8);
             else if (dT > want + 5) moveTo(toT, spd);
             else {
               moveTo(new V3(-toT.z, 0, toT.x).multiplyScalar(Math.sin(e.t * 0.7 + e.pos.z) > 0 ? 1 : -1), 3);
@@ -9970,7 +10157,8 @@
               e.shots = d.burst || 1;
             }
           } else if (d.caster) {
-            if (dT < 9) moveTo(toT.clone().multiplyScalar(-1), spd);
+            if (nd) moveTo(nd, spd);
+            else if (dT < 9) moveTo(toT.clone().multiplyScalar(-1), spd);
             else if (dT > 16) moveTo(toT, spd);
             if (e.cd <= 0 && dT < 30) {
               e.state = "windup";
@@ -10071,6 +10259,7 @@
             e.pos.z += (Player.pos.z - e.pos.z) * 0.3;
           }
           const dd = e.pos.distanceTo(P.pos);
+          if (dd < 2.7 + e.radius && !this.los(e.pos.clone().setY(e.pos.y + 1.2), P.pos.clone().setY(P.pos.y + 1.2))) return;
           if (dd < 2.7 + e.radius) {
             if (P.dodgeT <= 0 || P.dodgeAge > 0.3) {
               if (P.hurt(d.dmg, e.pos, "melee", { knock: 3 })) {
@@ -18242,7 +18431,7 @@ F3 hides this`;
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav };
+      window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav, Nav };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },
