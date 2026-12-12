@@ -1,0 +1,18 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+hero_front — hero close-up, front
+hero_side — hero close-up, side
+hero_back — hero close-up, back
+hero_closeup — benchmark: hero three-quarter close-up (head to hips), noon
+civilian_front — civilian outfit close-up
+crowd_street — street with NPCs and traffic, mid-afternoon
+dusk_bank — bank exterior at dusk
+night_rain — plaza at night in rain
+aerial_downtown — aerial over downtown
+park_lake — Central Park lake
+docks — Harbor Docks
+industrial — Foundry Row, overcast
+combat — fight against five enemies
+interior_apartment — player apartment interior
+interior_base — warehouse HQ interior
+destruction — brick destruction of street props

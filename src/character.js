@@ -463,7 +463,7 @@ const Char = {
     { const y = h.group.rotation.y; let dy = a._yaw === undefined ? 0 : y - a._yaw; a._yaw = y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const rate = clamp(dy / Math.max(dt, 1e-3), -9, 9); a.turn = (a.turn || 0) + (rate - (a.turn || 0)) * Math.min(1, dt * 9); }
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
-    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.1 + br * 2; T0.aLsz = 0.13; T0.aRsx = 0.06 - br * 2; T0.aRsz = -0.13; T0.aLe = -0.38 - br * 3; T0.aRe = -0.46 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
+    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.04 + br * 2; T0.aLsz = 0.05; T0.aRsx = 0.02 - br * 2; T0.aRsz = -0.05; T0.aLe = -0.16 - br * 3; T0.aRe = -0.2 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
     if (a.fight && mode === 'idle') { T0.aLsx = -1.1; T0.aRsx = -1.0; T0.aLsz = 0.2; T0.aRsz = -0.2; T0.aLe = -1.7; T0.aRe = -1.8; T0.lLh = -0.35; T0.lRh = 0.35; T0.lLk = 0.4; T0.lRk = 0.4; T0.spineX = 0.18; rootY = -0.06; }
     if (mode === 'run' || mode === 'walk') {
       const run = mode === 'run', n = a.spdN, sprint = h.hero && n > 0.55; const amp = run ? 0.55 + n * 0.6 : 0.35;

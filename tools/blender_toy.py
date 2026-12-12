@@ -206,50 +206,66 @@ for _s, _n in ((-1, 'L'), (1, 'R')):
 
 
 # --------------------------------------------------------------------------------------------- hair / headgear (head joint space)
+def hair_cap(m, rb, rt, y0, y1, hairline=0.244, bevel=0.032, rows=4, front=0.125):
+    """Head-shaped hair cap: a short cylinder shell (like the head itself) with a rounded crown, so it covers the flat head top.
+    The old spherical domes were sized for a rounder head and left the crown of the cylinder head poking through as a hole.
+    Rows are subdivided so the front hairline can be cut at a given height; the open underside sits over the head."""
+    h = y1 - y0
+    t = tmp()
+    bmesh.ops.create_cone(t, cap_ends=True, cap_tris=False, segments=32, radius1=1.0, radius2=1.0, depth=h, calc_uvs=False)
+    bmesh.ops.rotate(t, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, 'X'), verts=t.verts[:])
+    ve = [e for e in t.edges if abs(e.verts[0].co.y - e.verts[1].co.y) > h * 0.5]
+    bmesh.ops.subdivide_edges(t, edges=ve, cuts=rows - 1, use_grid_fill=True)
+    for v in t.verts:
+        k = (v.co.y + h / 2) / h
+        r = rb * (1 - k) + rt * k
+        v.co.x *= r
+        v.co.z *= r
+        v.co.y = y0 + k * h
+    bevel_sharp(t, bevel, 4, 0.6)
+    bmesh.ops.recalc_face_normals(t, faces=t.faces[:])
+    kill = [f for f in t.faces if (f.calc_center_median().z > 0.06 and abs(f.calc_center_median().x) < front and f.calc_center_median().y < hairline)
+            or (f.normal.y < -0.9 and f.calc_center_median().y < y0 + 0.01)]
+    bmesh.ops.delete(t, geom=kill, context='FACES')
+    merge_into(m, t)
+
+
 @part('toy_hair_buzz')
 def _hb(m):
-    prim_sph(m, 0, 0.17, 0, 0.152, 0.17, 0.152, 28, 24, ycut=0.2)
-    cut_faces(m, lambda c: c.z > 0.05 and c.y < 0.243 and abs(c.x) < 0.125)       # hairline above the brows
+    hair_cap(m, 0.1465, 0.1405, 0.20, 0.309, hairline=0.262, bevel=0.03, rows=3)
 
 
 @part('toy_hair_short')
 def _hs(m):
-    prim_sph(m, 0, 0.16, -0.004, 0.157, 0.172, 0.157, 28, 24, ycut=0.15)
-    cut_faces(m, lambda c: c.z > 0.05 and c.y < 0.243 and abs(c.x) < 0.125)       # hairline above the brows
-    prim_box(m, 0, 0.275, 0.1, 0.25, 0.05, 0.07, bevel=0.015, seg=2)                         # fringe
-    for s in (-1, 1):
-        prim_box(m, s * 0.143, 0.16, 0.0, 0.03, 0.12, 0.2, bevel=0.008, seg=1)               # sideburns
+    hair_cap(m, 0.153, 0.147, 0.17, 0.318)
+    prim_box(m, 0, 0.253, 0.143, 0.2, 0.034, 0.03, bevel=0.01, seg=2)                       # fringe
 
 
 @part('toy_hair_swept')
 def _hw(m):
-    prim_sph(m, 0, 0.16, -0.004, 0.157, 0.172, 0.157, 28, 24, ycut=0.15)
-    cut_faces(m, lambda c: c.z > 0.05 and c.y < 0.243 and abs(c.x) < 0.125)       # hairline above the brows
-    prim_box(m, 0.03, 0.315, 0.04, 0.2, 0.06, 0.2, bevel=0.025, seg=3, top=(0.8, 0.9), ry=-0.2)   # quiff
-    prim_box(m, -0.05, 0.28, 0.1, 0.14, 0.05, 0.07, bevel=0.012, seg=2)
+    hair_cap(m, 0.153, 0.147, 0.17, 0.318)
+    prim_box(m, 0.03, 0.335, 0.03, 0.2, 0.05, 0.2, bevel=0.022, seg=3, top=(0.8, 0.9), ry=-0.2)   # quiff
+    prim_box(m, -0.05, 0.262, 0.14, 0.14, 0.036, 0.03, bevel=0.01, seg=2)
 
 
 @part('toy_hair_long')
 def _hl(m):
-    prim_sph(m, 0, 0.16, -0.004, 0.16, 0.172, 0.16, 28, 24, ycut=0.14)
-    cut_faces(m, lambda c: c.z > 0.05 and c.y < 0.243 and abs(c.x) < 0.125)       # hairline above the brows
-    prim_box(m, 0, 0.0, -0.13, 0.31, 0.34, 0.06, bevel=0.02, seg=2, bot=(0.92, 1.0))         # back curtain
+    hair_cap(m, 0.156, 0.15, 0.15, 0.318, rows=5, hairline=0.246)
+    prim_box(m, 0, 0.0, -0.135, 0.31, 0.34, 0.06, bevel=0.02, seg=2, bot=(0.92, 1.0))         # back curtain
     for s in (-1, 1):
-        prim_box(m, s * 0.145, 0.06, 0.0, 0.04, 0.26, 0.22, bevel=0.012, seg=2)              # side locks
-    prim_box(m, 0, 0.275, 0.1, 0.26, 0.05, 0.07, bevel=0.015, seg=2)
+        prim_box(m, s * 0.152, 0.06, 0.0, 0.04, 0.26, 0.22, bevel=0.012, seg=2)              # side locks
+    prim_box(m, 0, 0.255, 0.143, 0.22, 0.036, 0.03, bevel=0.01, seg=2)
 
 
 @part('toy_hair_mohawk')
 def _hm(m):
-    prim_sph(m, 0, 0.16, -0.004, 0.149, 0.165, 0.149, 28, 24, ycut=0.215)
-    cut_faces(m, lambda c: c.z > 0.05 and c.y < 0.243 and abs(c.x) < 0.125)       # hairline above the brows
-    prim_box(m, 0, 0.3, -0.005, 0.045, 0.1, 0.27, bevel=0.012, seg=2, top=(0.8, 1.0))
+    hair_cap(m, 0.1445, 0.1385, 0.235, 0.309, hairline=0.262, bevel=0.028, rows=2)
+    prim_box(m, 0, 0.318, -0.005, 0.045, 0.085, 0.27, bevel=0.012, seg=2, top=(0.8, 1.0))
 
 
 @part('toy_hair_curly')
 def _hc(m):
-    prim_sph(m, 0, 0.16, -0.004, 0.152, 0.168, 0.152, 28, 24, ycut=0.16)
-    cut_faces(m, lambda c: c.z > 0.05 and c.y < 0.243 and abs(c.x) < 0.125)       # hairline above the brows
+    hair_cap(m, 0.15, 0.144, 0.19, 0.31, hairline=0.255, bevel=0.03, rows=3)
     import random
     rr = random.Random(7)
     for i in range(14):
@@ -263,9 +279,8 @@ def _hc(m):
 
 @part('toy_hair_pony')
 def _hp(m):
-    prim_sph(m, 0, 0.16, -0.004, 0.157, 0.172, 0.157, 28, 24, ycut=0.15)
-    cut_faces(m, lambda c: c.z > 0.05 and c.y < 0.243 and abs(c.x) < 0.125)       # hairline above the brows
-    prim_box(m, 0, 0.275, 0.1, 0.25, 0.05, 0.07, bevel=0.015, seg=2)
+    hair_cap(m, 0.153, 0.147, 0.17, 0.318)
+    prim_box(m, 0, 0.253, 0.143, 0.2, 0.034, 0.03, bevel=0.01, seg=2)
     prim_sph(m, 0, 0.2, -0.17, 0.06, 0.06, 0.06, 12, 8)
     prim_box(m, 0, 0.04, -0.2, 0.08, 0.26, 0.06, bevel=0.02, seg=2, bot=(0.6, 0.8))
 

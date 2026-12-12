@@ -87,7 +87,7 @@ const Player = {
     Snd.step(this.surfaceKind(), spdN > 0.55 ? 'sprint' : spdN > 0.12 ? 'run' : 'walk', null, clamp(0.35 + spdN * 0.65, 0.3, 1));
   },
   setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); Bricks.reassemble(this.pos, v ? G.prog.app.c1 : G.prog.app.outfitCol, 22, 0.8, 1.0); } },
-  teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); },
+  teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); Game._pvOK = false; /* camera cut: no motion-blur smear from the old position */ },
   mph() { const t = TIERS[this.tier()], st = this.stats(); if (t.mph === 0) return 0.2 + 0.79 * clamp(this.speed / st.cap, 0, 1.2); return t.mph * (this.speed / st.cap); },
   speedLabel() { const t = TIERS[this.tier()]; const m = this.mph(); if (t.mph === 0) return { v: (m * 100).toFixed(1), u: '% c' }; if (m >= 767) return { v: (m / 767).toFixed(m / 767 < 10 ? 1 : 0), u: 'MACH' }; return { v: Math.round(m), u: 'MPH' }; },
   // ------------------------------------------------------------------

@@ -1,0 +1,4 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+hero_side — hero close-up, side
+hero_closeup — benchmark: hero three-quarter close-up (head to hips), noon

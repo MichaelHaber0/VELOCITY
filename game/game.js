@@ -6703,12 +6703,12 @@
       T0.spineX = br;
       T0.spineY = 0;
       T0.headX = -br;
-      T0.aLsx = 0.1 + br * 2;
-      T0.aLsz = 0.13;
-      T0.aRsx = 0.06 - br * 2;
-      T0.aRsz = -0.13;
-      T0.aLe = -0.38 - br * 3;
-      T0.aRe = -0.46 + br * 3;
+      T0.aLsx = 0.04 + br * 2;
+      T0.aLsz = 0.05;
+      T0.aRsx = 0.02 - br * 2;
+      T0.aRsz = -0.05;
+      T0.aLe = -0.16 - br * 3;
+      T0.aRe = -0.2 + br * 3;
       T0.spineZ = Math.sin(a.phase * 0.55) * 0.022;
       T0.headY = Math.sin(a.phase * 0.37) * 0.12;
       T0.lLh = 0;
@@ -7149,10 +7149,12 @@
       h.blobS = scale;
       return m;
     },
-    // shadow maps on -> hide the blobs (the real shadow does the job)
+    // shadow maps off -> full-strength blob stands in for the shadow. Shadow maps on -> a faint blob stays as contact shading (ambient occlusion under the feet: the sun shadow alone leaves figures floating at noon)
     sync(renderer, sun) {
       this.init();
-      this.mat.visible = !(renderer && renderer.shadowMap.enabled && sun && sun.castShadow);
+      const real = !!(renderer && renderer.shadowMap.enabled && sun && sun.castShadow);
+      this.mat.visible = true;
+      this.mat.opacity = real ? 0.5 : 1;
     },
     // keep the disc flat on the ground while a figure pitches/rolls (flying, wall-run) or is airborne: h.blobDrop = metres to the ground
     _q: null,
@@ -7969,6 +7971,7 @@
       this.wallN = null;
       this.hist.length = 0;
       Cam.pos.set(0, 0, 0);
+      Game._pvOK = false;
     },
     mph() {
       const t = TIERS[this.tier()], st = this.stats();

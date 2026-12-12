@@ -21,8 +21,8 @@ const BlobShadow = {
     this.geo = new T.PlaneGeometry(1, 1); this.geo.rotateX(-Math.PI / 2);
   },
   make(h, scale) { this.init(); const m = new T.Mesh(this.geo, this.mat); m.userData.isBlob = true; m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1; m.frustumCulled = true; m.scale.setScalar(1.25 / scale); m.position.y = 0.07 / scale; h.blob = m; h.blobS = scale; return m; },
-  // shadow maps on -> hide the blobs (the real shadow does the job)
-  sync(renderer, sun) { this.init(); this.mat.visible = !(renderer && renderer.shadowMap.enabled && sun && sun.castShadow); },
+  // shadow maps off -> full-strength blob stands in for the shadow. Shadow maps on -> a faint blob stays as contact shading (ambient occlusion under the feet: the sun shadow alone leaves figures floating at noon)
+  sync(renderer, sun) { this.init(); const real = !!(renderer && renderer.shadowMap.enabled && sun && sun.castShadow); this.mat.visible = true; this.mat.opacity = real ? 0.5 : 1; },
   // keep the disc flat on the ground while a figure pitches/rolls (flying, wall-run) or is airborne: h.blobDrop = metres to the ground
   _q: null, _v: null,
   place(h) {

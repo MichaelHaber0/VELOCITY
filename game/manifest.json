@@ -1,23 +1,23 @@
 {
- "version": "20261212-6ed49082",
- "built": "2026-12-12T22:31:33Z",
+ "version": "20261212-3c6070b7",
+ "built": "2026-12-12T22:55:20Z",
  "shell": 1,
  "files": {
   "index.html": {
-   "sha256": "d6519a16d2c6a554096309bf0b659b65fc027606e2811ba062913cfe3bc4fbce",
-   "size": 22307
+   "sha256": "4489c4a5fe251dab95f59c8dfee53203e2cd2e7838e6d10743ecc9219c027aff",
+   "size": 22426
   },
   "vendor.js": {
    "sha256": "f2d8cb897694d21000da2cd7f985e4492ce671f26127a9ed4c9807a17b0e4365",
    "size": 25637730
   },
   "assets.pack.js": {
-   "sha256": "adebddaa6d69e0e41e1ce35e460566cafd356c0b018828751ac368044899179a",
-   "size": 27875913
+   "sha256": "8a91aea969d8cceca40a7579a03ee52a1f513838af9b4cb0aa33a9e989c398ff",
+   "size": 27879517
   },
   "game.js": {
-   "sha256": "13c5755475bc372d6c61f85694f34b33b39611ed4a795e22e12399a1c99e0a24",
-   "size": 2062334
+   "sha256": "3dbefd0193d9c445786bc15ccf4ad3f5bebbf889622116ab5ffa2e8e974f9617",
+   "size": 2062572
   }
  }
 }

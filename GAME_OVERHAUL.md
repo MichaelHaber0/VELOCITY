@@ -64,9 +64,12 @@ for assets we generate anyway. Cost: $0.
 * **Fixed (was an open defect):** renderer geometry used to grow linearly by ≈ 0.7 per interior entry (607 → 787 over 40 passes) because the figure-geometry `own` flag was shared between clones (`BufferGeometry.clone()` shares `userData`); fixed in `Parts.add`/`toyColored`, regression-tested with 12 simultaneous figures (`transitions.test.cjs`), 100-pass churn now flat. No 2-hour soak has been run.
 * The toy facade/stud shaders' cost on the target GT 710 is unmeasured; mitigation is Settings → Toy-brick style off, or the Low preset.
 
+## Operation Final Form (quality reconstruction) — started 2026-12-12
+The owner rated the visual quality **unacceptable**; the checklist score (55/100, `docs/RELEASE_REPORT.md`) agrees that the release standard is not met.
+Method: capture the real game (`tools/capture_quality.cjs` → `quality-review/baseline`), audit it (own + independent reviewer pass, 26/100), rank deficiencies in
+`QUALITY_DEFICIENCIES.md`, fix the worst first, re-capture into `quality-review/iterations/NN_*`, regression-test, repeat.
+Done so far: hair parts rebuilt as head-shaped caps (the default hero had a hole in the crown), relaxed idle arms, faint contact shading kept under figures when
+shadow maps are on, boss bar no longer overlaps the HUD, teleport resets motion-blur history. Everything else in the ranked list is still open.
+
 ## Next action (for session recovery)
-1. Merge the audio worktree branch (`worktree-agent-a6b4925b9080e82ff`), resolve `src/ui.js`/`src/game.js`/`src/player.js` conflicts, rebuild, run `npm test` + `pytest tests/audio`.
-2. Wire footsteps (`Snd.step`) from run phase + surface detection; brick audio hooks (`Snd.debris`, `Snd.brick`).
-3. Add Settings toggles: Toy style, Reduce effects.
-4. Regression: `node --test test/updater.test.mjs`, headless mission bot (25 missions), interiors, bosses.
-5. Package `npm run dist:win`, zip, deliver. Update `docs/RELEASE_REPORT.md`.
+See `NEXT_ACTION.md` (kept current; the older list that used to be here is obsolete — the audio merge and Settings toggles are done).

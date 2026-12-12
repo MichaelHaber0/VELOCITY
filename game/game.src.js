@@ -2574,7 +2574,7 @@ const Char = {
     { const y = h.group.rotation.y; let dy = a._yaw === undefined ? 0 : y - a._yaw; a._yaw = y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const rate = clamp(dy / Math.max(dt, 1e-3), -9, 9); a.turn = (a.turn || 0) + (rate - (a.turn || 0)) * Math.min(1, dt * 9); }
     // defaults (idle)
     const br = Math.sin(a.phase * 1.8) * 0.02;
-    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.1 + br * 2; T0.aLsz = 0.13; T0.aRsx = 0.06 - br * 2; T0.aRsz = -0.13; T0.aLe = -0.38 - br * 3; T0.aRe = -0.46 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
+    T0.pelvisX = 0; T0.spineX = br; T0.spineY = 0; T0.headX = -br; T0.aLsx = 0.04 + br * 2; T0.aLsz = 0.05; T0.aRsx = 0.02 - br * 2; T0.aRsz = -0.05; T0.aLe = -0.16 - br * 3; T0.aRe = -0.2 + br * 3; T0.spineZ = Math.sin(a.phase * 0.55) * 0.022; T0.headY = Math.sin(a.phase * 0.37) * 0.12; T0.lLh = 0; T0.lRh = 0; T0.lLk = 0; T0.lRk = 0; T0.aLsy = 0; T0.aRsy = 0;
     if (a.fight && mode === 'idle') { T0.aLsx = -1.1; T0.aRsx = -1.0; T0.aLsz = 0.2; T0.aRsz = -0.2; T0.aLe = -1.7; T0.aRe = -1.8; T0.lLh = -0.35; T0.lRh = 0.35; T0.lLk = 0.4; T0.lRk = 0.4; T0.spineX = 0.18; rootY = -0.06; }
     if (mode === 'run' || mode === 'walk') {
       const run = mode === 'run', n = a.spdN, sprint = h.hero && n > 0.55; const amp = run ? 0.55 + n * 0.6 : 0.35;
@@ -2676,8 +2676,8 @@ const BlobShadow = {
     this.geo = new T.PlaneGeometry(1, 1); this.geo.rotateX(-Math.PI / 2);
   },
   make(h, scale) { this.init(); const m = new T.Mesh(this.geo, this.mat); m.userData.isBlob = true; m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1; m.frustumCulled = true; m.scale.setScalar(1.25 / scale); m.position.y = 0.07 / scale; h.blob = m; h.blobS = scale; return m; },
-  // shadow maps on -> hide the blobs (the real shadow does the job)
-  sync(renderer, sun) { this.init(); this.mat.visible = !(renderer && renderer.shadowMap.enabled && sun && sun.castShadow); },
+  // shadow maps off -> full-strength blob stands in for the shadow. Shadow maps on -> a faint blob stays as contact shading (ambient occlusion under the feet: the sun shadow alone leaves figures floating at noon)
+  sync(renderer, sun) { this.init(); const real = !!(renderer && renderer.shadowMap.enabled && sun && sun.castShadow); this.mat.visible = true; this.mat.opacity = real ? 0.5 : 1; },
   // keep the disc flat on the ground while a figure pitches/rolls (flying, wall-run) or is airborne: h.blobDrop = metres to the ground
   _q: null, _v: null,
   place(h) {
@@ -2923,7 +2923,7 @@ const Player = {
     Snd.step(this.surfaceKind(), spdN > 0.55 ? 'sprint' : spdN > 0.12 ? 'run' : 'walk', null, clamp(0.35 + spdN * 0.65, 0.3, 1));
   },
   setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); Bricks.reassemble(this.pos, v ? G.prog.app.c1 : G.prog.app.outfitCol, 22, 0.8, 1.0); } },
-  teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); },
+  teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); Game._pvOK = false; /* camera cut: no motion-blur smear from the old position */ },
   mph() { const t = TIERS[this.tier()], st = this.stats(); if (t.mph === 0) return 0.2 + 0.79 * clamp(this.speed / st.cap, 0, 1.2); return t.mph * (this.speed / st.cap); },
   speedLabel() { const t = TIERS[this.tier()]; const m = this.mph(); if (t.mph === 0) return { v: (m * 100).toFixed(1), u: '% c' }; if (m >= 767) return { v: (m / 767).toFixed(m / 767 < 10 ? 1 : 0), u: 'MACH' }; return { v: Math.round(m), u: 'MPH' }; },
   // ------------------------------------------------------------------
