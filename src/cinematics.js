@@ -17,7 +17,7 @@ const Cinema = {
     this.dom(); try { Object.assign(this.seen, JSON.parse(localStorage.getItem('velocity.cine') || '{}')); } catch (e) { }
     const mins = (l) => Math.floor(l / 60) + ':' + String(Math.round(l % 60)).padStart(2, '0'); const tot = this.defs.reduce((a, d) => a + d.len, 0);
     const rows = this.defs.map((d, i) => `<div class="slot" data-id="${d.id}"><b>${String(i + 1).padStart(2, '0')}</b><span>${d.title}${this.seen[d.id] ? ' ✓' : ''}</span><small>${d.desc} · ${mins(d.len)}</small></div>`).join('');
-    UI.sub = 1; const o = UI.panelOpen(fromPause ? 'paused' : 'menu', `<div class="pbox wide"><h2>CINEMATICS</h2><p style="color:#9bd;margin:-6px 0 12px;font-size:13px">Scripted set-pieces performed live by the hero in the real game — every sprint, wall-run and power is the actual mechanic. ENTER skips a scene, ESC leaves the reel.</p><button data-a="all" class="big"><b>▶ PLAY ALL</b><small>${this.defs.length} scenes · ${mins(tot)} total</small></button>${rows}<button data-a="back">Back</button></div>`, 'dark');
+    UI.sub = 1; const o = UI.panelOpen(fromPause ? 'paused' : 'menu', `<div class="pbox wide gallery"><h2>CINEMATICS</h2><p style="color:#9bd;margin:-6px 0 12px;font-size:13px">Choose a scene or play the full reel. Press Enter to skip and Esc to exit.</p><button data-a="all" class="big"><b>▶ PLAY ALL</b><small>${this.defs.length} scenes · ${mins(tot)} total</small></button>${rows}<button data-a="back">Back</button></div>`, 'dark');
     if (!fromPause) G.state = 'menu';
     o.onclick = (e) => { const r = e.target.closest('.slot'); const a = e.target.closest('button') && e.target.closest('button').dataset.a; const back = () => this.gallery(fromPause);
       if (r) { UI.closePanels(); G.state = fromPause ? 'paused' : 'menu'; this.reelQ = []; if (!this.play(r.dataset.id, { done: back })) back(); }
@@ -27,21 +27,8 @@ const Cinema = {
   // ---------------------------------------------------------------- DOM
   dom() {
     if (this.el) return;
-    const st = document.createElement('style');
-    st.textContent = `#cine{position:fixed;inset:0;pointer-events:none;z-index:60;font-family:'Segoe UI',Arial,sans-serif;display:none}
-#cine .cn-title{position:absolute;left:7vw;bottom:19vh;color:#fff;opacity:0;transition:opacity .8s;text-shadow:0 2px 18px #000}
-#cine .cn-title small{display:block;letter-spacing:.42em;font-size:12px;color:#7fdcff;margin-bottom:6px}
-#cine .cn-title b{display:block;font-size:44px;letter-spacing:.12em;font-weight:800;font-style:italic}
-#cine .cn-title i{display:block;font-style:normal;font-size:15px;opacity:.8;margin-top:6px;letter-spacing:.05em}
-#cine .cn-cap{position:absolute;left:0;right:0;bottom:12.5vh;text-align:center;color:#fff;font-size:21px;text-shadow:0 2px 10px #000,0 0 3px #000;padding:0 14vw;opacity:0;transition:opacity .35s}
-#cine .cn-cap b{margin-right:8px}
-#cine .cn-hint{position:absolute;right:20px;bottom:calc(10vh + 6px);color:#cdd;font-size:12px;letter-spacing:.14em;opacity:.7}
-#cine .cn-bar{position:absolute;left:0;right:0;bottom:9.5vh;height:3px;background:rgba(255,255,255,.12)}
-#cine .cn-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3fd0ff,#fff)}
-#cine .cn-end{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .5s}`;
-    document.head.appendChild(st);
     const d = document.createElement('div'); d.id = 'cine';
-    d.innerHTML = '<div class="cn-end"></div><div class="cn-title"></div><div class="cn-cap"></div><div class="cn-hint">ENTER — SKIP SCENE · ESC — EXIT</div><div class="cn-bar"><i></i></div>';
+    d.innerHTML = '<div class="cn-end"></div><div class="cn-title"></div><div class="cn-cap"></div><div class="cn-hint">ENTER  /  SKIP　 ESC  /  EXIT</div><div class="cn-bar"><i></i></div>';
     document.body.appendChild(d); this.el = d;
     this.eTitle = d.querySelector('.cn-title'); this.eCap = d.querySelector('.cn-cap'); this.eBar = d.querySelector('.cn-bar i'); this.eEnd = d.querySelector('.cn-end');
     window.addEventListener('keydown', (e) => { if (!this.active) return; if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); if (e.code === 'Escape') this.reelQ = []; this.stop(true); } });
@@ -53,7 +40,9 @@ const Cinema = {
     const P = Player, p = G.prog;
     this.mode = o.mode || (G.state === 'menu' ? 'menu' : 'game'); this.done = o.done || null;
     if (this.mode === 'menu' && Prog.latestSlot() >= 0) { const sv = Prog.read(Prog.latestSlot()); if (sv && sv.prog && sv.prog.app) p.app = Object.assign({}, DEFAULT_APP, sv.prog.app); }
+    this.lastShot = null;
     this.snap = {
+      lightPos: World.playerLight.position.clone(), lightCol: World.playerLight.color.clone(), lightPower: World.playerLight.intensity,
       state: G.state, pos: P.pos.clone(), yaw: P.yaw, hero: P.hero, hp: P.hp, en: P.en, tier: p.tier, skills: p.skills, abilities: p.abilities, suit: p.flags.suit,
       hour: World.hour, rate: World.timeRate, weather: World.weather, tw: World.targetWeather, fp: Cam.fp, vis: P.hum.group.visible, foes: G.enemies.slice(), stats: JSON.stringify(G.stats),
       xp: p.xp, level: p.level, sp: p.sp, boss: G.boss, music: Snd.curTheme, hudHidden: UI.hud.classList.contains('hidden'), thr: P.throttle, lock: P.locked, storm: World.stormLock, cars: G.cars.length,
@@ -72,7 +61,7 @@ const Cinema = {
     P.teleport(new V3(s.x, y, s.z), s.yaw); P.hist.length = 0; Cam.yaw = s.yaw; Cam.override = null; P.hum.group.position.copy(P.pos);
     if (d.clearTraffic) this.clearCars(); for (const n of G.npcs.slice()) if (n.pos.distanceTo(P.pos) < 30) n.pos.y -= 0; // pedestrians near the stage stay
     d.script(c); c.events.sort((a, b) => a.t - b.t); this.len = c.len;
-    this.eEnd.style.transition = 'none'; this.eEnd.style.opacity = 1; this.el.style.display = 'block'; void this.eEnd.offsetWidth; this.eEnd.style.transition = 'opacity .6s'; this.eEnd.style.opacity = 0;
+    this.eEnd.style.transition = 'none'; this.eEnd.style.opacity = 1; this.el.style.display = 'block'; void this.eEnd.offsetWidth; this.eEnd.style.transition = 'opacity .44s'; this.eEnd.style.opacity = 0;
     this.eTitle.innerHTML = `<small>CINEMATIC ${String(this.defs.indexOf(d) + 1).padStart(2, '0')}</small><b>${d.title.toUpperCase()}</b><i>${d.desc}</i>`; this.eTitle.style.opacity = 1;
     this.seen[id] = 1; try { localStorage.setItem('velocity.cine', JSON.stringify(this.seen)); } catch (e) { }
     return true;
@@ -114,6 +103,63 @@ const Cinema = {
     return c;
   },
   // ---------------------------------------------------------------- per-frame
+  ray: new V3(), eye: new V3(), key: new V3(),
+  blocksLens(box) { return box.kind === 'bld' || box.kind === 'prop' || box.kind === 'rail'; },
+  frame(sp,shot,time) {
+    const pos = sp.pos, look = sp.look, cam = Cam, dt = this.c.rdt;
+    const cut = this.lastShot !== shot;
+    if (cut) { this.lastShot = shot; Game._pvOK = false; }
+    if (!sp.free) {
+      pos.y = Math.max(groundHeight(pos.x,pos.z)+.37,pos.y);
+      // Pull the lens in along the viewing axis before a wall crosses it.
+      // Phasing intentionally carries the subject through an opaque building.
+      const dir = this.ray.subVectors(pos,look), len = dir.length();
+      if (len > .1 && Player.phaseT <= 0) {
+        dir.divideScalar(len);
+        const hit = Col.ray(look.x,look.y,look.z,dir.x,dir.y,dir.z,len+.24,this.blocksLens);
+        const safe = hit > .42 ? Math.min(len,hit-.24) : len;
+        const st = shot.st;
+        st.arm = cut || st.arm == null || safe < st.arm ? safe : damp(st.arm,safe,10,dt);
+        if (st.arm < len) pos.copy(look).addScaledVector(dir,st.arm);
+      }
+      if (sp.follow) {
+        // A fast runner can overtake a lagged dolly within one frame.
+        const eye = this.eye.copy(Player.pos);
+        eye.y += 1.17;
+        const distance = eye.distanceTo(pos);
+        if (distance < 2.7) {
+          dir.subVectors(pos,eye);
+          if (distance < .1) dir.set(.35,.1,1);
+          dir.normalize(); pos.copy(eye).addScaledVector(dir,2.7);
+          pos.y = Math.max(pos.y,eye.y-.82);
+        }
+        const miss = look.distanceTo(eye), max = .31*Math.max(2.7,distance);
+        if (miss > max) look.lerp(eye,1-max/miss);
+      }
+    }
+    if (sp.shake && Settings.shake && !Settings.reduceFx) {
+      const k = sp.shake * Settings.shake * .58;
+      pos.x += Math.sin(time*41.3)*k; pos.y += Math.sin(time*37.1+1)*k; pos.z += Math.sin(time*29.7+2)*k;
+    }
+    cam.fovT = sp.fov || 60;
+    if (cut) cam.fov = cam.fovT;
+    cam.override = sp;
+    const close = !Game.perfLight && Settings.quality !== 'low' && !Settings.reduceFx && cam.fovT < 55 && pos.distanceToSquared(look) < 110;
+    if (this.focus !== close) { this.el.classList.toggle('focus',close); this.focus = close; }
+  },
+  // Re-aim the existing suit light after World.update has placed it inside
+  // the character. No extra lights, scene-wide exposure edits or shadow maps.
+  stageLight() {
+    const light = World.playerLight, shot = Cam.override;
+    if (!light || !shot || Game.perfLight || Settings.quality === 'low') return;
+    const bossPortrait = G.boss && this.T < 6.5 && this.cur.id.startsWith('boss_');
+    const target = bossPortrait ? G.boss.pos : Player.pos;
+    const k = this.key.subVectors(shot.pos,target);
+    k.y = 0; k.normalize();
+    light.position.set(target.x+2*k.x+1.75*k.z,target.y+2.65,target.z+2*k.z-1.75*k.x);
+    light.color.set(0xd7eaff);
+    light.intensity = (this.cur.hour >= 19 || this.cur.hour < 6.5 ? 13 : 6) + Math.min(6,Player.speedN*6);
+  },
   update(dt, raw) {
     if (!this.active) return; const c = this.c, P = Player, d = this.cur; this.T += raw; const T = this.T;
     P.hp = P.maxHp; P.en = P.maxEn; P.downed = false; P.invuln = 0; if (P.mode === 'crash') { P.mode = 'normal'; P.crashT = 0; }
@@ -127,7 +173,7 @@ const Cinema = {
     let sh = null; for (const s of c.shots) if (T >= s.t0 && T < s.t1) sh = s; if (!sh && c.shots.length) { sh = c.shots[c.shots.length - 1]; if (T < sh.t0) sh = c.shots[0]; }
     if (sh) {
       const u = clamp((T - sh.t0) / Math.max(0.001, sh.t1 - sh.t0), 0, 1); let sp = null; try { sp = sh.fn(u, sh.st, c, raw, T - sh.t0); } catch (er) { console.error('cinema shot', er); }
-      if (sp) { const pos = sp.pos; const gy = groundHeight(pos.x, pos.z) + 0.35; if (pos.y < gy && !sp.free) pos.y = gy; if (sp.shake) { const k = sp.shake; pos.x += Math.sin(T * 41.3) * k; pos.y += Math.sin(T * 37.1 + 1) * k; pos.z += Math.sin(T * 29.7 + 2) * k; } Cam.override = { pos, look: sp.look, roll: sp.roll || 0 }; Cam.fovT = sp.fov || 60; }
+      if (sp) this.frame(sp,sh,T);
     }
     // captions
     let cur = null; for (const k of c.caps) if (T >= k.t && T < k.t + k.dur) cur = k;
@@ -147,6 +193,8 @@ const Cinema = {
     if (P.vision) { P.vision = false; } G.timeScale = 1; G.playerScale = 1; P.rewinding = 0; P.phaseT = 0; P.mode = 'normal'; G.rewindFx = 0; G.phaseTint = 0; G.frozenFx = 0; G.stasisFx = 0; Game.slowS = 1; Game.slowT = 0;
     p.xp = s.xp; p.level = s.level; p.sp = s.sp; p.tier = s.tier; p.skills = s.skills; p.abilities = s.abilities; p.flags.suit = s.suit; try { const st = JSON.parse(s.stats); for (const k of Object.keys(G.stats)) delete G.stats[k]; Object.assign(G.stats, st); } catch (e) { }
     Cam.override = null; Cam.lookOverride = null; Cam.fovT = null; Cam.fp = s.fp; World.timeRate = s.rate; World.setTime(s.hour); World.setWeather(s.weather, true); World.targetWeather = s.tw; World.stormLock = s.storm;
+    this.lastShot = null; Game._pvOK = false;
+    World.playerLight.position.copy(s.lightPos); World.playerLight.color.copy(s.lightCol); World.playerLight.intensity = s.lightPower;
     UI.cinema(false); this.el.style.display = 'none'; this.eEnd.style.opacity = 0; P.throttle = s.thr; P.locked = s.lock;
     if (this.mode === 'menu') { const dn = this.done; this.done = null; Game.menu(); dn && dn(); return; }
     P.setHero(s.hero, true); P.rebuild(); P.maxHp = 100 + (P.sk('c6') ? 25 : 0) + p.level * 3; P.maxEn = 100 + p.level * 2; P.hp = Math.min(s.hp, P.maxHp); P.en = Math.min(s.en, P.maxEn);
@@ -167,11 +215,11 @@ const Cn = {
   dolly(p0, p1, look, o = {}) { return (u) => { const k = o.ease === false ? u : Cn.ease(u); const a = Cn.tgt(p0), b = Cn.tgt(p1); return { pos: a.clone().lerp(b, k), look: look ? Cn.tgt(look).clone() : Cn.hp(1.2), fov: lerp(o.fov0 ?? o.fov ?? 55, o.fov1 ?? o.fov ?? 55, k), roll: lerp(o.roll0 || 0, o.roll1 || 0, k), shake: o.shake || 0 }; }; },
   orbit(target, r0, r1, h0, h1, a0, a1, o = {}) { return (u) => { const t = target ? Cn.tgt(target) : Cn.hp(0); const k = o.ease === false ? u : Cn.ease(u); const r = lerp(r0, r1, k), a = lerp(a0, a1, k), h = lerp(h0, h1, k); return { pos: new V3(t.x + Math.cos(a) * r, t.y + h, t.z + Math.sin(a) * r), look: o.look ? Cn.tgt(o.look).clone() : new V3(t.x, t.y + (o.lh ?? 1.3), t.z), fov: lerp(o.fov0 ?? o.fov ?? 55, o.fov1 ?? o.fov ?? 55, k), roll: o.roll || 0, shake: o.shake || 0 }; }; },
   // behind / beside / ahead of the hero, relative to where they are heading (smoothed so it never whips)
-  rel(back, side, h, o = {}) { return (u, st, c, dt) => { const hd = Cn.heading(); st.hd = st.hd ? st.hd.lerp(hd, 1 - Math.exp(-(o.turn ?? 3) * dt)).normalize() : hd.clone(); const d = st.hd; const right = new V3(-d.z, 0, d.x); const hp = Cn.hp(0); const want = hp.clone().addScaledVector(d, -back).addScaledVector(right, side); want.y = hp.y + h; if (!st.p) st.p = want.clone(); else st.p.lerp(want, 1 - Math.exp(-(o.lag ?? 9) * dt)); const look = hp.clone().addScaledVector(d, o.ahead ?? 4); look.y = hp.y + (o.lh ?? 1.2); const k = Cn.ease(u); return { pos: st.p.clone(), look, fov: lerp(o.fov0 ?? o.fov ?? 62, o.fov1 ?? o.fov ?? 62, k), roll: (o.roll || 0), shake: o.shake || 0 }; }; },
+  rel(back, side, h, o = {}) { return (u, st, c, dt) => { const hd = Cn.heading(); st.hd = st.hd ? st.hd.lerp(hd, 1 - Math.exp(-(o.turn ?? 3) * dt)).normalize() : hd.clone(); const d = st.hd; const right = new V3(-d.z, 0, d.x); const hp = Cn.hp(0); const want = hp.clone().addScaledVector(d, -back).addScaledVector(right, side); want.y = hp.y + h; if (!st.p) st.p = want.clone(); else st.p.lerp(want, 1 - Math.exp(-(o.lag ?? 9) * dt)); const look = hp.clone().addScaledVector(d, o.ahead ?? 4); look.y = hp.y + (o.lh ?? 1.2); const k = Cn.ease(u); return { pos: st.p.clone(), look, follow:true, fov: lerp(o.fov0 ?? o.fov ?? 62, o.fov1 ?? o.fov ?? 62, k), roll: (o.roll || 0), shake: o.shake || 0 }; }; },
   // fixed spot that just pans to follow the hero (a locked-off camera)
-  pan(pos, o = {}) { return (u, st, c, dt) => { const l = Cn.hp(o.lh ?? 1.3); st.l = st.l ? st.l.lerp(l, 1 - Math.exp(-(o.rate ?? 12) * dt)) : l.clone(); const k = Cn.ease(u); return { pos: Cn.tgt(pos).clone(), look: st.l.clone(), fov: lerp(o.fov0 ?? o.fov ?? 50, o.fov1 ?? o.fov ?? 50, k), roll: o.roll || 0, shake: o.shake || 0 }; }; },
+  pan(pos, o = {}) { return (u, st, c, dt) => { const l = Cn.hp(o.lh ?? 1.3); st.l = st.l ? st.l.lerp(l, 1 - Math.exp(-(o.rate ?? 12) * dt)) : l.clone(); const k = Cn.ease(u); return { pos: Cn.tgt(pos).clone(), look: st.l.clone(), follow:true, fov: lerp(o.fov0 ?? o.fov ?? 50, o.fov1 ?? o.fov ?? 50, k), roll: o.roll || 0, shake: o.shake || 0 }; }; },
   // midpoint framing of hero and a second subject
-  two(fn2, off, h, o = {}) { return (u, st, c, dt) => { const a = Cn.hp(1.1), b = Cn.tgt(fn2); if (!b) return Cn.rel(5, 1, 1.5)(u, st, c, dt); const mid = a.clone().add(b).multiplyScalar(0.5); const d = b.clone().sub(a).setY(0); const dl = Math.max(1, d.length()); d.divideScalar(dl); const n = new V3(-d.z, 0, d.x).multiplyScalar(o.flip ? -1 : 1); const want = mid.clone().addScaledVector(n, off * 0.7 + dl * 0.32); want.y = mid.y + h; if (!st.p) st.p = want.clone(); else st.p.lerp(want, 1 - Math.exp(-4 * dt)); st.m = st.m ? st.m.lerp(mid, 1 - Math.exp(-8 * dt)) : mid.clone(); return { pos: st.p.clone(), look: st.m.clone(), fov: o.fov ?? 55, roll: 0, shake: o.shake || 0 }; }; },
+  two(fn2, off, h, o = {}) { return (u, st, c, dt) => { const a = Cn.hp(1.1), b = Cn.tgt(fn2); if (!b) return Cn.rel(5, 1, 1.5)(u, st, c, dt); const mid = a.clone().add(b).multiplyScalar(0.5); const d = b.clone().sub(a).setY(0); const dl = Math.max(1, d.length()); d.divideScalar(dl); const n = new V3(-d.z, 0, d.x).multiplyScalar(o.flip ? -1 : 1); const want = mid.clone().addScaledVector(n, off * 0.76 + dl * 0.6); want.y = mid.y + h; if (!st.p) st.p = want.clone(); else st.p.lerp(want, 1 - Math.exp(-4 * dt)); st.m = st.m ? st.m.lerp(mid, 1 - Math.exp(-8 * dt)) : mid.clone(); return { pos: st.p.clone(), look: st.m.clone(), fov: o.fov ?? 55, roll: 0, shake: o.shake || 0 }; }; },
 };
 // stage-space helper: build positions from an origin, a forward direction and a right vector
 const stageFrame = (x, z, yaw) => { const f = new V3(-Math.sin(yaw), 0, -Math.cos(yaw)), r = new V3(-f.z, 0, f.x); return { o: new V3(x, groundHeight(x, z), z), f, r, at(F, R, H = 0) { const p = this.o.clone().addScaledVector(f, F).addScaledVector(r, R); p.y = groundHeight(p.x, p.z) + H; return p; } }; };
