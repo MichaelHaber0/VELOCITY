@@ -4,6 +4,27 @@
 // ============================================================================
 const el = (tag, cls, html, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; if (parent) parent.appendChild(e); return e; };
 const keyName = (c) => (c || '').replace('Key', '').replace('Digit', '').replace('Arrow', '↑↓←→'.charAt(0) ? '' : '').replace('Left', 'L ').replace('Right', 'R ').replace('Control', 'Ctrl').replace('Space', 'Space').trim();
+// Small original line icons. Paths are static and decorative, with the normal button
+// text remaining the accessible name, hit target and controller navigation anchor.
+const UI_GLYPHS = {
+  play: 'M6 3L20 12 6 21Z', new: 'M12 4V20M4 12H20', cont: 'M5 5L12 12 5 19M13 5L20 12 13 19',
+  load: 'M3 6V20H20V8H11L9 5H3ZM4 12H19', custom: 'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21V18Q4 14 12 14T20 18V21Z',
+  cine: 'M3 5H21V19H3ZM3 10H21M9 5L6 10M15 5L12 10M21 5L18 10',
+  settings: 'M3 6H7M11 6H21M3 12H14M18 12H21M3 18H6M10 18H21M8 4H10V8H8ZM15 10H17V14H15ZM7 16H9V20H7Z',
+  controls: 'M7 6H17Q20 6 21 13L22 17Q22 21 18 18L15 15H9L6 18Q2 21 2 17L3 13Q4 6 7 6ZM6 11H10M8 9V13M15 12H15.2M18 10H18.2',
+  credits: 'M12 3L15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z',
+  update: 'M12 3V15M7 10L12 15 17 10M4 16V20H20V16',
+  quit: 'M12 2V11M7 5A9 9 0 1 0 17 5',
+  skills: 'M9 3H15V9H9ZM12 9V12M5 15V12H19V15M2 15H8V21H2ZM16 15H22V21H16Z',
+  journal: 'M5 3H20V21H5ZM3 7H7M3 12H7M3 17H7M11 8H16M11 12H16',
+  map: 'M3 6L9 3 15 6 21 3V18L15 21 9 18 3 21ZM9 4V18M15 6V20',
+  save: 'M3 3H17L21 7V21H3ZM8 3V9H16V3M8 21V14H16V21',
+  suit: 'M3 5L9 3Q12 9 15 3L21 5V12L18 11V21H6V11L3 12Z',
+};
+function uiAction(id, title, disabled = false) {
+  const path = UI_GLYPHS[id === 'resume' ? 'play' : id];
+  return `<button data-a="${id}" ${disabled ? 'disabled' : ''}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${title}</button>`;
+}
 const UI = {
   root: null, hud: null, el: {}, toasts: [], mapImg: null, mapView: { x: 0, z: 0, zoom: 1, drag: false }, panel: null, fadeEl: null, dlg: null, newsQ: [], hudOn: false, menuOn: false, zoneT: 0, lastPrompt: null, wpDist: 0, timerEl: null,
   init() {
@@ -13,7 +34,7 @@ const UI = {
       <div class="hp-box"><div class="nameline"><b id="h-name">VELOCITY</b><span id="h-lvl">LV 1</span></div>
         <div class="bar hp"><i id="h-hp"></i><em class="bl">HEALTH</em><em id="h-hpt"></em></div><div class="bar en"><i id="h-en"></i><em class="bl">ENERGY</em></div><div class="bar xp"><i id="h-xp"></i><em class="bl">XP</em></div>
         <div class="tierline" id="h-tier"></div></div>
-      <div class="mm-box"><canvas id="mm" width="220" height="220"></canvas><div class="zone" id="h-zone"></div><div class="clock" id="h-clock"></div></div>
+      <div class="mm-box"><canvas id="mm" width="440" height="440"></canvas><div class="mm-info"><div class="zone" id="h-zone"></div><div class="clock" id="h-clock"></div></div></div>
       <div class="obj" id="h-obj"><div class="ot" id="h-ot"></div><div class="od" id="h-od"></div></div>
       <div class="spd"><div class="sv" id="h-sv">0</div><div class="su" id="h-su">MPH</div><div class="sth"><i id="h-th"></i></div></div>
       <div class="abil" id="h-abil"></div><div class="prompt hidden" id="h-prompt"></div><div class="feed" id="h-feed"></div>
@@ -23,6 +44,7 @@ const UI = {
     this.click = el('div', 'clickplay hidden', '<div>CLICK TO CONTROL</div><small>ESC to pause · Hold the mouse inside the window for look control</small>', R); this.click.onclick = () => { Input.lock(); this.click.classList.add('hidden'); };
     this.ov = el('div', 'overlay hidden', '', R); this.menuEl = el('div', 'menu hidden', '', R);
     for (const id of ['h-name', 'h-lvl', 'h-hp', 'h-hpt', 'h-en', 'h-xp', 'h-tier', 'h-zone', 'h-clock', 'h-ot', 'h-od', 'h-sv', 'h-su', 'h-th', 'h-abil', 'h-prompt', 'h-feed', 'h-boss', 'h-bn', 'h-bhp', 'h-bph', 'h-timer', 'h-rep', 'h-xh']) this.el[id] = $('#' + id);
+    this.setupCues();
     this.mm = $('#mm').getContext('2d'); this.buildMapImage(); this.buildAbilBar();
     document.addEventListener('contextmenu', (e) => e.preventDefault()); window.addEventListener('keydown', (e) => { if (G.state === 'cutscene' || this.dlgOn) { if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') && this.dlgOn) { e.preventDefault(); this.dlgNext(); } } });
     window.addEventListener('mousedown', () => { if (this.dlgOn && G.state === 'cutscene') this.dlgNext(); });
@@ -44,13 +66,64 @@ const UI = {
   xpBar() { const p = G.prog; this.el['h-xp'].style.width = clamp(p.xp / Prog.need(p.level) * 100, 0, 100) + '%'; this.el['h-lvl'].textContent = 'LV ' + p.level + (p.sp > 0 ? ' · ' + p.sp + ' SP' : ''); },
   showHud(on) { this.hudOn = on; this.hud.classList.toggle('hidden', !on); if (on) { this.xpBar(); this.buildAbilBar(); } },
   clickToPlay(on) { this.click.classList.toggle('hidden', !on || /^(menu|creator)$/.test(G.state)); },
+  // Project an existing melee target. This cue never acquires a gameplay lock,
+  // changes aim, spends an attack or exposes foes through walls.
+  setupCues() {
+    this.projected = new V3(); this.cueRay = new V3(); this.cueTimer = 0;
+    this.target = el('div','lock-cue hidden','<i></i><b></b>',this.hud);
+    this.alerts = Array.from({length:8}, () => el('div','wind-cue hidden','<b>!</b>',this.hud));
+    this.hpPlate = this.hud.querySelector('.hp-box');
+  },
+  projectCue(e, height, node) {
+    const p = this.projected.copy(e.pos); p.y += height*(e.def.scale || 1);
+    const c = G.camera.position, ray = this.cueRay.subVectors(p,c), len = ray.length();
+    if (len < .2 || len > 43) return false;
+    p.project(G.camera);
+    if (p.z > 1 || p.z < -1 || Math.abs(p.x) > .94 || Math.abs(p.y) > .9) return false;
+    ray.multiplyScalar(1/len);
+    if (Col.ray(c.x,c.y,c.z,ray.x,ray.y,ray.z,len-.3) >= 0) return false;
+    node.style.left = (50+50*p.x)+'%'; node.style.top = (50-50*p.y)+'%';
+    node.classList.remove('hidden'); return true;
+  },
+  updateCues(dt) {
+    const active = G.state === 'play' && !Cam.override && !Cam.lookOverride;
+    const combat = active && G.enemies.length;
+    let target = false, count = 0;
+    this.hpPlate.classList.toggle('hurt',!!(active && Settings.flashing && !Settings.reduceFx && G.hurtFlash > .6));
+    if (combat) {
+      G.camera.updateMatrixWorld();
+      this.cueTimer -= dt;
+      if (this.cueTimer <= 0) {
+        this.focusFoe = Player.hero ? Player.nearestFoe(14,.2) : null;
+        this.cueTimer = .06;
+      }
+      const f = this.focusFoe;
+      if (f && f.aware && !f.ko && !f.removed && this.projectCue(f,1.18,this.target)) {
+        target = true;
+        this.target.style.setProperty('--health',clamp(f.hp/f.maxHp,0,1));
+        this.target.classList.toggle('hit',!!(Settings.flashing && !Settings.reduceFx && f.flash > 0));
+      }
+      for (let i=0;i<G.enemies.length && count<this.alerts.length;i++) {
+        const e = G.enemies[i];
+        if (e.ko || e.removed || e.state !== 'windup' || e.stun > 0) continue;
+        const a = this.alerts[count];
+        if (!this.projectCue(e,2.22,a)) continue;
+        const phase = Settings.reduceFx ? 1 : clamp(e.t/(e.windT || .5),0,1);
+        a.style.setProperty('--wind',Math.round(phase*360)+'deg'); count++;
+      }
+    } else { this.focusFoe = null; this.cueTimer = 0; }
+    for (let i = count; i < (this.shownAlerts || 0); i++) this.alerts[i].classList.add('hidden');
+    this.shownAlerts = count;
+    this.target.classList.toggle('hidden',!target);
+    this.el['h-xh'].classList.toggle('hidden',!active || target);
+  },
   // ---------------- HUD update ----------------
   update(dt) {
     if (this.zoneT > 0) this.zoneT -= dt; const E = this.el; if (!this.hudOn) { if (this.menuOn) this.menuTick(dt); if (G.state === 'creator') this.creatorTick(dt); return; }
     const P = Player, p = G.prog; E['h-name'].textContent = P.hero ? (p.app.alias || 'VELOCITY').toUpperCase() : (p.app.name || '').toUpperCase(); E['h-hp'].style.width = clamp(P.hp / P.maxHp * 100, 0, 100) + '%'; E['h-hpt'].textContent = Math.ceil(P.hp); E['h-en'].style.width = clamp(P.en / P.maxEn * 100, 0, 100) + '%';
     const sl = P.speedLabel(); E['h-sv'].textContent = sl.v; E['h-su'].textContent = sl.u; E['h-th'].style.width = (P.throttle * 100) + '%'; E['h-tier'].textContent = TIERS[p.tier].name.toUpperCase() + ' · ' + Rep.tierName().toUpperCase(); E['h-sv'].style.color = P.speedN > 0.9 ? '#fff6a0' : '#fff';
     const hr = World.hour, hh = Math.floor(hr), mm = Math.floor((hr % 1) * 60); E['h-clock'].textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' · ' + (World.weather > 0.6 ? 'STORM' : World.weather > 0.25 ? 'RAIN' : 'CLEAR'); E['h-zone'].textContent = this.zoneName || this.currentZone();
-    E['h-xh'].classList.toggle('hidden', !(G.state === 'play' && !Cam.override && !Cam.lookOverride));
+    this.updateCues(dt);
     this.abilTick(); this.minimap(); if (G.state === 'play' && this.lastPrompt && G.state !== 'play') this.prompt(null);
     const wp = Missions.waypoint && Missions.waypoint(); if (wp) { this.wpDist = Math.hypot(wp.x - P.pos.x, wp.z - P.pos.z); E['h-od'].dataset.d = Math.round(this.wpDist) + ' m'; }
     E['h-rep'].textContent = ''; if (G.boss) this.bossBar(G.boss);
@@ -60,37 +133,143 @@ const UI = {
   abilTick() { const n = Object.keys(G.prog.abilities).filter((k) => !/^(wallrun|waterrun|speedpunch)$/.test(k)).length; if (!this.abilEls || Object.keys(this.abilEls).length !== n) this.buildAbilBar(); const CD = { lightning: 0.6, storm: 8, phase: 5, tornado: 12, clones: 8, mirage: 14, disarm: 6, rewind: 22, boom: 9, flash: 3, vortex: 12, trail: 15 }; for (const id in this.abilEls) { const d = this.abilEls[id]; const c = Player.cd[id] || 0; const on = id === 'vision' ? Player.vision : false; d.firstChild.style.height = (CD[id] ? clamp(c / CD[id], 0, 1) * 100 : 0) + '%'; d.classList.toggle('on', on); } },
   // ---------------- minimap / map ----------------
   buildMapImage() {
-    const S = 640, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); const W = 2900; const k = S / W; const img = g.createImageData(S, S); const col = { downtown: [60, 70, 96], old: [92, 74, 62], industrial: [70, 68, 62], harbor: [58, 74, 88], heights: [84, 92, 78], park: [40, 74, 46], horizon: [50, 78, 100], water: [18, 40, 70] };
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const wx = x / k - W / 2, wz = y / k - W / 2; let rgb; const bi = bidx(wx), bj = bidx(wz); const inRoad = Math.abs(((wx % 120) + 120) % 120 - 60) > 60 - 12 || Math.abs(((wz % 120) + 120) % 120 - 60) > 60 - 12; if (waterAt(wx, wz) && !onBridge(wx, wz)) rgb = col.water; else { const d = districtOf(bi, bj); rgb = col[d] || col.downtown; if (wx > PARK_RECT.x0 && wx < PARK_RECT.x1 && wz > PARK_RECT.z0 && wz < PARK_RECT.z1) rgb = col.park; } let m = inRoad && rgb !== col.water ? 1.9 : 1; const i = (y * S + x) * 4; img.data[i] = Math.min(255, rgb[0] * m * 0.9); img.data[i + 1] = Math.min(255, rgb[1] * m * 0.9); img.data[i + 2] = Math.min(255, rgb[2] * m * 0.9); img.data[i + 3] = 255; }
-    g.putImageData(img, 0, 0); this.mapImg = c; this.mapK = k; this.mapW = W;
+    // Render in world coordinates once. Use the actual occupied lots, not a
+    // second procedural layout. Big map and rotating scope share this image.
+    const S = 1024, W = 2900, k = S / W;
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d');
+    g.translate(S / 2, S / 2); g.scale(k, k);
+    g.fillStyle = '#137d9d'; g.fillRect(-W/2, -W/2, W, W);
+    const tones = { downtown: '#20334e', old: '#3e4057', harbor: '#2c4560', heights: '#2c5450', horizon: '#2b425e', industrial: '#514558' };
+    for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
+      const x = bc(i), z = bc(j), zone = districtOf(i, j);
+      if (zone === 'water') continue;
+      g.fillStyle = '#8daac2'; g.fillRect(x-60, z-60, BS+0.5, BS+0.5);
+      g.fillStyle = '#455f79'; g.fillRect(x-51, z-51, 102, 102);
+      g.fillStyle = tones[zone] || '#216553'; g.fillRect(x-48, z-48, 96, 96);
+    }
+    // Waterways, quays and the four working river crossings.
+    g.fillStyle = '#137d9d'; g.fillRect(RIVER.x0, -HALFW, RIVER.x1-RIVER.x0, HALFW*2);
+    g.strokeStyle = '#55c7db'; g.lineWidth = 3;
+    for (const x of [RIVER.x0,RIVER.x1]) { g.beginPath(); g.moveTo(x,-HALFW); g.lineTo(x,x===RIVER.x0?1200:360); g.stroke(); }
+    for (const z of BRIDGE_Z) {
+      g.fillStyle = '#21364a'; g.fillRect(840,z-16,120,32);
+      g.fillStyle = '#ffe3a4'; g.fillRect(840,z-10,120,20);
+    }
+    const r = PARK_RECT;
+    g.fillStyle = '#23795e'; g.fillRect(r.x0,r.z0,r.x1-r.x0,r.z1-r.z0);
+    // Reuse the tree placements already baked into the city's instance fields.
+    for (const field of City.tf || []) for (const trees of field.cells.values()) {
+      for (let i=0;i<trees.length;i+=6) {
+        const x=trees[i], z=trees[i+2];
+        if (x<=r.x0 || x>=r.x1 || z<=r.z0 || z>=r.z1) continue;
+        g.fillStyle = trees[i+3] > 1 ? '#175944' : '#358c63';
+        g.beginPath(); g.arc(x,z,6+trees[i+3]*2,0,TAU); g.fill();
+      }
+    }
+    g.lineWidth = 5; g.strokeStyle = '#68b88c';
+    g.strokeRect(r.x0+21,r.z0+21,r.x1-r.x0-42,r.z1-r.z0-42);
+    g.beginPath(); g.moveTo(r.x0,r.z1); g.lineTo(r.x1,r.z0); g.moveTo(r.x0,r.z0); g.lineTo(r.x1,r.z1); g.stroke();
+    g.beginPath(); g.ellipse(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz, 0, 0, TAU);
+    g.fillStyle = '#137d9d'; g.fill(); g.strokeStyle = '#6cdfce'; g.stroke();
+    for (const b of City.blds) {
+      if (b.y > 14 || b.w < 5 || b.d < 5) continue;
+      const x = b.x - b.w / 2, z = b.z - b.d / 2;
+      g.fillStyle = '#101f36'; g.fillRect(x+2, z+3, b.w, b.d);
+      g.fillStyle = b.h > 125 ? '#637fa0' : b.h > 58 ? '#526680' : '#455a73'; g.fillRect(x,z,b.w,b.d);
+      g.fillStyle = '#88a4bb'; g.fillRect(x,z,b.w,2);
+    }
+    const pl = World.pois.plaza;
+    if (pl) {
+      const x = bc(bidx(pl.pos.x)), z = bc(bidx(pl.pos.z));
+      g.fillStyle = '#445577'; g.fillRect(x-46,z-46,92,92);
+      g.strokeStyle = '#94b7ce'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(x-44,z-44); g.lineTo(x+44,z+44); g.moveTo(x-44,z+44); g.lineTo(x+44,z-44); g.stroke();
+      g.fillStyle = '#34b6cf'; g.beginPath(); g.arc(x,z,13,0,TAU); g.fill(); g.stroke();
+    }
+    if (City.railPath) {
+      g.strokeStyle = '#f8be5f'; g.lineWidth = 4; g.setLineDash([12,6]); g.beginPath();
+      for (const p of City.railPath) g.lineTo(p.x,p.z);
+      g.closePath(); g.stroke();
+    }
+    this.mapImg = c; this.mapK = k; this.mapW = W;
+    this.scopeCone = this.mm.createLinearGradient(0,0,0,-54);
+    this.scopeCone.addColorStop(0,'#ffe181cc'); this.scopeCone.addColorStop(1,'#ffe18100');
   },
-  // chamfered octagon path (replaces the plain circle frame) and the bolt player marker with a view cone
-  octPath(g, cx, cy, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; const x = cx + Math.cos(a) * r / Math.cos(Math.PI / 8), y = cy + Math.sin(a) * r / Math.cos(Math.PI / 8); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); },
   playerMark(g, k) {
-    g.save(); g.scale(k, k);
-    const cone = g.createLinearGradient(0, 0, 0, -46); cone.addColorStop(0, 'rgba(120,210,255,.55)'); cone.addColorStop(1, 'rgba(120,210,255,0)');
-    g.fillStyle = cone; g.beginPath(); g.moveTo(0, 0); g.lineTo(-20, -46); g.lineTo(20, -46); g.closePath(); g.fill();
-    g.shadowColor = 'rgba(90,200,255,.9)'; g.shadowBlur = 8; g.fillStyle = '#ffe24a'; g.strokeStyle = '#06101c'; g.lineWidth = 1.6; g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(3, -12); g.lineTo(-6, 1.5); g.lineTo(-1, 1.5); g.lineTo(-3.5, 12); g.lineTo(6.5, -2.5); g.lineTo(1, -2.5); g.closePath(); g.stroke(); g.fill();
+    g.save(); g.scale(k,k);
+    g.fillStyle = this.scopeCone; g.beginPath(); g.moveTo(0,0); g.lineTo(-27,-54); g.lineTo(27,-54); g.closePath(); g.fill();
+    g.lineJoin = 'round'; g.strokeStyle = '#06101c'; g.lineWidth = 3; g.fillStyle = '#ffdb37';
+    g.beginPath(); g.moveTo(0,-12); g.lineTo(9,9); g.lineTo(0,5); g.lineTo(-9,9); g.closePath(); g.stroke(); g.fill();
     g.restore();
   },
+  mapMark(x, z, color, r, shape, icon) {
+    const g = this.mm;
+    let dx = (x - Player.pos.x) * this.scopeScale, dz = (z - Player.pos.z) * this.scopeScale;
+    const dist = Math.hypot(dx,dz);
+    if (dist > 95) {
+      if (shape === 'o') return; // Keep the rim free for tracked goals and threats.
+      dx *= 95/dist; dz *= 95/dist;
+    }
+    g.fillStyle = g.strokeStyle = color; g.beginPath();
+    if (shape === 'd') {
+      g.moveTo(dx,dz-r); g.lineTo(dx+r,dz); g.lineTo(dx,dz+r); g.lineTo(dx-r,dz); g.closePath(); g.fill();
+    } else if (shape === 's') {
+      g.rect(dx-r,dz-r,2*r,2*r); g.fill(); g.strokeStyle = '#04131e'; g.lineWidth = 1.6; g.stroke();
+    } else if (shape === 'o') {
+      g.lineWidth = 2; g.arc(dx,dz,r,0,TAU); g.stroke();
+      if (icon) {
+        g.save(); g.translate(dx,dz); g.rotate(-Cam.yaw);
+        g.font = '900 10px Arial'; g.textAlign = 'center'; g.fillText(icon,0,3.4); g.restore();
+      }
+    } else {
+      g.arc(dx,dz,r,0,TAU); g.fill(); g.fillStyle = '#071225'; g.beginPath(); g.arc(dx,dz,r*.42,0,TAU); g.fill();
+    }
+  },
+  landmarkSymbols: { apartment: 'A', nexus: 'V', bank: '$', hospital: '+', clock: '◷', horizon: 'H', plaza: '★', docks: '⚓', bridge: '≈' },
   minimap() {
-    const g = this.mm, S = 220, P = Player, k = 1.15, yaw = Cam.yaw; g.clearRect(0, 0, S, S); g.save(); this.octPath(g, S / 2, S / 2, S / 2 - 3); g.clip(); g.fillStyle = '#05090f'; g.fillRect(0, 0, S, S);
-    g.translate(S / 2, S / 2); g.rotate(yaw); const sc = k * this.mapK * 1.0; const px = (P.pos.x + this.mapW / 2) * this.mapK, pz = (P.pos.z + this.mapW / 2) * this.mapK;
-    if (!G.interior) { g.save(); g.scale(k, k); g.drawImage(this.mapImg, -px, -pz); g.restore(); }
-    // markers differ by SHAPE as well as colour (checklist 25.8): enemy = diamond, point of interest = hollow ring, mission waypoint = disc with a dark core, own waypoint = square
-    const mark = (g2, x, y, c, r, shape) => {
-      g2.fillStyle = c; g2.strokeStyle = c; g2.beginPath();
-      if (shape === 'd') { g2.moveTo(x, y - r * 1.5); g2.lineTo(x + r * 1.5, y); g2.lineTo(x, y + r * 1.5); g2.lineTo(x - r * 1.5, y); g2.closePath(); g2.fill(); }
-      else if (shape === 's') { g2.rect(x - r, y - r, r * 2, r * 2); g2.fill(); g2.strokeStyle = '#000'; g2.lineWidth = 1; g2.stroke(); }
-      else if (shape === 'o') { g2.lineWidth = 1.6; g2.arc(x, y, r, 0, TAU); g2.stroke(); }
-      else { g2.arc(x, y, r, 0, TAU); g2.fill(); if (shape === 'm') { g2.fillStyle = '#000'; g2.beginPath(); g2.arc(x, y, r * 0.38, 0, TAU); g2.fill(); } }
-    };
-    const dot = (x, z, c, r = 3, shape = 'c') => { const dx = (x - P.pos.x) * this.mapK * k, dz = (z - P.pos.z) * this.mapK * k; if (dx * dx + dz * dz > 100 * 100) { const a = Math.atan2(dz, dx); mark(g, Math.cos(a) * 98, Math.sin(a) * 98, c, r, shape); return; } mark(g, dx, dz, c, r, shape); };
-    if (!G.interior) { for (const k2 in World.pois) { const o = World.pois[k2]; if (k2.startsWith('sub_')) continue; dot(o.pos.x, o.pos.z, '#7ad', 3, 'o'); } }
-    for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, '#f33', 3, 'd'); for (const w of (G.waypoints || [])) dot(w.pos.x, w.pos.z, w.color || '#ffd23a', 5, 'm');
-    if (G.userWP) dot(G.userWP.x, G.userWP.z, '#5f5', 4.5, 's'); g.restore(); g.save(); g.translate(S / 2, S / 2); g.rotate(Cam.fp ? 0 : yaw - P.yaw + Math.PI); this.playerMark(g, 1); g.restore();
-    g.strokeStyle = 'rgba(120,200,255,.75)'; g.lineWidth = 3; this.octPath(g, S / 2, S / 2, S / 2 - 3); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; this.octPath(g, S / 2, S / 2, S / 2 - 8); g.stroke();
+    const g = this.mm, P = Player, yaw = Cam.yaw;
+    g.setTransform(2,0,0,2,0,0); g.clearRect(0,0,220,220); g.save(); g.translate(110,110);
+    g.beginPath(); g.arc(0,0,108,0,TAU); g.clip(); g.fillStyle = '#0c2036'; g.fillRect(-110,-110,220,220);
+    g.rotate(yaw);
+    if (!G.interior) {
+      const sc = this.scopeScale = .38;
+      g.save(); g.scale(sc,sc);
+      g.drawImage(this.mapImg,-this.mapW/2-P.pos.x,-this.mapW/2-P.pos.z,this.mapW,this.mapW);
+      g.restore();
+      g.shadowColor = '#030b14'; g.shadowBlur = 5;
+      for (const key in World.pois) {
+        if (key.startsWith('sub_')) continue;
+        const o = World.pois[key], icon = this.landmarkSymbols[key];
+        this.mapMark(o.pos.x,o.pos.z,'#a9fbff',icon ? 8 : 4,'o',icon);
+      }
+    } else {
+      const room = Interiors.specs[G.interior];
+      if (room) {
+        const w = room.size[0], d = room.size[1], sc = this.scopeScale = 146 / Math.max(w,d);
+        if (this.mapRoom !== G.interior) { this.mapRoom = G.interior; this.mapOrigin = Interiors.origin(G.interior); }
+        g.save(); g.scale(sc,sc); g.translate(this.mapOrigin.x-P.pos.x,this.mapOrigin.z-P.pos.z);
+        g.fillStyle = '#304767'; g.fillRect(-w/2,-d/2,w,d); g.strokeStyle = '#94b5ce'; g.lineWidth = 2/sc;
+        g.strokeRect(-w/2,-d/2,w,d); g.fillStyle = '#ffd74a'; g.fillRect(room.entry[0]-1,room.entry[1]-.4,2,.8); g.restore();
+      }
+    }
+    g.shadowColor = '#050b17'; g.shadowBlur = 4;
+    for (let i = 0; i < G.enemies.length; i++) {
+      const e = G.enemies[i]; if (!e.ko && e.aware) this.mapMark(e.pos.x,e.pos.z,'#ff564c',5,'d');
+    }
+    if (G.waypoints) for (const w of G.waypoints) this.mapMark(w.pos.x,w.pos.z,w.color || '#ffd23a',6.5,'m');
+    if (G.userWP) this.mapMark(G.userWP.x,G.userWP.z,'#78ff9e',5.5,'s');
+    g.save(); g.rotate(Cam.fp ? -yaw : -P.yaw); this.playerMark(g,1); g.restore();
+    g.shadowBlur = 0; g.strokeStyle = '#d9f6ffc2'; g.lineWidth = 1.5;
+    g.beginPath();
+    for (let i=0;i<32;i++) {
+      const a = i*TAU/32, x = Math.sin(a), y = -Math.cos(a), r = i%8 ? 102 : 98;
+      g.moveTo(r*x,r*y); g.lineTo(106*x,106*y);
+    }
+    g.stroke(); g.translate(0,-94); g.rotate(-yaw);
+    g.fillStyle = '#08172e'; g.beginPath(); g.arc(0,0,10,0,TAU); g.fill();
+    g.fillStyle = '#fff'; g.font = '900 12px Arial'; g.textAlign = 'center'; g.fillText('N',0,4);
+    g.restore();
   },
   // ---------------- hotkeys ----------------
   hotkeys() {
@@ -105,8 +284,12 @@ const UI = {
   panelOpen(kind, html, cls = '') { Input.unlock(); G.state = kind; this.panel = kind; this.ov.className = 'overlay ' + cls; this.ov.innerHTML = html; this.click.classList.add('hidden'); return this.ov; },
   // ---------------- pause ----------------
   showPause(on) {
-    if (!on) return this.closePanels(); Input.unlock(); G.state = 'paused'; this.sub = null; const slots = [1, 2, 3];
-    const o = this.panelOpen('paused', `<div class="pbox"><h2>PAUSED</h2><div class="pbtns"><button data-a="resume">Resume</button><button data-a="skills">Skill Tree</button><button data-a="journal">Journal</button><button data-a="map">City Map</button><button data-a="save">Save Game</button><button data-a="load">Load Game</button><button data-a="suit">Costumes</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="quit">Quit to Menu</button></div></div>`, 'dark'); G.state = 'paused';
+    if (!on) return this.closePanels(); Input.unlock(); G.state = 'paused'; this.sub = null;
+    const o = this.panelOpen('paused', `<div class="pbox pause"><h2>PAUSED</h2><div class="pbtns">
+      ${uiAction('resume','Resume')}${uiAction('skills','Skill Tree')}${uiAction('journal','Journal')}${uiAction('map','City Map')}
+      ${uiAction('save','Save Game')}${uiAction('load','Load Game')}${uiAction('suit','Costumes')}${uiAction('cine','Cinematics')}
+      ${uiAction('settings','Settings')}${uiAction('controls','Controls')}${uiAction('quit','Quit to Menu')}
+    </div></div>`, 'dark');
     o.onclick = (e) => { const a = e.target.dataset.a; if (!a) return; Snd.sfx('ui'); if (a === 'resume') Game.resume(); else if (a === 'skills') this.openSkills(); else if (a === 'journal') this.openJournal(); else if (a === 'map') this.openMap(); else if (a === 'save') this.saveMenu(); else if (a === 'load') this.loadMenu(true); else if (a === 'suit') this.openCostumes(); else if (a === 'cine') Cinema.gallery(true); else if (a === 'settings') this.settingsMenu(() => this.showPause(true)); else if (a === 'controls') this.controlsMenu(() => this.showPause(true)); else if (a === 'quit') Game.quitToMenu(); };
   },
   saveMenu() { this.sub = 1; const rows = [1, 2, 3].map((i) => { const m = Prog.meta(i); return `<div class="slot" data-i="${i}"><b>SLOT ${i}</b>${m ? `<span>${m.name} — Lv ${m.level} — ${m.mission}</span><small>${new Date(m.ts).toLocaleString()} · ${Math.floor(m.playtime / 60)} min</small>` : '<span>Empty</span>'}</div>`; }).join(''); const o = this.panelOpen('paused', `<div class="pbox"><h2>SAVE GAME</h2>${rows}<button data-a="back">Back</button></div>`, 'dark'); o.onclick = (e) => { const s = e.target.closest('.slot'); if (s) { Prog.save(+s.dataset.i); this.saveMenu(); } else if (e.target.dataset.a === 'back') this.showPause(true); }; },
@@ -124,15 +307,15 @@ const UI = {
   },
   // ---------------- map ----------------
   openMap() {
-    const o = this.panelOpen('map', `<div class="mapwrap"><canvas id="bigmap"></canvas><div class="maplegend"><b>CITY MAP</b><span>Drag to pan · wheel to zoom · click to set a waypoint · M / Esc to close</span></div></div>`, 'dark'); const cv = $('#bigmap'); cv.width = innerWidth; cv.height = innerHeight; const g = cv.getContext('2d'); const V = this.mapView; V.x = Player.pos.x; V.z = Player.pos.z; V.zoom = 1;
-    const toS = (x, z) => [cv.width / 2 + (x - V.x) * this.mapK * V.zoom * 1.9, cv.height / 2 + (z - V.z) * this.mapK * V.zoom * 1.9];
-    const draw = () => { if (G.state !== 'map') return; g.fillStyle = '#04080e'; g.fillRect(0, 0, cv.width, cv.height); const s = this.mapK * V.zoom * 1.9; const [ox, oz] = toS(-this.mapW / 2, -this.mapW / 2); g.imageSmoothingEnabled = true; g.drawImage(this.mapImg, ox, oz, this.mapW * s, this.mapW * s);
+    const o = this.panelOpen('map', `<div class="mapwrap"><canvas id="bigmap"></canvas><div class="maplegend"><b>CITY MAP</b><span>Drag to pan · wheel to zoom · click to set a waypoint · M / Esc to close</span></div></div>`, 'dark'); const cv = $('#bigmap'); cv.width = innerWidth; cv.height = innerHeight; const g = cv.getContext('2d'); const V = this.mapView; V.x = Player.pos.x; V.z = Player.pos.z; V.zoom = 1; const baseScale = 1216 / this.mapW;
+    const toS = (x, z) => [cv.width / 2 + (x - V.x) * baseScale * V.zoom, cv.height / 2 + (z - V.z) * baseScale * V.zoom];
+    const draw = () => { if (G.state !== 'map') return; g.fillStyle = '#04080e'; g.fillRect(0, 0, cv.width, cv.height); const s = baseScale * V.zoom; const [ox, oz] = toS(-this.mapW / 2, -this.mapW / 2); g.imageSmoothingEnabled = true; g.drawImage(this.mapImg, ox, oz, this.mapW * s, this.mapW * s);
       g.font = '12px sans-serif'; g.textAlign = 'center'; if (!G.interior) { for (const k in World.pois) { const p = World.pois[k]; if (k.startsWith('sub_') && V.zoom < 1.3) continue; const [x, y] = toS(p.pos.x, p.pos.z); g.fillStyle = '#9df'; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.fillText(p.label, x, y - 9); } }
       g.font = 'bold 15px sans-serif'; g.fillStyle = 'rgba(255,255,255,.55)'; for (const k in DISTRICTS) { const d = DISTRICTS[k]; if (!d.c) continue; const [x, y] = toS(d.c[0], d.c[1]); g.fillText(d.name.toUpperCase(), x, y); }
       for (const w of (G.waypoints || [])) { const [x, y] = toS(w.pos.x, w.pos.z); g.fillStyle = w.color || '#ffd23a'; g.beginPath(); g.arc(x, y, 8, 0, TAU); g.fill(); g.fillStyle = '#000'; g.fillText('!', x, y + 4); }
       if (G.userWP) { const [x, y] = toS(G.userWP.x, G.userWP.z); g.fillStyle = '#5f5'; g.fillRect(x - 7, y - 7, 14, 14); g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
-      const [px, py] = toS(Player.pos.x, Player.pos.z); g.save(); g.translate(px, py); g.rotate(Cam.fp ? -Cam.yaw + Math.PI + Math.PI : -Player.yaw + Math.PI); this.playerMark(g, 1.25); g.restore(); requestAnimationFrame(draw); };
-    draw(); cv.onmousedown = (e) => { V.drag = true; V.moved = 0; V.lx = e.clientX; V.ly = e.clientY; }; cv.onmousemove = (e) => { if (V.drag) { V.x -= (e.clientX - V.lx) / (this.mapK * V.zoom * 1.9); V.z -= (e.clientY - V.ly) / (this.mapK * V.zoom * 1.9); V.moved += Math.abs(e.clientX - V.lx) + Math.abs(e.clientY - V.ly); V.lx = e.clientX; V.ly = e.clientY; } }; cv.onmouseup = (e) => { V.drag = false; if (V.moved < 5) { const s = this.mapK * V.zoom * 1.9; G.userWP = { x: V.x + (e.clientX - cv.width / 2) / s, z: V.z + (e.clientY - cv.height / 2) / s }; UI.toast('WAYPOINT SET', '', 'info'); } }; cv.onwheel = (e) => { e.preventDefault(); V.zoom = clamp(V.zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.5, 4); };
+      const [px, py] = toS(Player.pos.x, Player.pos.z); g.save(); g.translate(px, py); g.rotate(Cam.fp ? -Cam.yaw : -Player.yaw); this.playerMark(g, 1.25); g.restore(); requestAnimationFrame(draw); };
+    draw(); cv.onmousedown = (e) => { V.drag = true; V.moved = 0; V.lx = e.clientX; V.ly = e.clientY; }; cv.onmousemove = (e) => { if (V.drag) { V.x -= (e.clientX - V.lx) / (baseScale * V.zoom); V.z -= (e.clientY - V.ly) / (baseScale * V.zoom); V.moved += Math.abs(e.clientX - V.lx) + Math.abs(e.clientY - V.ly); V.lx = e.clientX; V.ly = e.clientY; } }; cv.onmouseup = (e) => { V.drag = false; if (V.moved < 5) { const s = baseScale * V.zoom; G.userWP = { x: V.x + (e.clientX - cv.width / 2) / s, z: V.z + (e.clientY - cv.height / 2) / s }; UI.toast('WAYPOINT SET', '', 'info'); } }; cv.onwheel = (e) => { e.preventDefault(); V.zoom = clamp(V.zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.5, 4); };
   },
   // ---------------- skills ----------------
   openSkills() { this.renderSkills(); },
@@ -158,7 +341,19 @@ const UI = {
   // ---------------- main menu ----------------
   showMenu() {
     this.menuOn = true; this.hudOn = false; this.hud.classList.add('hidden'); this.closePanels(); G.state = 'menu'; const has = Prog.latestSlot() >= 0;
-    this.menuEl.classList.remove('hidden'); this.menuEl.innerHTML = `<div class="logo"><small>A SUPER-SPEED OPEN WORLD</small><h1>VELOCITY</h1><h2>AFTER THE STRIKE</h2></div><div class="mbtns"><button class="play" data-a="play">▶ PLAY GAME</button><button data-a="new">New Game</button><button data-a="cont" ${has ? '' : 'disabled'}>Continue</button><button data-a="load">Load Game</button><button data-a="custom">Character Customization</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="credits">Credits</button><button data-a="update">Check for Updates</button><button data-a="quit">Quit</button></div><div class="mfoot">WASD move · Shift sprint · Space jump · Mouse look · LMB/RMB attack · full list under Controls</div>`;
+    const boot = $('#boot'); if (boot) boot.remove();
+    this.menuEl.classList.remove('hidden');
+    this.menuEl.innerHTML = `<div class="title-stack">
+      <h1><svg class="wordmark" role="img" aria-label="Velocity After the Strike"><use href="#velocity-logo"/></svg></h1>
+      <div class="mbtns">
+        ${uiAction('play', 'Play Game')}
+        ${uiAction('new', 'New Game')}${uiAction('cont', 'Continue', !has)}
+        ${uiAction('load', 'Load Game')}${uiAction('custom', 'Customize')}
+        ${uiAction('cine', 'Cinematics')}${uiAction('settings', 'Settings')}
+        ${uiAction('controls', 'Controls')}${uiAction('credits', 'Credits')}
+        ${uiAction('update', 'Check for Updates')}${uiAction('quit', 'Quit')}
+      </div>
+    </div>`;
     this.menuEl.onclick = (e) => { const a = e.target.dataset.a; if (!a || e.target.disabled) return; Snd.resume && Snd.resume(); Snd.sfx('ui'); if (a === 'play') { if (has) { this.hideMenu(); Game.loadGame(Prog.latestSlot()); } else { this.hideMenu(); Game.newGame(); } } else if (a === 'new') { this.hideMenu(); Game.newGame(); } else if (a === 'cont') { this.hideMenu(); Game.loadGame(Prog.latestSlot()); } else if (a === 'load') this.loadMenu(false); else if (a === 'custom') { this.hideMenu(); Game.startCreator('custom', () => { Game.menu(); }); } else if (a === 'settings') this.settingsMenu(() => { this.closePanels(); G.state = 'menu'; }); else if (a === 'controls') this.controlsMenu(() => { this.closePanels(); G.state = 'menu'; }); else if (a === 'credits') this.credits(false); else if (a === 'update') this.updatesMenu(); else if (a === 'cine') Cinema.gallery(false); else if (a === 'quit') { window.close(); } };
   },
   hideMenu() { this.menuOn = false; this.menuEl.classList.add('hidden'); },
