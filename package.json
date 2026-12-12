@@ -1,0 +1,45 @@
+{
+  "name": "velocity-after-the-strike",
+  "productName": "VELOCITY After the Strike",
+  "version": "1.0.0",
+  "description": "Open-world superhero speedster action-adventure RPG",
+  "main": "electron/main.js",
+  "author": "VELOCITY Studio",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:game": "node tools/build.mjs",
+    "start": "electron .",
+    "test": "node --test test/updater.test.mjs",
+    "test:audio": "python3 -m pytest -q tests/audio",
+    "test:electron": "xvfb-run -a node tools/electron_smoke.cjs",
+    "dist:win": "node tools/build.mjs && electron-builder --win --x64",
+    "test:browser": "node test/browser/assets.test.cjs && node test/browser/save.test.cjs && node test/browser/interiors.test.cjs && node test/browser/input.test.cjs && node test/browser/padnav.test.cjs && node test/browser/limiter.test.cjs && node test/browser/anim.test.cjs && node test/browser/footsteps.test.cjs && node test/browser/freeze.test.cjs && node test/browser/blob.test.cjs && node test/browser/access.test.cjs && node test/browser/hud_cues.test.cjs && node test/browser/resolution.test.cjs && node test/browser/settings_layout.test.cjs && node test/browser/bench.test.cjs && node test/browser/transitions.test.cjs && S0=0 S1=25 node test/browser/missions.test.cjs"
+  },
+  "build": {
+    "appId": "com.velocity.afterthestrike",
+    "productName": "VELOCITY After the Strike",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "game/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "signAndEditExecutable": false
+    },
+    "asar": true
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.2"
+  }
+}

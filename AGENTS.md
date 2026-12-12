@@ -1,0 +1,25 @@
+# Working on VELOCITY: After the Strike (for ChatGPT / Codex / Claude / humans)
+
+Edit **`src/*.js`**. `game/game.js` is generated: it concatenates `src/*.js` in the order listed in `src/order.txt` into one IIFE (shared scope).
+
+```bash
+npm ci
+node tools/build.mjs        # rebuilds game/game.js, game/vendor.js
+npm run dist:win            # optional: Windows build in dist/win-unpacked
+```
+
+Rules that avoid breaking the game:
+- All `src/` files share one scope; a syntax error only shows at runtime, so always run `node tools/build.mjs` and load `game/index.html` once.
+- Do not add city blocks/buildings without presetting `seed` and `ruinF` (the seeded city layout shifts and breaks mission points; see `src/city.js`).
+- Models come from Blender scripts in `tools/blender_*.py` packed into `game/assets.pack.js` by `tools/pack_default.sh`. Do not hand-edit `assets.pack.js`.
+- Every Blender-model use in code keeps a primitive fallback (`Assets.has('name') ? ... : old code`). Keep that pattern.
+- The city group's transforms are frozen after `City.generate()` (`City.freeze()`, `src/city.js`) to save per-frame CPU. Breakable props only toggle `.visible`, which is fine. If you move/rotate/scale anything under `City.group` after generation, call `City.thaw()` (adding a direct child of `City.group` is detected automatically). `test/browser/freeze.test.cjs` checks this.
+- Never claim a feature is finished unless it was actually run. The game has only been run in headless Chromium, not on real Windows hardware.
+
+Automation: pushes to any branch rebuild `game/game.js` automatically (workflow `build.yml`), so edits that only touch `src/` are fine. Pull requests and branch pushes are welcome; the maintainer's Claude session watches the pull request and merges edits.
+
+## In-game updater (players click "Check for Updates" in the main menu)
+- `electron/updater.js` downloads changed files from `game/` on GitHub (`main`, and the dev branch listed in `DEFAULT_REFS`), verifies SHA-256 against `game/manifest.json`, and stores them in the user data folder. The bundled copy is never touched; "Reset to built-in version" removes the download.
+- **After ANY change that should reach players: run `node tools/build.mjs` and commit `game/game.js`, `game/vendor.js`, `game/index.html`, `game/assets.pack.js` and `game/manifest.json` together, then push.** A stale manifest makes players' updates fail verification (the updater refuses them and changes nothing).
+- Changes to `electron/*` (main.js, preload.js, updater.js) cannot be delivered by the in-game updater: bump `SHELL` in `electron/updater.js` and `shell` in `tools/build.mjs` together; old installs will then say a new installer zip is needed.
+- Tests: `npm test` (fake server, corrupt/tamper/rollback cases). Real-Electron cycle test: see docs/UPDATER.md.
