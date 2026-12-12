@@ -131,42 +131,88 @@ const World = {
     // lights
     this.hemi = new T.HemisphereLight(0x9fc3ff, 0x2a2a30, 0.9); scene.add(this.hemi);
     this.sun = new T.DirectionalLight(0xfff2dd, 3); this.sun.castShadow = Settings.shadows; scene.add(this.sun); scene.add(this.sun.target);
-    const sc = this.sun.shadow.camera; sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 10; sc.far = 600; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6;
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -72; sc.right = sc.top = 72; sc.near = 5; sc.far = 530;
+    sc.updateProjectionMatrix();
+    this.sun.shadow.bias = -.000035; this.sun.shadow.normalBias = .026;
     this.playerLight = new T.PointLight(0x66ccff, 0, 18, 2); scene.add(this.playerLight);
     this.buildSky(); this.buildGround(); this.buildWater(); this.buildRain(); this.buildMountains();
-    this.pmrem = new T.PMREMGenerator(renderer); this.updateEnv(true);
+    this.pmrem = new T.PMREMGenerator(renderer); this.lightSky(camera);
     this.setQuality(Settings.quality);
   },
   buildSky() {
     const m = new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false,
-      uniforms: { uTop: { value: new C3(0.1, 0.3, 0.8) }, uHor: { value: new C3(0.6, 0.75, 0.95) }, uSun: { value: new V3(0, 1, 0) }, uNight: UNI.uNight, uTime: UNI.uTime, uCloud: { value: 0.3 }, uFlash: { value: 0 }, uSunCol: { value: new C3(1, 0.9, 0.7) }, uRuin: UNI.uRuin, uTint: UNI.uTint, uField: { value: 0 } },
-      vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_Position.z=gl_Position.w*0.99999; }',
-      fragmentShader: `varying vec3 vD; uniform vec3 uTop,uHor,uSun,uSunCol,uTint; uniform float uNight,uTime,uCloud,uFlash,uRuin,uField;
-      float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-      float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n2(p);p*=2.03;a*=.5;}return s;}
+      uniforms: {
+        uTop: { value: new C3() }, uHor: { value: new C3() }, uSun: { value: new V3(0, 1, 0) },
+        uSunCol: { value: new C3() }, uNight: UNI.uNight, uTime: UNI.uTime, uCloud: { value: 0 },
+        uFlash: { value: 0 }, uRuin: UNI.uRuin, uTint: UNI.uTint, uField: { value: 0 }, uProbe: { value: false },
+      },
+      vertexShader: `varying vec3 vD;
+        void main(){
+          vD=position;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          gl_Position.z=gl_Position.w*0.99999;
+        }`,
+      fragmentShader: `
+      varying vec3 vD;
+      uniform vec3 uTop,uHor,uSun,uSunCol,uTint;
+      uniform float uNight,uTime,uCloud,uFlash,uRuin,uField;
+      uniform bool uProbe;
+      float h21(vec2 p){ vec3 q=fract(p.xyx*vec3(.1031,.103,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      float noise2D(vec2 p){
+        vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);
+      }
+      float clouds(vec2 p){
+        float a=.52,s=0.;
+        for(int i=0;i<4;i++){ s+=a*noise2D(p); p=mat2(1.64,1.22,-1.22,1.64)*p; a*=.5; }
+        return s;
+      }
       void main(){
-        vec3 d=normalize(vD); float e=d.y; float t=pow(sat(1.-max(e,0.)),2.2);
-        vec3 col=mix(uTop,uHor,t);
-        float sd=max(dot(d,uSun),0.); col+=uSunCol*(pow(sd,900.)*6.+pow(sd,24.)*0.35+pow(sd,4.)*0.12)*(1.-uNight*0.8);
-        // moon
-        vec3 md=normalize(vec3(-uSun.x,abs(uSun.y)*0.6+0.35,-uSun.z)); float mm=max(dot(d,md),0.); col+=vec3(0.75,0.82,1.)*(smoothstep(0.9993,0.9997,mm)*1.5+pow(mm,60.)*0.1)*uNight;
-        // stars
-        if(e>0.){ vec2 sp=d.xz/(e+0.35)*140.; vec2 ip=floor(sp); float r=h21(ip); float s=step(0.985,r)*smoothstep(0.5,0.,length(fract(sp)-0.5)); col+=vec3(s)*uNight*(0.5+0.5*sin(uTime*2.+r*50.))*(0.8+uField*2.); }
-        // clouds
-        if(e>0.01){ vec2 cp=d.xz/(e+0.12)*1.3+vec2(uTime*0.01,uTime*0.004); float c=fbm(cp); c=smoothstep(0.55-uCloud*0.35,0.95-uCloud*0.2,c)*smoothstep(0.0,0.15,e);
-          vec3 cc=mix(vec3(1.),vec3(0.28,0.3,0.36),uCloud*0.9); cc*=mix(vec3(1.),uHor*1.5+0.2,0.35); cc=mix(cc,cc*0.15+uHor*0.2,uNight); cc+=uSunCol*pow(sd,6.)*0.4*(1.-uNight);
-          col=mix(col,cc,c*(0.5+uCloud*0.5)); }
-        col+=vec3(0.7,0.8,1.)*uFlash;
-        col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(1.1,0.6,0.5),uRuin*0.75);
-        col*=uTint;
-        gl_FragColor=vec4(col,1.);
-      }`.replace(/sat\(/g, 'clamp01('),
+        vec3 d=normalize(vD);
+        float e=max(d.y,0.), sd=max(dot(d,uSun),0.), clear=1.-uCloud;
+        vec3 col=mix(uTop,uHor,pow(1.-e,3.1));
+        float sun=(1.-smoothstep(.45,1.,uNight))*(.08+.92*clear);
+        col+=uSunCol*sun*(14.*smoothstep(.99952,.99986,sd)+1.9*pow(sd,340.)+.47*pow(sd,15.)+.16*pow(sd,3.));
+        float mm=max(dot(d,-uSun),0.);
+        col+=vec3(.62,.81,1.)*uNight*clear*(2.7*smoothstep(.99915,.9995,mm)+.22*pow(mm,68.));
+        if(e>.01){
+          if(uNight>.03 && !uProbe){
+            vec2 sp=d.xz/(e+.35)*160.; float r=h21(floor(sp));
+            float star=step(.985,r)*(1.-smoothstep(.04,.41,length(fract(sp)-.5)));
+            col+=star*uNight*clear*(.52+.23*sin(uTime*1.6+r*50.))*(.75+uField*2.);
+          }
+          vec2 cp=d.xz/(e+.12)*1.65+uTime*vec2(.012,.004);
+          float c=clouds(cp), cover=smoothstep(.5-.32*uCloud,.78-.23*uCloud,c);
+          vec3 light=mix(vec3(1.03,1.08,1.18),vec3(.29,.36,.46),uCloud);
+          light=mix(light*.58+uHor*.4,uHor*.46+uTop*.62,uNight);
+          float edge=cover*(1.-cover);
+          light+=(.52*pow(sd,6.)+.8*edge)*sun*uSunCol;
+          col=mix(col,light*(1.19-.55*c),cover*smoothstep(.01,.19,e)*(.78+.2*uCloud));
+        }
+        if(uProbe){
+          // A dark lower hemisphere and broken bright strips read as city reflections on curved plastic.
+          float az=atan(d.z,d.x+.000001)*3.81972;
+          float band=floor(az), seed=h21(vec2(band,4.));
+          float wall=1.-smoothstep(.10+.3*seed,.135+.3*seed,d.y);
+          float pane=smoothstep(.10,.15,fract(az))*(1.-smoothstep(.80,.86,fract(az)));
+          float bar=pane*smoothstep(.018,.22,d.y)*(1.-smoothstep(.25,.43,d.y));
+          vec3 bounce=mix(vec3(.125,.105,.097),vec3(.035,.053,.098),uNight);
+          vec3 strip=mix(vec3(.63,.83,1.),vec3(1.,.59,.24),step(.53,seed));
+          col=mix(col,bounce+bar*strip*(.10+1.05*step(.68,seed)),wall);
+          col+=vec3(.72,.88,1.)*smoothstep(.74,.81,abs(d.x))*(1.-smoothstep(.13,.21,abs(d.z)))*smoothstep(.24,.32,d.y)*3.6;
+        } else col+=vec3(.7,.8,1.)*uFlash;
+        col=mix(col,vec3(dot(col,vec3(.333)))*vec3(1.1,.6,.5),uRuin*.75);
+        gl_FragColor=vec4(col*uTint,1.);
+      }`,
     });
-    m.fragmentShader = 'float clamp01(float x){return clamp(x,0.,1.);}\n' + m.fragmentShader;
-    this.skyMesh = new T.Mesh(new T.SphereGeometry(1, 32, 16), m); this.skyMesh.scale.setScalar(4000); this.skyMesh.renderOrder = -10; this.skyMesh.frustumCulled = false; this.scene.add(this.skyMesh);
-    this.skyMat = m;
+    this.skyMesh = new T.Mesh(new T.SphereGeometry(1, 32, 16), m);
+    // Draw behind finished opaque geometry so its depth rejects hidden cloud fragments.
+    this.skyMesh.scale.setScalar(4000); this.skyMesh.renderOrder = 100; this.skyMesh.frustumCulled = false;
+    this.scene.add(this.skyMesh); this.skyMat = m;
+    this.envScene = new T.Scene();
+    const sky = new T.Mesh(this.skyMesh.geometry, m); sky.scale.setScalar(50); this.envScene.add(sky);
   },
   buildGround() {
     // block map data texture (32x32)
@@ -234,20 +280,102 @@ const World = {
   },
   interiorLit(on) { this.interiorGroup = on ? (G.interior || true) : null; },
   buildWater() {
-    const c = makeCanvas(256, 256, (g, w, h) => { const im = g.createImageData(w, h); const hf = new Float32Array(w * h); for (let o = 0; o < 4; o++) { const f = 2 << o, ph = Math.random() * 6; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) hf[y * w + x] += Math.sin((x / w) * TAU * f + ph + Math.sin((y / h) * TAU * f * 0.5) * 2) * Math.cos((y / h) * TAU * (f + 1) + ph) / (1 + o); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = hf[y * w + (x - 1 + w) % w], r = hf[y * w + (x + 1) % w], u = hf[((y - 1 + h) % h) * w + x], d = hf[((y + 1) % h) * w + x]; const k = (y * w + x) * 4; im.data[k] = 128 + (l - r) * 40; im.data[k + 1] = 128 + (u - d) * 40; im.data[k + 2] = 255; im.data[k + 3] = 255; } g.putImageData(im, 0, 0); });
-    const nm = new T.CanvasTexture(c); nm.wrapS = nm.wrapT = T.RepeatWrapping; nm.repeat.set(60, 60); this.waterNormal = nm;
-    const mat = new T.MeshStandardMaterial({ color: 0x1b5d77, roughness: 0.1, metalness: 0.05, normalMap: nm, normalScale: new T.Vector2(0.9, 0.9), transparent: true, opacity: 0.94, envMapIntensity: 1.6 });
-    mat.onBeforeCompile = (sh) => { // second, finer normal layer scrolling the other way
-      sh.uniforms.uTime = UNI.uTime;
-      sh.fragmentShader = 'uniform float uTime;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `
-        { vec3 m1 = texture2D(normalMap, vNormalMapUv).xyz * 2. - 1.; vec3 m2 = texture2D(normalMap, vNormalMapUv * 2.7 + vec2(uTime * 0.012, -uTime * 0.009)).xyz * 2. - 1.;
-          vec3 mapN = normalize(vec3(m1.xy + m2.xy * 0.7, m1.z)); mapN.xy *= normalScale; normal = normalize(tbn * mapN); }`);
+    // Two scrolling bands from one tileable, deterministic slope texture. World-space
+    // addressing keeps the ripple scale consistent from the fountain to the bay.
+    const side = 256, data = new Uint8Array(side * side * 4), random = mulberry32(607);
+    const height = new Float32Array(side * side);
+    for (let i = 0; i < 18; ++i) {
+      const a = random() * TAU, f = 2 + i * .83, phase = random() * TAU;
+      const dx = Math.round(Math.cos(a) * f), dy = Math.round(Math.sin(a) * f);
+      for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+        height[x + y * side] += Math.sin((x * dx + y * dy) * TAU / side + phase) / f;
+      }
+    }
+    const at = (x, y) => height[((x + side) % side) + ((y + side) % side) * side];
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      const i = (x + y * side) * 4;
+      data[i] = clamp(128 + 530 * (at(x - 1, y) - at(x + 1, y)), 0, 255);
+      data[i + 1] = clamp(128 + 530 * (at(x, y - 1) - at(x, y + 1)), 0, 255);
+      data[i + 2] = clamp(128 + 95 * at(x, y), 0, 255); data[i + 3] = 255;
+    }
+    const tex = new T.DataTexture(data, side, side);
+    tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.generateMipmaps = true;
+    tex.minFilter = T.LinearMipmapLinearFilter; tex.magFilter = T.LinearFilter; tex.needsUpdate = true;
+    const sky = this.skyMat.uniforms;
+    const mat = this.waterMat = new T.ShaderMaterial({
+      uniforms: {
+        uTime: UNI.uTime, uNight: UNI.uNight, uTint: UNI.uTint, uWet: UNI.uWet,
+        uHor: sky.uHor, uTop: sky.uTop, uFlash: sky.uFlash, uCloud: sky.uCloud,
+        uLight: { value: this.sunDir }, uColor: { value: this.sun.color },
+        uHaze: { value: this.scene.fog.color }, uDensity: { value: 0 }, uMap: { value: tex }, uCheap: { value: false },
+      },
+      vertexShader: `
+        varying vec3 vWorld; varying vec2 vDisc; varying float vRadius;
+        void main(){
+          vec4 p=modelMatrix*vec4(position,1.);
+          vWorld=p.xyz; vRadius=length(modelMatrix[0].xyz); vDisc=uv*2.-1.;
+          gl_Position=projectionMatrix*viewMatrix*p;
+        }`,
+      fragmentShader: `
+        varying vec3 vWorld; varying vec2 vDisc; varying float vRadius;
+        uniform float uTime,uWet,uNight,uCloud,uFlash,uDensity;
+        uniform vec3 uLight,uColor,uHor,uTop,uTint,uHaze;
+        uniform sampler2D uMap; uniform bool uCheap;
+        void main(){
+          vec3 toEye=cameraPosition-vWorld; float dist=length(toEye);
+          vec3 view=toEye/max(.01,dist);
+          bool basin=vWorld.y>1.;
+          vec2 p=vWorld.xz*(basin ? .34 : .14);
+          vec3 a=texture2D(uMap,p+uTime*vec2(.031,-.023)).xyz-.5;
+          vec3 b=vec3(0.);
+          if(!uCheap) b=texture2D(uMap,p.yx*1.84+uTime*vec2(-.049,.036)).yxz-.5;
+          // For the polygonal bowls measure to a straight rim, not its circumscribed circle.
+          float radial=length(vDisc)*vRadius;
+          if(basin){
+            float sector=6.283185/14.;
+            radial*=cos(mod(atan(vDisc.y,vDisc.x+.000001)-1.570796,sector)-.5*sector)/cos(.5*sector);
+          }
+          vec2 slope=(a.xy+b.xy*.55)*(.40+.10*uWet);
+          if(basin) slope+=.14*sin(radial*10.-5.4*uTime)*vDisc;
+          vec3 n=normalize(vec3(slope.x,1.,slope.y));
+          vec3 r=reflect(-view,n);
+          float fresnel=.064+.71*pow(1.-clamp(dot(view,n),0.,1.),4.);
+          vec3 sky=mix(uHor,uTop,smoothstep(.0,.76,max(0.,r.y)));
+          // Darker reflections below the horizon break up the far shoreline.
+          sky*=mix(vec3(.082,.235,.31),vec3(.56,.83,.96),smoothstep(-.035,.27,r.y));
+          float glint=max(0.,dot(r,uLight));
+          sky+=uColor*(pow(glint,72.)*.56+pow(glint,480.)*5.)*(1.-uCloud);
+          float shore=vRadius>1. ? vRadius-radial : 20.;
+          float shallow=1.-smoothstep(0.,basin?1.2:6.,shore);
+          vec3 water=mix(vec3(.006,.115,.178),vec3(.018,.36,.37),shallow*.8+(basin ? .18 : 0.));
+          water*= (1.+.7*a.z+.38*b.z)*(1.-.67*uNight)*(1.-.30*uCloud);
+          vec3 col=mix(water,sky,fresnel);
+          float foam=1.-smoothstep(.03,.13+.24*(1.+a.z+b.z),shore);
+          if(!uCheap){
+            float ring=sin(shore*14.+a.z*3.+uTime*2.);
+            foam+=smoothstep(.64,.93,ring)*(1.-smoothstep(.02,.89,shore))*.42;
+            if(basin && vRadius>8.) foam+=1.-smoothstep(.0,.52,abs(radial-6.1+a.z*.48));
+          }
+          foam=clamp(foam*(.91+a.z+b.z*.66),0.,1.);
+          col=mix(col,vec3(.68,.94,1.)*(1.-.57*uNight),foam);
+          col=(col+vec3(.42,.61,.87)*uFlash)*uTint;
+          gl_FragColor=vec4(mix(uHaze,col,exp(-uDensity*uDensity*dist*dist)),1.);
+        }`,
+    });
+    const sheet = (geo, x, y, z, rx = 1, rz = 1) => {
+      const m = new T.Mesh(geo, mat); m.rotation.x = -Math.PI / 2;
+      m.scale.set(rx, rz, 1); m.position.set(x, y, z); this.group.add(m); return m;
     };
-    const mk = (x0, z0, x1, z1) => { const m = new T.Mesh(new T.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2); this.group.add(m); return m; };
-    mk(RIVER.x0, -1700, RIVER.x1, 1700); mk(948, 360, 1800, 1800); mk(-120, 1200, 1800, 1800);
-    const lake = new T.Mesh(new T.CircleGeometry(1, 48), mat); lake.rotation.x = -Math.PI / 2; lake.scale.set(LAKE.rx, LAKE.rz, 1); lake.position.set(LAKE.x, 0.06, LAKE.z); this.group.add(lake);
-    // lake circle is in XY before rotation, scale x/y -> after rotate X, y scale maps to z
-    this.waterMat = mat;
+    const plane = (x0, z0, x1, z1) => sheet(new T.PlaneGeometry(x1 - x0, z1 - z0), (x0 + x1) / 2, .06, (z0 + z1) / 2);
+    plane(RIVER.x0, -1700, RIVER.x1, 1700); plane(948, 360, 1800, 1800);
+    plane(-120, 1200, RIVER.x0, 1800); plane(RIVER.x0, 1700, 948, 1800);
+    sheet(new T.CircleGeometry(1, 128), LAKE.x, .06, LAKE.z, LAKE.rx, LAKE.rz);
+    // Match the existing fourteen-sided bowls in City.landmark without touching its instances.
+    const bowl = new T.CircleGeometry(1, 14, Math.PI / 2);
+    for (const [y, radius] of [[1.24, 8.3], [1.75, 3], [4.37, 1.7]]) {
+      this.water.push(sheet(bowl, bc(12), y, bc(12), radius, radius));
+    }
+    this.spray = FX.fountainSpray(this.group, bc(12), bc(12));
   },
   buildMountains() {
     if (Assets.has('mountain_ring')) { const m = Assets.make('mountain_ring', { shadow: false }); m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } }); this.mountains = m; this.group.add(m); return; }
@@ -256,13 +384,69 @@ const World = {
     g.computeVertexNormals(); const m = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0x2c3a35, roughness: 1, flatShading: true })); this.mountains = m; this.group.add(m);
   },
   buildRain() {
-    const N = 3500, pos = new Float32Array(N * 6); for (let i = 0; i < N; i++) { const x = rnd(-40, 40), y = rnd(0, 40), z = rnd(-40, 40); pos.set([x, y, z, x, y - 1.2, z], i * 6); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); this.rainLines = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xaac4dd, transparent: true, opacity: 0.35, depthWrite: false })); this.rainLines.frustumCulled = false; this.rainLines.visible = false; this.scene.add(this.rainLines);
+    const rand = mulberry32(302), count = 2400;
+    const pos = new Float32Array(count * 6), tip = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const x = rand() * 48, y = rand() * 23, z = rand() * 48;
+      pos.set([x, y, z, x, y, z], i * 6); tip[i * 2 + 1] = 1;
+    }
+    // World-anchored wrapping avoids the old camera-locked streaks. Fade both the
+    // near-camera drops and the box boundary. No random numbers or buffer uploads per tick.
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('tip', new T.BufferAttribute(tip, 1));
+    const uniforms = { uTime: UNI.uTime, uNight: UNI.uNight, uRain: { value: 0 }, uFlash: this.skyMat.uniforms.uFlash };
+    this.rainLines = new T.LineSegments(geo, new T.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms,
+      vertexShader: `
+        attribute float tip; uniform float uTime,uRain; varying float vAlpha;
+        void main(){
+          float seed=fract(position.x*.455+position.y*.62);
+          vec3 span=vec3(48.,23.,48.);
+          vec3 wind=vec3(-.18,-1.,.036);
+          vec3 fall=position+wind*(16.+7.*seed)*uTime;
+          vec3 p=mod(fall-cameraPosition+span*.5,span)-span*.5;
+          float d=length(p);
+          vAlpha=(.18+.28*seed)*(.34+.66*tip)*uRain*smoothstep(1.7,5.,d)
+            *(1.-smoothstep(16.,24.,d))*(1.-smoothstep(8.,11.5,abs(p.y)));
+          p+=wind*(.36+.63*seed)*tip;
+          gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
+        }`,
+      fragmentShader: `
+        uniform float uFlash,uNight; varying float vAlpha;
+        void main(){ gl_FragColor=vec4(vec3(.53,.78,1.)*(1.-.38*uNight+uFlash),vAlpha); }`,
+    }));
+    this.rainLines.frustumCulled = false; this.rainLines.visible = false;
+    this.rainLines.renderOrder = 5; this.scene.add(this.rainLines);
+    this.splashes = FX.rainSplashes(this.group, uniforms);
+  },
+  updateWater(cam, rain) {
+    const cheap = Settings.quality === 'low' || Game.perfLight, reduced = Settings.reduceFx;
+    const u = this.waterMat.uniforms;
+    u.uCheap.value = cheap; u.uDensity.value = this.scene.fog.density;
+    const pos = cam.position, d2 = pos.distanceToSquared(this.spray.position);
+    this.spray.visible = !cheap && !reduced && d2 < 125 * 125;
+    for (let i = 0; i < this.water.length; i++) this.water[i].visible = !cheap && d2 < 150 * 150;
+    const lines = this.rainLines;
+    lines.visible = rain > .03 && !this.interiorGroup;
+    this.splashes.visible = lines.visible && !cheap && !reduced && pos.y > 0 && pos.y < 12;
+    if (lines.visible) {
+      lines.material.uniforms.uRain.value = Math.sqrt(rain);
+      lines.geometry.setDrawRange(0, cheap || reduced ? 1500 : 4800);
+    }
   },
   setQuality(q) {
-    Settings.quality = q; const r = this.renderer; const pr = Math.min(window.devicePixelRatio || 1, q === 'ultra' ? 2 : q === 'high' ? 1.5 : q === 'medium' ? 1 : 0.75) * (Settings.scale || 1);
-    r.setPixelRatio(pr); const sq = Settings.shadowQ; const sz = sq === 'high' ? 4096 : sq === 'medium' ? 2048 : sq === 'low' ? 1024 : (q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024); this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
-    this.sun.castShadow = Settings.shadows && q !== 'low'; r.shadowMap.enabled = this.sun.castShadow; this.drawScale = q === 'low' ? 0.6 : q === 'medium' ? 0.8 : 1;
+    Settings.quality = q;
+    const r = this.renderer, cap = q === 'ultra' ? 2 : q === 'high' ? 1.5 : q === 'medium' ? 1 : .75;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap) * (Settings.scale || 1));
+    const sq = Settings.shadowQ, shadow = this.sun.shadow;
+    const auto = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024;
+    const sz = sq === 'high' ? 4096 : sq === 'medium' ? 2048 : sq === 'low' ? 1024 : auto;
+    this.sun.castShadow = Settings.shadows && !Settings.perfLight && q !== 'low';
+    if (shadow.map && (shadow.mapSize.x !== sz || !this.sun.castShadow)) {
+      shadow.map.dispose(); shadow.map = null;
+    }
+    shadow.mapSize.set(sz, sz); r.shadowMap.enabled = this.sun.castShadow;
+    this.drawScale = q === 'low' ? .6 : q === 'medium' ? .8 : 1;
     if (Game.composer) Game.resize();
   },
   // --- sky colours across the day ---
@@ -277,19 +461,51 @@ const World = {
     { h: 19.8, top: [0.03, 0.05, 0.14], hor: [0.14, 0.12, 0.25], sun: 0.0, amb: 0.42, fog: [0.1, 0.1, 0.2] },
     { h: 24, top: [0.012, 0.02, 0.07], hor: [0.04, 0.06, 0.14], sun: 0.0, amb: 0.38, fog: [0.03, 0.05, 0.1] },
   ],
+  // Reuse the interpolated colours. Values are scene-linear, including the horizon and haze.
+  daylight: { top: new C3(), hor: new C3(), fog: new C3(), sun: 0, amb: 0 },
   sample(h) {
-    const K = this.KEYS; let a = K[0], b = K[1]; for (let i = 0; i < K.length - 1; i++) if (h >= K[i].h && h <= K[i + 1].h) { a = K[i]; b = K[i + 1]; break; }
-    const t = (h - a.h) / Math.max(0.0001, b.h - a.h), l = (x, y) => x.map((v, i) => lerp(v, y[i], t));
-    return { top: l(a.top, b.top), hor: l(a.hor, b.hor), sun: lerp(a.sun, b.sun, t), amb: lerp(a.amb, b.amb, t), fog: l(a.fog, b.fog) };
+    const K = this.KEYS, s = this.daylight;
+    let i = 1;
+    while (i < K.length - 1 && h > K[i].h) i++;
+    const a = K[i - 1], b = K[i], t = smooth(sat((h - a.h) / (b.h - a.h)));
+    s.top.fromArray(a.top).lerp(this._key.fromArray(b.top), t);
+    s.hor.fromArray(a.hor).lerp(this._key.fromArray(b.hor), t);
+    s.fog.fromArray(a.fog).lerp(this._key.fromArray(b.fog), t);
+    s.sun = lerp(a.sun, b.sun, t); s.amb = lerp(a.amb, b.amb, t);
+    return s;
   },
+  _key: new C3(),
   setTime(h) { this.hour = ((h % 24) + 24) % 24; this.envT = 99; },
-  setWeather(w, instant) { this.targetWeather = w; if (instant) this.weather = w; },
-  // Reflection quality = size and refresh rate of the sky environment map used for reflections / image-based light.
-  reflCfg() { const t = Settings.reflQ, q = Settings.quality, k = t === 'low' || t === 'medium' || t === 'high' ? t : (q === 'low' ? 'low' : q === 'medium' ? 'medium' : 'high'); return k === 'low' ? { size: 64, every: 40 } : k === 'medium' ? { size: 128, every: 20 } : { size: 256, every: 12 }; },
+  setWeather(w, instant) {
+    this.targetWeather = w;
+    if (instant) {
+      if (w !== this.weather) this.envT = 99;
+      this.weather = w; UNI.uWet.value = smooth(sat(w - 1));
+    }
+  },
+  // In r170 PMREM.fromScene always uses 256px faces. A reusable cube makes reflection quality
+  // affect the real work and keeps the output texture stable across sky refreshes.
+  reflections: { low: { size: 64, every: 40 }, medium: { size: 128, every: 20 }, high: { size: 256, every: 12 } },
+  reflCfg() {
+    const q = Settings.quality, cfg = this.reflections;
+    if (q === 'low' || Settings.perfLight) return cfg.low;
+    return cfg[Settings.reflQ] || (q === 'medium' ? cfg.medium : cfg.high);
+  },
   updateEnv(force) {
-    const cf = this.reflCfg(); if (!force && this.envT < cf.every) return; this.envT = 0; if (!this.pmrem) return;
-    const s = new T.Scene(); const sky = new T.Mesh(this.skyMesh.geometry, this.skyMat); sky.scale.setScalar(50); s.add(sky);
-    const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1000, { size: cf.size }); this.envSize = cf.size; if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = this.envInt || 0.8;
+    const cf = this.reflCfg();
+    if (!this.pmrem || (!force && this.envT < cf.every)) return;
+    this.envT = 0;
+    if (this.envSize !== cf.size) {
+      if (this.envCube) { this.envCube.dispose(); this.envRT.dispose(); this.envRT = null; }
+      this.envSize = cf.size;
+      this.envCube = new T.WebGLCubeRenderTarget(cf.size, { type: T.HalfFloatType, depthBuffer: false });
+      this.envCamera = new T.CubeCamera(0.1, 100, this.envCube);
+    }
+    const probe = this.skyMat.uniforms.uProbe;
+    probe.value = true;
+    try { this.envCamera.update(this.renderer, this.envScene); } finally { probe.value = false; }
+    this.envRT = this.pmrem.fromCubemap(this.envCube.texture, this.envRT);
+    this.scene.environment = this.envRT.texture;
   },
   setDimension(name) {
     this.dimension = name; const ruin = name === 'ruin', alt = name === 'alt', field = name === 'field';
@@ -297,47 +513,94 @@ const World = {
     this.skyMat.uniforms.uField.value = field ? 1 : 0; City.setRuin(ruin); this.envT = 99; G.dimension = name;
     if (ruin) { this.setTime(17.8); this.setWeather(1, true); } if (alt) { this.setTime(22.5); this.setWeather(0, true); } if (field) { this.setTime(2); this.setWeather(0, true); }
   },
+  _sunRight: new V3(), _sunUp: new V3(),
+  followSun(p) {
+    const dir = this.sunDir, target = this.sun.target.position.copy(p);
+    if (this.sun.castShadow) {
+      // Snap on the shadow camera's two axes, including on rooftops. The old 4m world
+      // grid and 60cm normal offset made shoe-sized shadows swim and detach.
+      const shadow = this.sun.shadow, step = 2 * shadow.camera.right / shadow.mapSize.x;
+      const right = this._sunRight.set(dir.z, 0, -dir.x).normalize();
+      const up = this._sunUp.crossVectors(dir, right);
+      const x = p.dot(right), y = p.dot(up);
+      target.addScaledVector(right, Math.round(x / step) * step - x);
+      target.addScaledVector(up, Math.round(y / step) * step - y);
+    }
+    this.sun.position.copy(target).addScaledVector(dir, 280);
+  },
+  lightSky(cam) {
+    const sm = this.sample(this.hour), u = this.skyMat.uniforms;
+    const cloud = sat(this.weather * .52), storm = sat(this.weather - 2), rain = sat(this.weather - 1);
+    const cheap = Game.perfLight || Settings.quality === 'low';
+    const inside = !!this.interiorGroup;
+    // Incline the solar path so the noon key still models vertical surfaces. Keep the sky's
+    // actual sun below the horizon at night. The same shadow map lights the opposite moon.
+    const a = (this.hour - 6.2) * Math.PI / 12, h = Math.sin(a), east = Math.cos(a);
+    const night = 1 - smooth(sat((h + .34) / .52)), gold = 1 - smooth(sat(h / .75));
+    UNI.uNight.value = night;
+    u.uSun.value.set(.34 * east - .67 * h, .702 * h + .13 * east * east, -.94 * east - .242 * h).normalize();
+    u.uSunCol.value.setRGB(1, .895 - .47 * gold, .716 - .56 * gold);
+    u.uCloud.value = .08 + .75 * cloud + .17 * storm;
+    const sky = u.uTop.value.copy(sm.top), horizon = u.uHor.value.copy(sm.hor);
+    const fog = this.scene.fog.color.copy(sm.fog);
+    sky.lerp(this._key.setRGB(.112, .212, .37).multiplyScalar(1 - .92 * night), cloud * .78);
+    horizon.lerp(this._key.setRGB(.435, .585, .77).multiplyScalar(1 - .89 * night), cloud * .84);
+    fog.lerp(this._key.setRGB(.35, .51, .67).multiplyScalar(1 - .88 * night), cloud * .82);
+    sky.multiplyScalar(1 - .4 * storm); horizon.multiplyScalar(1 - .31 * storm);
+    this.scene.fog.density = (.00120 + .00111 * cloud + .00134 * rain + .00048 * night)
+      * (this.dimension === 'ruin' ? 2.2 : 1) * (inside ? .2 : 1) * (cheap ? 1.4 : 1);
+    this.scene.background = null; this.skyMesh.position.copy(cam.position);
+
+    // Let the warm key fade before the cooler key rises. The sun and moon share one light.
+    const moon = smooth(sat((-h - .165) / .25));
+    this.sunDir.copy(u.uSun.value).multiplyScalar(1 - 2 * moon);
+    this.sunDir.y = Math.max(.19, this.sunDir.y);
+    this.sunDir.z -= .3 * moon * (1 - moon); this.sunDir.normalize();
+    this.sun.color.copy(u.uSunCol.value).lerp(this._key.setRGB(.84, .91, 1), cloud * .8)
+      .lerp(this._key.setRGB(.39, .60, 1), moon);
+    const key = sm.sun * (1.19 + .17 * gold) * smooth(sat((h + .238) / .165));
+    this.sun.intensity = inside ? 0 : (key * (1 - cloud * .78) + 1.65 * moon * (1 - .57 * cloud))
+      * (this.dimension === 'field' ? .5 : 1);
+    this.sun.shadow.intensity = (1 - .27 * cloud) * (1 - .20 * moon);
+    this.scene.environmentIntensity = inside ? .08 : (this.envInt ?? (.52 + .12 * cloud + .22 * night));
+
+    // Diffuse fill is independent of sky brightness so streets remain legible in the rain.
+    this.hemi.color.setRGB(.43, .64, 1).lerp(this._key.setRGB(.7, .82, 1), cloud * .75)
+      .lerp(this._key.setRGB(.26, .48, .84), night);
+    this.hemi.groundColor.setRGB(.44, .31, .245).lerp(this._key.setRGB(.23, .205, .26), night);
+    this.hemi.intensity = lerp(sm.amb * (.8 + .84 * cloud), 1.34 + .22 * rain, night)
+      * (inside ? .2 : 1) * (cheap ? 1.14 : 1);
+    if (City.lampPool) {
+      const power = inside ? 0 : night * (1 - .6 * UNI.uRuin.value);
+      City.lampPool.material.opacity = power * .53;
+      City.lampPool.visible = power > .015;
+      if (City.lampHaze) City.lampHaze.visible = City.lampPool.visible && !cheap;
+      if (City.lampF) City.lampMat.color.setRGB(1 + 4 * power, .8 + 2.05 * power, .5 + .59 * power);
+    }
+  },
   update(dt, cam, player) {
     Assets.cull(cam.position, G.rawDt || 0.016);
     if (City.kitMeshes && (this._kc = (this._kc || 0) + dt) > 0.25) { this._kc = 0; City.kitDistCull(cam.position); }
     if ((this._pc = (this._pc || 0) + dt) > 0.3 && City.props) { this._pc = 0; const lo = Game.perfLight || Settings.quality === 'low', far = lo ? 120 : Settings.quality === 'medium' ? 150 : 240, f2 = far * far, cx = cam.position.x, cz = cam.position.z;
       for (const p of City.props) { const m = p.mesh; if (!m) continue; const dx = p.x - cx, dz = p.z - cz; m.visible = p.alive !== false && dx * dx + dz * dz < f2; } }
     try { City.winTick(G.rawDt || 0.016, cam.position.x, cam.position.z); } catch (e) { City.kitMat && console.warn('win', e); City._wi = null; }
-    UNI.uTime.value += dt; this.waterNormal.offset.x += dt * 0.004; this.waterNormal.offset.y += dt * 0.0025;
+    UNI.uTime.value += dt;
     if (!this.freezeTime && G.state !== 'menu') this.hour = (this.hour + this.timeRate * dt) % 24; else if (G.state === 'menu') this.hour = (this.hour + this.timeRate * 0.5 * dt) % 24;
     this.envT += dt;
     // weather drift
     this.weatherT -= dt; if (this.weatherT <= 0 && !this.stormLock && G.state === 'play' && !G.interior) { this.weatherT = rnd(90, 240); this.targetWeather = pick([0, 0, 1, 2, 3, 0, 1]); }
     this.weather = damp(this.weather, this.targetWeather, 0.35, dt);
-    const sm = this.sample(this.hour), wc = sat(this.weather / 3) * 0.8 + (this.weather > 0.5 ? 0.15 : 0), cloud = clamp(this.weather / 2, 0, 1), rain = sat((this.weather - 1.2) / 1.2);
-    const grey = (a, k) => { const m = (a[0] + a[1] + a[2]) / 3 * 0.8; return [lerp(a[0], m, k), lerp(a[1], m, k), lerp(a[2], m, k)]; };
-    const top = grey(sm.top, wc).map((v) => v * (1 - wc * 0.3)), hor = grey(sm.hor, wc).map((v) => v * (1 - wc * 0.25)), fog = grey(sm.fog, wc).map((v) => v * (1 - wc * 0.25));
-    const u = this.skyMat.uniforms; u.uTop.value.setRGB(...top); u.uHor.value.setRGB(...hor); u.uCloud.value = clamp(0.25 + cloud * 0.7, 0, 1);
-    // sun direction
-    const ang = ((this.hour - 6) / 12) * Math.PI, el = Math.sin(ang); const az = 0.6;
-    const sx = Math.cos(ang) * Math.cos(az), sz = Math.cos(ang) * Math.sin(az); this.sunDir.set(sx, Math.max(el, -0.3), sz).normalize(); if (this.hour < 6 || this.hour > 18) this.sunDir.set(-sx * 0.5 + 0.3, 0.7, -sz * 0.5 + 0.2).normalize();
-    u.uSun.value.copy(this.sunDir); const night = sat((-el + 0.05) * 6 + (this.hour < 6 || this.hour > 18 ? 1 : 0)); UNI.uNight.value = night; u.uNight.value = night; if (City.lampPool) { City.lampPool.material.opacity = night * 0.6; City.lampPool.visible = night > 0.02; }
-    u.uSunCol.value.setRGB(1, lerp(0.55, 0.95, sat(el * 2)), lerp(0.3, 0.85, sat(el * 2.2)));
-    const isNight = night > 0.5; this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el * 2)), lerp(0.4, 0.88, sat(el * 2))));
-    this.sun.intensity = (isNight ? 6.5 : sm.sun) * (1 - wc * 0.65) * (this.dimension === 'field' ? 0.5 : 1);
-    this.scene.environmentIntensity = this.interiorGroup ? 0.08 : (this.envInt || 0.8); if (this.interiorGroup) this.sun.intensity = 0;
-    this.hemi.intensity = sm.amb * (1 + night * 1.6) * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * (Game.perfLight ? 1.5 : 1.1); { const dk = sat(el * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3; this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32)); this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk); }
-    const fogc = new C3(fog[0], fog[1], fog[2]); this.scene.fog.color.copy(fogc); this.scene.fog.density = (0.00055 + wc * 0.0016 + night * 0.0003) * (this.dimension === 'ruin' ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1) * (Game.perfLight || Settings.quality === 'low' ? 1.8 : 1);
-    this.scene.background = null; this.skyMesh.position.copy(cam.position);
+    const rain = sat((this.weather - 1.15) / 1.15), u = this.skyMat.uniforms;
+    this.lightSky(cam);
     // lightning
     if (this.weather > 2.2 && !this.interiorGroup) { this.lightningT -= dt; if (this.lightningT <= 0) { this.lightningT = rnd(3, 11); this.strike(player); } }
     this.flash = Math.max(0, this.flash - dt * 3.2); u.uFlash.value = this.flash * 0.9; this.hemi.intensity += this.flash * 3;
-    UNI.uWet.value = damp(UNI.uWet.value, rain > 0.1 ? 1 : 0, 0.08, dt); UNI.uToy.value = Settings.toy === false ? 0 : 1;
-    // rain
-    this.rainLines.visible = rain > 0.05 && !this.interiorGroup; if (this.rainLines.visible) {
-      this.rainLines.material.opacity = 0.15 + rain * 0.3; const p = this.rainLines.geometry.attributes.position.array, sp = (40 + rain * 20) * dt, wind = 6 * dt;
-      for (let i = 0; i < p.length; i += 6) { p[i + 1] -= sp; p[i + 4] -= sp; p[i] -= wind; p[i + 3] -= wind; if (p[i + 1] < -2) { const x = rnd(-40, 40), z = rnd(-40, 40), y = 38 + rnd(0, 4); p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x + 0.3; p[i + 4] = y - 1.4; p[i + 5] = z; } }
-      this.rainLines.geometry.attributes.position.needsUpdate = true; this.rainLines.position.set(cam.position.x, cam.position.y - 10, cam.position.z);
-    }
+    UNI.uWet.value = damp(UNI.uWet.value, smooth(sat(this.weather - 1)), rain > .05 ? .62 : .08, dt); UNI.uToy.value = Settings.toy === false ? 0 : 1;
+    this.updateWater(cam, rain);
     this.rain = rain;
     // sun & shadow follow player
-    const pp = player ? player.pos : cam.position; this.sun.target.position.set(Math.round(pp.x / 4) * 4, 0, Math.round(pp.z / 4) * 4);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 280);
+    const pp = player ? player.pos : cam.position;
+    this.followSun(pp);
     if (this.playerLight && player) { this.playerLight.position.set(pp.x, pp.y + 1.5, pp.z); }
     this.updateEnv(false);
   },

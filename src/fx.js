@@ -5,6 +5,102 @@
 const FX = {
   maxP: 6000, n: 0, pos: null, vel: null, col: null, life: null, size: null, grav: null, a0: null, pts: null, geo: null, tmpC: new C3(),
   rings: [], bolts: [], texts: [], fires: [], ghosts: [], shake: 0, flash: 0, speedLines: null,
+  // Fixed pool of water beads, drawn as a single set of camera-facing quads. Phase, flight
+  // time and landing radius live on the GPU, so no simulation slots or per-frame uploads.
+  fountainSpray(group, x, z) {
+    const geo = new T.InstancedBufferGeometry(), plane = new T.PlaneGeometry(2, 2);
+    geo.setAttribute('position', plane.attributes.position); geo.setIndex(plane.index);
+    const params = [], path = [], rand = mulberry32(616);
+    // Each arc obeys g=9.81. Specify its apex above the nozzle and solve for flight time.
+    const arc = (angle, r0, r1, y0, y1, rise, count, width) => {
+      const duration = Math.sqrt(2 * rise / 9.81) + Math.sqrt(2 * (rise + y0 - y1) / 9.81);
+      for (let i = 0; i < count; i++) {
+        params.push(angle + (rand() - .5) * .024, i / count, duration, width * (.58 + .64 * rand()));
+        path.push(r0, r1 + (rand() - .5) * .21, y0, y1);
+      }
+    };
+    for (let i = 0; i < 8; i++) {
+      const a = (i + .5) * TAU / 8;
+      arc(a, .12, 6.1, 5.85, 1.24, 1.02, 76, .056);
+      arc(a + .38, 1.65, 2.73, 4.36, 1.75, .032, 32, .063);
+      arc(a, 2.95, 3.98, 1.73, 1.24, .06, 19, .055);
+      for (let j = 0; j < 7; j++) arc(a + (rand() - .5) * .084, 6.1, 5.65 + rand(), 1.25, 1.24, .08 + .34 * rand(), 3, .036);
+    }
+    geo.setAttribute('jet', new T.InstancedBufferAttribute(new Float32Array(params), 4));
+    geo.setAttribute('path', new T.InstancedBufferAttribute(new Float32Array(path), 4));
+    geo.instanceCount = path.length / 4;
+    geo.boundingSphere = new T.Sphere(new V3(0, 3.5, 0), 8.5);
+    const mat = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: UNI.uTime, uNight: UNI.uNight },
+      vertexShader: `
+        attribute vec4 jet,path; uniform float uTime; varying vec2 vUv; varying float vShine;
+        void main(){
+          float t=fract(jet.y+uTime/jet.z);
+          float rise=4.905*jet.z*jet.z;
+          vec2 dir=vec2(cos(jet.x),sin(jet.x));
+          vec3 p=vec3(dir.x,0.,dir.y)*mix(path.x,path.y,t);
+          p.y=mix(path.z,path.w,t)+rise*t*(1.-t);
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          vec3 dv=vec3(dir.x,0.,dir.y)*(path.y-path.x);
+          dv.y=path.w-path.z+rise*(1.-2.*t);
+          vec2 axis=normalize((mat3(modelViewMatrix)*dv).xy+vec2(.0001));
+          vec2 side=vec2(axis.y,-axis.x);
+          vec2 uv=position.xy;
+          mv.xy+=jet.w*(side*uv.x+axis*uv.y*(1.45+1.2*t));
+          gl_Position=projectionMatrix*mv; vUv=uv;
+          vShine=.5+.5*sin(jet.y*132.+t*17.+jet.x*9.);
+        }`,
+      fragmentShader: `
+        uniform float uNight; varying vec2 vUv; varying float vShine;
+        void main(){
+          float a=1.-smoothstep(.36,1.,dot(vUv,vUv));
+          vec3 col=mix(vec3(.07,.45,.62),vec3(.82,1.23,1.44),vShine);
+          col+=1.3*smoothstep(.66,1.,vShine)*(1.-smoothstep(.0,.48,abs(vUv.x+.3)));
+          gl_FragColor=vec4(col*(1.-.53*uNight),a*.78);
+        }`,
+    });
+    const mesh = new T.Mesh(geo, mat);
+    mesh.position.set(x, 0, z); mesh.renderOrder = 3; mesh.visible = false; group.add(mesh);
+    return mesh;
+  },
+  rainSplashes(group, uniforms) {
+    const geo = new T.InstancedBufferGeometry(), plane = new T.PlaneGeometry(2, 2);
+    geo.setAttribute('position', plane.attributes.position); geo.setIndex(plane.index);
+    const rand = mulberry32(898), seeds = new Float32Array(340 * 4);
+    for (let i = 0; i < seeds.length; i++) seeds[i] = rand();
+    geo.instanceCount = seeds.length / 4;
+    geo.setAttribute('drop', new T.InstancedBufferAttribute(seeds, 4));
+    const mat = new T.ShaderMaterial({
+      transparent: true, blending: T.AdditiveBlending, depthWrite: false, uniforms,
+      vertexShader: `
+        attribute vec4 drop; uniform float uTime,uRain;
+        varying vec2 vUv; varying float vAlpha;
+        void main(){
+          float t=drop.z+uTime*(1.15+drop.w*.73);
+          vec2 p=mod(22.*drop.xy+floor(t)*vec2(11.1,7.97)-cameraPosition.xz+11.,22.)-11.;
+          float age=fract(t);
+          vAlpha=(1.-smoothstep(.055,.56,age))*uRain*(1.-smoothstep(8.,11.,length(p)));
+          p+=cameraPosition.xz;
+          vec2 cell=abs(mod(p+60.,120.)-60.);
+          float curb=min(cell.x,cell.y);
+          float y=curb<12. ? .056 : curb<15.6 ? .105 : .013;
+          vUv=position.xy;
+          p+=vUv*(.048+age*(.34+.18*drop.w));
+          y+=.043*max(0.,sin(age*6.283));
+          gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);
+        }`,
+      fragmentShader: `
+        varying vec2 vUv; varying float vAlpha;
+        void main(){
+          float r=length(vUv);
+          float ring=(1.-smoothstep(.085,.33,abs(r-.69)))*(.52+.43*cos(15.*vUv.x));
+          gl_FragColor=vec4(vec3(.49,.71,.94),vAlpha*(ring+.46*(1.-smoothstep(.0,.36,r))));
+        }`,
+    });
+    const mesh = new T.Mesh(geo, mat);
+    mesh.renderOrder = 4; mesh.visible = false; mesh.frustumCulled = false; group.add(mesh);
+    return mesh;
+  },
   init(scene) {
     const N = this.maxP;
     this.pos = new Float32Array(N * 3); this.vel = new Float32Array(N * 3); this.col = new Float32Array(N * 4); this.life = new Float32Array(N * 2); this.size = new Float32Array(N); this.grav = new Float32Array(N); this.a0 = new Float32Array(N);
