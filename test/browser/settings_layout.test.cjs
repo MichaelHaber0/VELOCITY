@@ -1,4 +1,4 @@
-// Settings + Controls panel layout: on common screen sizes every row and the Benchmark / Back buttons are visible without scrolling, on a very small window the panel scrolls and the
+// Settings + Controls panel layout (also at the largest Interface size): on common screen sizes every row and the Benchmark / Back buttons are visible without scrolling, on a very small window the panel scrolls and the
 // buttons are reachable. Software GL; checks element geometry. usage: node test/browser/settings_layout.test.cjs
 const { open, startPlay } = require('./harness.cjs');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -36,6 +36,30 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
       if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/panel_${name}_${w}x${h}.png` });
     }
     ok(errors.length === 0, `${w}x${h}: panels - no page errors` + (errors.length ? ': ' + [...new Set(errors)].slice(0, 2).join(' | ') : ''));
+    await b.close();
+  }
+  // Interface size 1.6 (the zoom on #ui also scales the vh/vw caps, which used to push tall panels off the top of the window with no way to reach Back):
+  // every panel must stay inside the window, and when it is taller than the window it must scroll so that its Back / Close button can be brought into view.
+  const P = { pause: 'g.UI.showPause(true)', settings: 'g.UI.settingsMenu(() => g.UI.showPause(true))', controls: 'g.UI.controlsMenu(() => g.UI.showPause(true))', save: 'g.UI.saveMenu()', load: 'g.UI.loadMenu(true)', costumes: 'g.UI.openCostumes()',
+    journal: 'g.UI.openJournal()', skills: 'g.UI.openSkills()', updates: 'g.UI.updatesMenu()', cinema: 'g.Cinema.gallery(true)', choice: "g.UI.choice('Pick one', ['Alpha', 'Beta', 'Gamma'], () => {})" };
+  for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
+    const { b, p, errors } = await open(w, h); await startPlay(p);
+    await p.evaluate(() => { GAME.Settings.uiScale = 1.6; GAME.Access.apply(); });
+    const bad = [], noteFit = {};
+    for (const [name, code] of Object.entries(P)) {
+      await p.evaluate(`(() => { const g = GAME; g.G.state = 'play'; g.UI.closePanels && g.UI.closePanels(false); ${code}; })()`); await p.waitForTimeout(220);
+      const m = await p.evaluate(() => { const box = [...document.querySelectorAll('#ui .pbox, #ui .skillwrap')].find((e) => e.getBoundingClientRect().width > 0); if (!box) return { none: true };
+        const btns = [...document.querySelectorAll('#ui [data-a=back], #ui [data-a=close], #ui [data-a=resume]')].filter((e) => e.getBoundingClientRect().width > 0); const btn = btns.pop() || [...box.querySelectorAll('button')].filter((e) => e.getBoundingClientRect().width > 0).pop(); // a panel without Back / Close (the choice popup) is checked on its last option button
+        const r = box.getBoundingClientRect(); const inside = r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1;
+        const vis = (e) => { const q = e.getBoundingClientRect(); return q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth; };
+        let reach = !!btn && vis(btn); if (btn && !reach) { btn.scrollIntoView({ block: 'end' }); reach = vis(btn); }
+        return { inside, reach, btn: !!btn, over: box.scrollHeight - box.clientHeight };
+      });
+      if (m.none || !m.inside || !m.btn || !m.reach) bad.push(`${name}${m.none ? ' (no panel)' : !m.inside ? ' (outside window)' : ' (Back unreachable)'}`); noteFit[name] = m.over;
+    }
+    ok(bad.length === 0, `${w}x${h} at Interface size 1.6: all ${Object.keys(P).length} panels stay inside the window and their Back/Close (or last option) button can be reached` + (bad.length ? ': ' + bad.join(', ') : ''));
+    if (w === 1920) ok(noteFit.settings <= 1 && noteFit.controls <= 1, `${w}x${h} at Interface size 1.6: Settings and Controls still fit without scrolling (overflow ${noteFit.settings}px / ${noteFit.controls}px)`);
+    ok(errors.length === 0, `${w}x${h} at Interface size 1.6: no page errors` + (errors.length ? ': ' + [...new Set(errors)].slice(0, 2).join(' | ') : ''));
     await b.close();
   }
   process.exit(fails ? 1 : 0);

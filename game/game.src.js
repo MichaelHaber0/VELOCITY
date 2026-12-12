@@ -5477,7 +5477,13 @@ const Access = {
   },
   apply() {
     const s = Math.max(0.8, Math.min(1.6, +Settings.uiScale || 1)); document.documentElement.style.setProperty('--uis', String(s));
-    document.body.classList.toggle('hicon', !!Settings.hiCon);
+    document.body.classList.toggle('hicon', !!Settings.hiCon); this.fit();
+  },
+  // The interface zoom shrinks the window the panels lay out in (CSS px = real px / zoom), so the compact Settings / Controls layouts key off that effective size:
+  // effw = at least 1100 wide, effs = at most 900 tall, effv = at most 640 tall.
+  fit() {
+    const z = Math.max(0.8, Math.min(1.6, +Settings.uiScale || 1)), w = innerWidth / z, h = innerHeight / z, c = document.body.classList;
+    c.toggle('effw', w >= 1100); c.toggle('effs', h <= 900); c.toggle('effv', h <= 640);
   },
   // calm mode remembers the previous values so switching it off puts everything back
   setCalm(on) {
@@ -5667,7 +5673,7 @@ const Game = {
     ps.add(new T.HemisphereLight(0x99bbff, 0x221a14, 0.9)); const k = new T.DirectionalLight(0xffffff, 2.6); k.position.set(2, 3, 3); ps.add(k); const rim = new T.DirectionalLight(0x66ccff, 2.4); rim.position.set(-3, 2, -2); ps.add(rim); const rim2 = new T.DirectionalLight(0xff6a3a, 1.2); rim2.position.set(3, 1, -3); ps.add(rim2);
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
-    addEventListener('resize', () => this.resize()); this.resize(); UI.init(); this.applyQuality();
+    addEventListener('resize', () => { this.resize(); Access.fit(); }); this.resize(); UI.init(); this.applyQuality();
     window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },

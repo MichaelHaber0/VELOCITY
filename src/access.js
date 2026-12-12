@@ -30,7 +30,13 @@ const Access = {
   },
   apply() {
     const s = Math.max(0.8, Math.min(1.6, +Settings.uiScale || 1)); document.documentElement.style.setProperty('--uis', String(s));
-    document.body.classList.toggle('hicon', !!Settings.hiCon);
+    document.body.classList.toggle('hicon', !!Settings.hiCon); this.fit();
+  },
+  // The interface zoom shrinks the window the panels lay out in (CSS px = real px / zoom), so the compact Settings / Controls layouts key off that effective size:
+  // effw = at least 1100 wide, effs = at most 900 tall, effv = at most 640 tall.
+  fit() {
+    const z = Math.max(0.8, Math.min(1.6, +Settings.uiScale || 1)), w = innerWidth / z, h = innerHeight / z, c = document.body.classList;
+    c.toggle('effw', w >= 1100); c.toggle('effs', h <= 900); c.toggle('effv', h <= 640);
   },
   // calm mode remembers the previous values so switching it off puts everything back
   setCalm(on) {
