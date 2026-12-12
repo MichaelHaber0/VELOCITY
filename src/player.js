@@ -36,15 +36,17 @@ const Cam = {
       pos = new V3(P.pos.x + rx * bobX, this._py + this._eye - (this._py === P.pos.y ? 0 : 0) - this.dip + bobY, P.pos.z + rz * bobX).addScaledVector(fwd, 0.15); this.fpLean = this.lean;
     }
     else {
-      const want = 5.2 + sN * 3.4 + (P.vision ? -1 : 0), back = fwd.clone().multiplyScalar(-1); const right = new V3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const origin = tgt.clone().addScaledVector(right, 0.7 * Math.min(1, want / 5));
+      const want = 5.2 + sN * 3.4 + (P.vision ? -1 : 0), back = fwd.clone().multiplyScalar(-1); const right = new V3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const origin = tgt.clone().addScaledVector(right, 0.7 * Math.min(1, want / 5)); Col.resolve(origin, 0.25, 0.4, 0, false); // the over-the-shoulder start point must not sit inside a wall when running along a facade
       let d = want; const hitD = Col.ray(origin.x, origin.y, origin.z, back.x, back.y, back.z, want + 0.5, (b) => b.kind === 'rail' || b.noBlock); if (hitD >= 0) d = Math.max(0.6, hitD - 0.4);
       const gy = groundHeight(origin.x + back.x * d, origin.z + back.z * d); pos = origin.clone().addScaledVector(back, d); if (pos.y < gy + 0.4) pos.y = gy + 0.4;
       this.dist = damp(this.dist, d, d < this.dist ? 30 : 6, dt);
       pos = origin.clone().addScaledVector(back, this.dist); if (pos.y < gy + 0.4) pos.y = gy + 0.4;
     }
     if (!this.pos.lengthSq() || P.justTeleported) this.pos.copy(pos); else this.pos.lerp(pos, 1 - Math.exp(-(this.fp ? 60 : 18 + sN * 20) * dt));
+    if (!this.fp && !P.locked && !(P.phaseT > 0)) Col.resolve(this.pos, 0.3, 0.4, 0, false); // last guard: the smoothed camera never rests inside a solid
     cam.position.copy(this.pos);
     if (FX.shake > 0.001) { const s = FX.shake * 0.35; cam.position.x += rnd(-s, s); cam.position.y += rnd(-s, s); cam.position.z += rnd(-s, s); }
+    if (!this.fp && !P.locked && !(P.phaseT > 0) && FX.shake > 0.001) Col.resolve(cam.position, 0.3, 0.4, 0, false); // shake must not push the lens into a wall either
     const look = this.lookOverride || cam.position.clone().add(fwd); cam.lookAt(look); this.roll = damp(this.roll, P.mode === 'dodge' ? P.dodgeSide * 0.12 : (P.sliding ? 0.05 : 0), 8, dt); cam.rotateZ(this.roll + (P.swooshRoll || 0) + (this.fp ? -(this.fpLean || 0) : 0) + (P.mode === 'crash' ? Math.sin(G.time * 30) * 0.05 : 0));
   },
 };
