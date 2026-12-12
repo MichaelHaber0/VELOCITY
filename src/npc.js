@@ -35,13 +35,20 @@ const Interact = {
   beacon(pos, color = 0xffd23a, h = 2.6) { const g = new T.Group(); if (Assets.has('quest_beacon')) { const bm = Assets.make(Assets.tn('quest_beacon'), { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false }); bm.traverse((o) => { if (o.isMesh && /greenled/.test(o.material.name || '')) o.material = tm; }); g.add(bm); G.scene.add(g); return g; } const m = new T.Mesh(new T.OctahedronGeometry(0.35), new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false })); m.scale.y = 1.6; g.add(m); G.scene.add(g); return g; },
 };
 const NPCs = {
-  targetCount: 34, spawnT: 0, named: {},
+  targetCount: 28, spawnT: 0, named: {},
   barks: { cheer: ["It's Velocity!", 'Thank you!', 'My hero!', 'Go get em!', 'We love you!', 'Amazing!'], neutral: ['Whoa, was that a person?', 'Did you see that?!', 'Too fast...', 'Wow!', 'Hey, slow down!'], bad: ['Watch it!', 'Reckless!', 'Hey! My car!', 'Somebody stop him!', 'Menace!'], early: ['What was that?', 'A blur... ', 'Freak!'] },
   make(app, o = {}) {
     const h = Char.build(app, { hero: false, detail: o.detail ?? false, real: true, civil: true, lod: true }); const n = { hum: h, mesh: h.group, pos: new V3(), vel: new V3(), yaw: rnd(0, TAU), state: 'walk', t: rnd(0, 6), mode: 'walk', kx: 0, kz: 0, dir: 0, prog: 0, side: rnd() < 0.5 ? 1 : -1, speed: rnd(1.1, 1.6), type: o.type || 'civ', flee: 0, bark: rnd(6, 20), kind: o.kind || 'civ', name: o.name, startle(from) { if (this.locked || this.kind === 'cop' && Math.random() < 0.7) return; this.flee = rnd(3, 5); this.fleeFrom = from.clone(); this.mode = 'flee'; }, ko: false };
     G.scene.add(h.group); return n;
   },
   spawnPed(near) {
+    const spot = City.nearbyMeetup();
+    if (spot) {
+      const n = this.make(randomNPCApp(), { detail: false });
+      n.pos.copy(spot.pos); n.yaw = spot.yaw; n.mode = n.restMode = spot.mode;
+      n.mesh.position.copy(n.pos); n.mesh.rotation.y = n.yaw;
+      G.npcs.push(n); return n;
+    }
     const P = Player; let x, z; for (let k = 0; k < 8; k++) { const a = rnd(0, TAU), d = rnd(35, 150); x = P.pos.x + Math.cos(a) * d; z = P.pos.z + Math.sin(a) * d; const nd = nearestNode(x, z); const dir = rndi(0, 3); if (!segValid(nd.kx, nd.kz, dir)) continue; const dis = districtOf(bidx(x), bidx(z)); if (dis === 'water') continue; if (dis === 'industrial' && Math.random() < 0.6) continue; if (dis === 'heights' && Math.random() < 0.7) continue; const n = this.make(randomNPCApp(), { detail: false }); n.kx = nd.kx; n.kz = nd.kz; n.dir = dir; n.prog = rnd(0, 120); n.mode = Math.random() < 0.08 ? 'idle' : 'walk'; this.place(n); n.mesh.position.copy(n.pos); G.npcs.push(n); return n; }
     return null;
   },
@@ -51,7 +58,7 @@ const NPCs = {
     const hero = P.hero, rep = G.prog.rep;
     for (let i = G.npcs.length - 1; i >= 0; i--) {
       const n = G.npcs[i]; if (n.removed) { if (n.mesh.parent) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); } G.npcs.splice(i, 1); continue; } const dist = n.pos.distanceTo(P.pos);
-      if (!n.persistent && (dist > 230 || (G.interior && !n.interior))) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); G.npcs.splice(i, 1); continue; } n.mesh.visible = dist < 190;
+      if (!n.persistent && (dist > 154 || (G.interior && !n.interior))) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); G.npcs.splice(i, 1); continue; } n.mesh.visible = dist < (n.persistent ? 190 : 100);
       if (dist > 120 && !n.persistent && n.mode !== 'flee') { continue; }
       n.t += dt; n.bark -= dt;
       if (n.ko) { n.hum.a.mode = 'ko'; Char.animate(n.hum, dt); n.mesh.position.copy(n.pos); n.mesh.rotation.y = n.yaw; continue; }
@@ -62,7 +69,7 @@ const NPCs = {
         if (hero && n.mode !== 'flee' && dist < 28 && n.mode !== 'cheer' && n.mode !== 'photo' && n.bark < 0 && !G.combatActive) { n.bark = rnd(10, 22); if (rep > 14) { n.mode = Math.random() < 0.5 ? 'photo' : 'cheer'; n.modeT = rnd(3, 5); if (Math.random() < 0.6) this.say(n, pick(this.barks.cheer)); } else if (rep < -10) { this.say(n, pick(this.barks.bad)); } else if (dist < 14) { this.say(n, pick(rep < 8 ? this.barks.early : this.barks.neutral)); } }
         if (G.combatActive && dist < 45 && n.mode !== 'flee' && n.mode !== 'help') n.startle(P.pos);
       }
-      if (n.modeT !== undefined) { n.modeT -= dt; if (n.modeT <= 0) { n.modeT = undefined; if (n.mode === 'cheer' || n.mode === 'photo') n.mode = 'walk'; } }
+      if (n.modeT !== undefined) { n.modeT -= dt; if (n.modeT <= 0) { n.modeT = undefined; if (n.mode === 'cheer' || n.mode === 'photo') n.mode = n.restMode || 'walk'; } }
       // movement
       let mode = n.mode; const h = n.hum.a;
       if (n.vel.lengthSq() > 0.1) { n.pos.addScaledVector(n.vel, dt); n.vel.multiplyScalar(Math.exp(-4 * dt)); n.vel.y -= 20 * dt; const g = Col.groundAt(n.pos.x, n.pos.z, n.pos.y + 1, 0.3, 2); if (n.pos.y <= g) { n.pos.y = g; n.vel.y = 0; } }
@@ -71,7 +78,7 @@ const NPCs = {
         const old = n.pos.clone(); this.place(n); n.mesh.rotation.y = n.yaw; n.pos.y = Math.max(n.pos.y, old.y * 0 + n.pos.y);
       } else if (mode === 'flee') {
         n.flee -= dt; const a = new V3().subVectors(n.pos, n.fleeFrom || P.pos).setY(0).normalize(); n.pos.addScaledVector(a, 5.2 * dt); n.yaw = Math.atan2(-a.x, -a.z); h.mode = 'flee'; Col.resolve(n.pos, 0.4, 1.7, 0.5, false); n.pos.y = Col.groundAt(n.pos.x, n.pos.z, n.pos.y + 1, 0.3, 2);
-        if (n.flee <= 0) { n.mode = 'walk'; const nd = nearestNode(n.pos.x, n.pos.z); n.kx = nd.kx; n.kz = nd.kz; n.prog = 0; n.dir = rndi(0, 3); let tries = 0; while (!segValid(n.kx, n.kz, n.dir) && tries++ < 5) n.dir = rndi(0, 3); }
+        if (n.flee <= 0) { n.restMode = null; n.mode = 'walk'; const nd = nearestNode(n.pos.x, n.pos.z); n.kx = nd.kx; n.kz = nd.kz; n.prog = 0; n.dir = rndi(0, 3); let tries = 0; while (!segValid(n.kx, n.kz, n.dir) && tries++ < 5) n.dir = rndi(0, 3); }
       } else if (mode === 'idle' || mode === 'talk') { h.mode = mode === 'talk' ? 'talk' : 'idle'; } else if (mode === 'cheer' || mode === 'photo' || mode === 'help' || mode === 'tied' || mode === 'sit' || mode === 'phone' || mode === 'hold') { h.mode = mode; const to = new V3().subVectors(P.pos, n.pos); if (mode !== 'tied' && mode !== 'sit') n.yaw = dampAng(n.yaw, Math.atan2(-to.x, -to.z), 6, dt); }
       else if (mode === 'face') { h.mode = 'idle'; const to = new V3().subVectors(P.pos, n.pos); n.yaw = dampAng(n.yaw, Math.atan2(-to.x, -to.z), 5, dt); }
       n.mesh.position.copy(n.pos); n.mesh.rotation.y = n.yaw; if (dist < 60 || n.persistent) Char.animate(n.hum, dt);
@@ -113,7 +120,25 @@ const Cars = {
     g.traverse((m) => { if (m.isMesh) m.castShadow = true; }); return { g, L, W, H, type };
   },
   spawn(near, type) {
-    const P = Player; for (let k = 0; k < 10; k++) { const a = rnd(0, TAU), d = rnd(60, 220); const x = P.pos.x + Math.cos(a) * d, z = P.pos.z + Math.sin(a) * d; const nd = nearestNode(x, z); const dir = rndi(0, 3); if (!segValid(nd.kx, nd.kz, dir)) continue; const dis = districtOf(bidx(x), bidx(z)); if (dis === 'water') continue; const t = type || (Math.random() < 0.08 ? 'police' : Math.random() < 0.12 ? 'van' : Math.random() < 0.05 ? 'truck' : 'car'); const m = this.make(t); const c = { g: m.g, type: t, L: m.L, W: m.W, kx: nd.kx, kz: nd.kz, dir, prog: rnd(0, 110), lane: rnd() < 0.5 ? 3.5 : 8.5, speed: 0, maxSpeed: rnd(9, 15) * (t === 'police' ? 1.2 : 1), pos: new V3(), vel: new V3(), yaw: 0, thrown: false, wreck: 0, hp: 60, spin: new V3(), target: null, honk: 0, rect: {} }; this.attach(c); this.place(c, true); G.scene.add(c.g); G.cars.push(c); return c; }
+    // Typed spawns (police and scripted traffic) keep their original placement.
+    const lane = !type && City.nearbyLane();
+    for (let k = 0; k < 10; k++) {
+      let nd = lane;
+      if (!nd) {
+        const a = rnd(0, TAU), d = rnd(60, 220);
+        const x = Player.pos.x + Math.cos(a) * d, z = Player.pos.z + Math.sin(a) * d;
+        if (districtOf(bidx(x), bidx(z)) === 'water') continue;
+        nd = nearestNode(x, z);
+      }
+      const dir = lane ? lane.dir : rndi(0, 3);
+      if (!segValid(nd.kx, nd.kz, dir)) continue;
+      const t = type || (Math.random() < 0.08 ? 'police' : Math.random() < 0.12 ? 'van' : Math.random() < 0.05 ? 'truck' : 'car');
+      const m = this.make(t);
+      const c = { g: m.g, type: t, L: m.L, W: m.W, kx: nd.kx, kz: nd.kz, dir,
+        prog: lane ? lane.prog : rnd(0, 110), lane: lane ? lane.lane : (rnd() < 0.5 ? 3.5 : 8.5),
+        speed: 0, maxSpeed: rnd(9, 15) * (t === 'police' ? 1.2 : 1), pos: new V3(), vel: new V3(), yaw: 0, thrown: false, wreck: 0, hp: 60, spin: new V3(), target: null, honk: 0, rect: {} };
+      this.attach(c); this.place(c, true); G.scene.add(c.g); G.cars.push(c); return c;
+    }
     return null;
   },
   attach(c) { c.knock = (from, force) => this.knock(c, from, force); c.height = 1.5; },
@@ -122,9 +147,9 @@ const Cars = {
     if (c.type === 'train') return; const away = new V3().subVectors(c.pos, from).setY(0); if (away.lengthSq() < 0.01) away.set(rnd(-1, 1), 0, rnd(-1, 1)); away.normalize(); c.thrown = true; c.vel.x = away.x * force * 1.4; c.vel.z = away.z * force * 1.4; c.vel.y = force * 0.55; c.spin.set(rnd(-1, 1) * force * 0.1, rnd(-1, 1) * force * 0.15, rnd(-1, 1) * force * 0.1); c.hp -= force * 3; if (!c.hurtT || G.time - c.hurtT > 4) { c.hurtT = G.time; Rep.add(-0.5, 'Property damage'); G.stats.cars = (G.stats.cars || 0) + 1; } Snd.sfx('crash', clamp(force / 20, 0.3, 0.9), c.pos); FX.debris(c.pos.clone().add(new V3(0, 1, 0)), 0x777777, 8); FX.addShake(0.2, c.pos); if (force > 14 && Math.random() < 0.35) { c.fire = FX.fireAt(c.pos.clone().add(new V3(0, 0.8, 0)), 0.8); } for (const n of G.npcs) if (n.pos.distanceTo(c.pos) < 30) n.startle(c.pos);
   },
   update(dt) {
-    const P = Player; const cap = Settings.quality === 'low' ? 10 : 24; if (G.cars.length < cap && !G.interior && G.dimension === 'city' && Math.random() < dt * 4) this.spawn();
+    const P = Player; const cap = Settings.quality === 'low' ? 10 : 20; if (G.cars.length < cap && !G.interior && G.dimension === 'city' && Math.random() < dt * 4) this.spawn();
     for (let i = G.cars.length - 1; i >= 0; i--) {
-      const c = G.cars[i]; const dist = c.pos.distanceTo(P.pos); if (dist > 320 && !c.persistent) { G.scene.remove(c.g); G.cars.splice(i, 1); continue; } c.g.visible = dist < 280; if (c.removed) { G.scene.remove(c.g); G.cars.splice(i, 1); continue; }
+      const c = G.cars[i]; const dist = c.pos.distanceTo(P.pos); if (dist > 320 && !c.persistent) { G.scene.remove(c.g); G.cars.splice(i, 1); continue; } c.g.visible = dist < (c.persistent || c.mode === 'scripted' ? 280 : 166); if (c.removed) { G.scene.remove(c.g); G.cars.splice(i, 1); continue; }
       if (c.thrown) { c.vel.y -= 26 * dt; c.pos.addScaledVector(c.vel, dt); const g = Col.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 1, 2); if (c.pos.y < g) { c.pos.y = g; if (c.vel.y < -4) { Snd.sfx('crash', 0.4, c.pos); FX.debris(c.pos, 0x777777, 6); Bricks.shatter(c.pos, 2, 1, 4, undefined, 12); } c.vel.y *= -0.3; c.vel.x *= 0.7; c.vel.z *= 0.7; c.spin.multiplyScalar(0.6); } Col.resolve(c.pos, 1.3, 1.2, 0.3, false); c.yaw += c.spin.y * dt; c.g.rotation.x += c.spin.x * dt; c.g.rotation.z += c.spin.z * dt; if (c.vel.lengthSq() < 0.6 && c.pos.y <= groundHeight(c.pos.x, c.pos.z) + 0.2) { c.thrown = false; c.wreck = 25; c.persistent = false; c.g.rotation.x = 0; c.g.rotation.z = (Math.random() < 0.3 ? Math.PI : 0) * 0 + c.g.rotation.z * 0.3; c.speed = 0; } }
       else if (c.wreck > 0) { c.wreck -= dt; if (Math.random() < dt * 4) FX.smoke(c.pos.clone().add(new V3(0, 1, 0)), 1, 1, 0x333333, 1.5); if (c.fire && c.wreck < 3) c.fire.on = false; if (c.wreck <= 0) { if (c.fire) c.fire.on = false; G.scene.remove(c.g); G.cars.splice(i, 1); continue; } }
       else if (c.mode === 'scripted') { c.scripted && c.scripted(c, dt); }
