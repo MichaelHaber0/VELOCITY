@@ -16,10 +16,27 @@
 
 A toy figure ≈ 11 draw calls / 6.9 k tris (was ≈ 25 / 15.3 k). This is geometry load, not frame rate. 1.8 M triangles in the street view is high for a GT 710 even though draw calls are modest; the Low preset and dynamic resolution exist for that reason and remain unproven on the real card.
 
+## Far-distance tree LOD (this round; proxy numbers, third-person camera at street level, yaw 0)
+Trees were the largest single triangle cost: the `toy_tree_*` models are 1.8k–7.8k triangles each and were drawn in full out to the cull range (~540 m). New: `toy_tree_*_lod` models (decimated by `tools/blender_lod.py`, 10–22 % of the triangles, studs dropped) are drawn per instance beyond `Assets.lodDist()` (165 m high / 135 m medium / 100 m low; `src/assets.js`). Triangles in the camera frustum, all meshes, LOD off → on:
+
+| Spot (x, z) | Without LOD | With LOD | Saved |
+|---|---:|---:|---:|
+| (122, 40) start street | 1,444k | 1,012k | 30 % |
+| (0, 0) downtown | 1,772k | 1,267k | 28 % |
+| (300, −200) | 2,481k | 1,371k | 45 % |
+| (−600, −300) | 2,084k | 1,010k | 52 % |
+| (−300, 250) | 1,544k | 1,461k | 5 % |
+| (200, 200) | 1,449k | 1,428k | 1 % |
+| (500, 500) | 1,364k | 1,346k | 1 % |
+| (−100, −700) near the park | 3,009k | 998k | 67 % |
+
+The heaviest view fell from 3.0 M to 1.46 M triangles. Cost: the near/far split makes up to ~8 % more draw calls where a cell holds both near and far trees (e.g. 544 → 585 downtown), one `Assets.cull` pass (every 0.35 s) takes 0.16 ms on average. Visual check: park view at 1280×720, LOD on vs off (zoomed crops compared by eye) — the canopies keep their stepped-disc silhouette, only the studs vanish; no one has looked at it on a real display. Real-GPU frame time is still UNVERIFIED (`test/browser/lod.test.cjs` proves the numbers above, not the FPS).
+
 ## CPU-side measures that were verified in tests
 - City subtree transforms are frozen after generation (`freeze.test.cjs`: bit-exact vs full recompute over 400 sprint frames).
 - Leak checks over repeated passes and two new-game cycles: geometries 660 → 660, textures 97 → 97, scene root children 192 → 192 (last chain run).
 - Input latency / resolution cap behaviour covered by `input.test.cjs` and `resolution.test.cjs` (synthetic).
+- Enemy path planner (`src/nav.js`, grid A*): at most one search per frame, 1.5–2.7 ms per search in the headless container (112 searches in `enemy_nav.test.cjs`, slowest 2.7 ms), only run for an enemy that cannot see the player or is hardly moving, then at most once a second per enemy. The GT 710 target machine is slower; the cost there is unmeasured.
 
 ## Known unmeasured costs (do not claim they are fine)
 - Toy facade / stud / asphalt ground shader cost on a GT 710 (texture fetches, ALU) — unmeasured; mitigation is Toy-brick style off or the Low preset.

@@ -9,7 +9,7 @@ Status words: **OPEN** (not started) · **PARTIAL** (improved, still below targe
 2. Own audit of every baseline image + close-ups of the hero from several angles (`hero_closeup`, scratch head turntables).
 3. **Independent review** by a separate reviewer pass that was given only the screenshots and a rubric: score **26/100** for "premium brick-toy AAA quality"
    — `quality-review/reports/independent_visual_review_01.md`. Honest reading: the game is a competent prototype, **not** at the reference standard.
-   The release scorecard (`docs/RELEASE_REPORT.md`) is still 55/100 and the release standard is **not** met.
+   The release scorecard (`docs/RELEASE_REPORT.md`) is still 56/100 and the release standard is **not** met.
 
 Environment limits that bound every verdict here: no GPU (software GL), no Windows, no audio output, no controller, no human playtest. Frame timing, real
 reflections on a GPU, sound and "feel" are therefore **N/V** unless a test proves a narrower claim.

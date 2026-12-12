@@ -65,11 +65,21 @@ for assets we generate anyway. Cost: $0.
 * The toy facade/stud shaders' cost on the target GT 710 is unmeasured; mitigation is Settings → Toy-brick style off, or the Low preset.
 
 ## Operation Final Form (quality reconstruction) — started 2026-12-12
-The owner rated the visual quality **unacceptable**; the checklist score (55/100, `docs/RELEASE_REPORT.md`) agrees that the release standard is not met.
+The owner rated the visual quality **unacceptable**; the checklist score (56/100, `docs/RELEASE_REPORT.md`) agrees that the release standard is not met.
 Method: capture the real game (`tools/capture_quality.cjs` → `quality-review/baseline`), audit it (own + independent reviewer pass, 26/100), rank deficiencies in
 `QUALITY_DEFICIENCIES.md`, fix the worst first, re-capture into `quality-review/iterations/NN_*`, regression-test, repeat.
 Done so far: hair parts rebuilt as head-shaped caps (the default hero had a hole in the crown), relaxed idle arms, faint contact shading kept under figures when
 shadow maps are on, boss bar no longer overlaps the HUD, teleport resets motion-blur history. Everything else in the ranked list is still open.
+
+### Gameplay QA round (non-visual, 2026-12-12)
+Because the visual work is split across five ChatGPT workstreams (`docs/chatgpt/`), the Claude session took everything else. Method: write a test that drives the real
+game loop frame by frame, see what it finds, fix, re-run. New tests (all in the `test:browser` chain): `gameplay.test.cjs`, `gameplay_combat.test.cjs`, `camera.test.cjs`,
+`enemy_nav.test.cjs`. Real defects they found and fixed: (1) regular *Enhanced* enemies never moved or attacked; (2) a wind-up did not hold a melee token, so 6 thugs
+attacked 3 at a time; (3) clicks 0.233 s apart were dropped by the 0.26 s cooldown (now a 0.2 s input buffer); (4) jump height depended on frame rate (6.5 %); (5) the
+third-person camera sat inside a building in 11 % of frames along facades; (6) melee blows from enemy to player and player to enemy landed through walls; (7) ground enemies
+and drones pressed against a facade forever when a building stood between them and the player (13 of 14 never arrived in 30 s) — new `src/nav.js` grid A*, now 16 of 16.
+Observations left as design (not changed): dodge i-frames cover ~52 % of the time (84 % with skill c3); the speedster's 3-hit blink chain needs two dodges to avoid fully;
+a crossing traffic car knocks a sprinting player from 34 to 21 m/s. Still unproven: how any of it FEELS (no human playtest, no controller, no real GPU).
 
 ## Next action (for session recovery)
 See `NEXT_ACTION.md` (kept current; the older list that used to be here is obsolete — the audio merge and Settings toggles are done).

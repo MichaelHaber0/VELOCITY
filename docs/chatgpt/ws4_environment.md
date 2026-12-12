@@ -55,6 +55,9 @@ Hair pieces rebuilt as head-shaped caps (hole in the crown fixed); idle arms rel
 **Goal:** a lived-in, intentionally designed city: every district has a recognisable identity, landmarks and dense, believable street dressing; interiors look like real rooms, not flat boxes.
 
 **You own:** `tools/blender_city.py`, `blender_street.py`, `blender_props.py`, `blender_make.py`, `blender_cars.py`, `blender_toyprops.py`, `blender_trees.py`, `blender_toytrees.py`, `blender_toycars.py`, `blender_interiors.py`, `blender_world.py`, `blender_base.py`; prop/vehicle/NPC **density and placement constants** in `src/city.js` (props section only), `src/citykit.js`, `src/interiors.js`, spawn-density constants in `src/npc.js` and the traffic code; `docs/ART_DIRECTION.md` for the district bible.
+
+**Tree LODs:** the `toy_tree_*_lod` models are decimated copies made by `tools/make_lods.sh` (`tools/blender_lod.py`): if you re-model a `toy_tree_*`, repack it, then run `tools/make_lods.sh` so far trees follow (do not commit `game/*`; Claude rebuilds after merge and will run it too). Keep the part/material names `trunk`, `leaf1`, `leaf2`, `stud` — the LOD drops `stud*` parts and decimates the rest.
+
 **Do not touch:** shaders/materials of ground and facades, lighting, characters' models, UI, VFX.
 **CRITICAL:** never add blocks/buildings without presetting `seed` and `ruinF`; the seeded layout shifts and breaks mission points. After any placement change, run `test/browser/missions.test.cjs` (25-mission bot). Frozen city group rules apply (`City.thaw()`).
 
