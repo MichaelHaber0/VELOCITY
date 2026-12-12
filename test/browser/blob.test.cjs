@@ -32,7 +32,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(gh.n === 0, 'afterimage ghosts carry no blob'); ok(gh.attrOk && gh.after <= gh.before, `disposing a figure keeps the shared blob geometry (geometries ${gh.before} -> ${gh.after})`);
   // back to shadow maps on -> hidden again
   await p.evaluate(() => { const g = GAME; g.Settings.perfLight = false; g.Settings.shadows = true; g.Game.applyQuality(); });
-  s = await blobs(); ok(s.shown === 0, 'switching shadow maps back on hides the blobs again');
+  s = await blobs(); { const op = await p.evaluate(() => { let m = null; GAME.Game.scene.traverse((o) => { if (!m && o.userData && o.userData.isBlob) m = o.material; }); return m.opacity; }); ok(s.shown > 0 && s.shown >= s.n - 1 /* the player is still 40 m up from the airborne check: its blob is hidden by design */ && op > 0.3 && op < 0.7, `switching shadow maps back on drops the blobs to faint contact shading (${s.shown}/${s.n} drawn, opacity ${op})`); }
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
