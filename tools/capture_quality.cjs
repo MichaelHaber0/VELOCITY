@@ -28,6 +28,13 @@ const SCENES = [
   { id: 'interior_apartment', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'apartment', note: 'player apartment interior' },
   { id: 'interior_base', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'nexus', note: 'warehouse HQ interior' },
   { id: 'destruction', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, smash: true, settle: 20, note: 'brick destruction of street props' },
+  // WS3 lighting — same street and exposure across all times and weather.
+  ...[7, 12, 17, 19, 22].flatMap(hour => ['clear', 'overcast', 'rain'].map((weather, w) => ({
+    id: 'lighting_' + String(hour).padStart(2, '0') + '_' + weather, x: 91, z: 116, yaw: -1.40,
+    hour, w, hud: false, note: 'Plaza crossing, ' + hour + ':00, ' + weather,
+  }))),
+  { id: 'lighting_shore', x: -60, z: -689, yaw: 0, hour: 9, w: 0, hud: false, note: 'Central Park lake from the south shore' },
+  { id: 'lighting_fountain', x: 60, z: 47.5, yaw: Math.PI, hour: 16, w: 0, hud: false, note: 'Founders Plaza fountain, near the basin' },
 ];
 
 (async () => {
