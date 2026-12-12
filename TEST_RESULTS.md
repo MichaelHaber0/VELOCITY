@@ -49,6 +49,8 @@ Later full `npm run test:browser` on the pushed build of commit `9249961` (adds 
 
 Full `npm run test:browser` on the pushed build of commit `cb72947` (adds the Interface-size panel sweep; 11 panels at 1280×720 / 1366×768 / 1920×1080 at scale 1.6): **232 PASS / 0 FAIL, exit 0** (log kept in the scratchpad, not in the repo). The "Operation Final Form" quality work below it is recorded separately in `QUALITY_DEFICIENCIES.md` / `quality-review/`.
 
+Full `npm run test:browser` on commit `fc8663b` (hair caps, relaxed idle arms, contact blob with shadow maps on, teleport blur reset, boss-bar layout, updated `blob.test.cjs`): **232 PASS / 0 FAIL, exit 0** (run in a scratch worktree; log in the scratchpad, not in the repo). This run does NOT cover the later ground-shader commit `28b5e37` (smaller studs, calmer asphalt); a chain on the current HEAD is recorded below once it finishes.
+
 Audio on the merged tree (docs/AUDIO_REPORT.md): Settings volume sliders (Master / Music / Effects / Ambience / Voice / Interface) and Reduced dynamic range measured at the output; the player's own footsteps are centred (a positional step lost ~13 dB behind the third-person camera: peak -19.6 -> -6.2 dBFS in `footsteps_sprint`). `game/vendor.js` grows to ~25 MB (audio packs base64-embedded), so the first in-game update that carries it is a large download.
 
 Page-error policy: every headless run listens for `pageerror` / `console.error`; the runs above
