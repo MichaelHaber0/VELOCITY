@@ -1,4 +1,4 @@
-# Original brick-toy trees, modelled in Blender (bpy): stepped-disc "balloon" canopies, stacked cube canopies and tiered pines on beveled trunks.
+# Original brick-toy trees, modelled in Blender (bpy): layered branching crowns, broadleaf plates and tiered pines on beveled trunks.
 # usage: python tools/blender_toytrees.py OUT_DIR  ->  OUT_DIR/toy_tree_{a,b,c,jac,pine,pine2}.glb
 # Same footprint/height as the old tree models of the same suffix (tree_a ... tree_pine2) so City.initAssets can swap them 1:1.
 # Built in game space (y up), rotated to Blender space so the glTF export (y-up) lands back in game space. Materials: trunk, leaf1/leaf2 (alternating bands), stud.
@@ -50,7 +50,7 @@ def box(main, cx, cy, cz, w, h, d, bevel=0.18, ry=0.0):
         v.co.z *= d
     if ry:
         bmesh.ops.rotate(t, cent=(0, 0, 0), matrix=Matrix.Rotation(ry, 3, 'Y'), verts=t.verts[:])
-    bevel_sharp(t, min(bevel, min(w, h, d) * 0.45), 2)
+    bevel_sharp(t, min(bevel, min(w, h, d) * 0.45), 1)
     bmesh.ops.translate(t, vec=(cx, cy, cz), verts=t.verts[:])
     merge_into(main, t)
 
@@ -70,7 +70,7 @@ def disc(main, cx, cy, cz, rb, rt, h, seg=20, bevel=0.1):
             k = tgt / rr
             v.co.x *= k
             v.co.z *= k
-    bevel_sharp(t, min(bevel, h * 0.4, max(rb, rt) * 0.4), 2, 0.5)
+    bevel_sharp(t, min(bevel, h * 0.4, max(rb, rt) * 0.4), 1, 0.5)
     bmesh.ops.translate(t, vec=(cx, cy + h / 2, cz), verts=t.verts[:])
     merge_into(main, t)
 
@@ -84,62 +84,51 @@ def trunk(t, h, r, flare=1.25):
     disc(t.b['trunk'], 0, 0, 0, r * flare, r, h, 12, 0.05)
 
 
-def ball(t, cx, cy, cz, R, plate=0.62, seg=22, a=0):
-    """a sphere built from stacked round plates (stepped-sphere), alternating leaf shades per plate pair"""
-    n = max(3, int(round(2 * R / plate)))
-    ph = 2 * R / n
-    for i in range(n):
-        y0 = -R + i * ph
-        y1 = y0 + ph
-        ym = (y0 + y1) / 2
-        r = math.sqrt(max(R * R - ym * ym, 0.01)) * 0.98
-        key = 'leaf1' if (i + a) % 2 == 0 else 'leaf2'
-        disc(t.b[key], cx, cy + y0, cz, r, r, ph, seg, min(0.1, ph * 0.3))
-
-
-def stack_cubes(t, cx, cy, cz, w, hh, d, a=0, studs=True, bevel=0.22):
-    key = 'leaf1' if a % 2 == 0 else 'leaf2'
-    box(t.b[key], cx, cy + hh / 2, cz, w, hh, d, bevel)
-    if studs:
-        for sx in (-0.25, 0.25):
-            for sz in (-0.25, 0.25):
-                disc(t.b['stud'], cx + sx * w, cy + hh, cz + sz * d, 0.36, 0.36, 0.2, 12, 0.03)
+def crown(h, w, variant):
+    """Exposed branch elbows, overlapping leaf plates and studded crown tips."""
+    t = Tree()
+    trunk(t, h * 0.71, w * 0.12)
+    disc(t.b['trunk'], 0, 0.12, 0, w * 0.18, w * 0.18, 0.38, 10, 0.03)
+    for j in range(5):
+        angle = j * 2.4 + variant
+        c, s = math.cos(angle), math.sin(angle)
+        y = h * (0.39 + 0.1 * j)
+        reach = w * (0.65 - j * 0.06)
+        # Keep the joints square like socketed pieces.
+        box(t.b['trunk'], c * reach * 0.5, y - 0.36, s * reach * 0.5,
+            reach + 0.36, 0.46, 0.46, 0.05, -angle)
+        disc(t.b['trunk'], c * reach, y - 0.46, s * reach, 0.24, 0.24, 0.74, 8, 0.03)
+        for k in (0, 1):
+            key = 'leaf1' if (k + j) % 2 else 'leaf2'
+            width = w * (1.23 - k * 0.33)
+            x, z = c * reach, s * reach
+            box(t.b[key], x, y + (k + 0.5) * h * 0.083, z, width, h * 0.084, width * 0.91,
+                0.12, math.pi * 0.5 * (j % 2))
+            if k:
+                for sign in (-1, 1):
+                    disc(t.b['stud'], x + sign * width * 0.24, y + h * 0.166, z,
+                         w * 0.072, w * 0.072, 0.2, 8, 0.024)
+    box(t.b['leaf1'], 0, h * 0.93, 0, w * 0.98, h * 0.12, w * 0.87, 0.14)
+    for x in (-0.23, 0.23):
+        for z in (-0.21, 0.21):
+            disc(t.b['stud'], w * x, h * 0.99, w * z, w * 0.076, w * 0.076, 0.2, 8, 0.025)
+    return t
 
 
 def tree_a():
-    t = Tree()
-    trunk(t, 4.2, 0.55)
-    # three stacked rounded blocks, each a little smaller, offset for a hand-built look
-    stack_cubes(t, 0.0, 3.4, 0.0, 7.6, 2.8, 7.2, 0, False)
-    stack_cubes(t, 0.35, 6.0, -0.25, 5.8, 2.6, 5.6, 1, False)
-    stack_cubes(t, -0.2, 8.5, 0.2, 3.8, 2.4, 3.8, 0, True)
-    return t
+    return crown(10.9, 3.55, 0.4)
 
 
 def tree_b():
-    t = Tree()
-    trunk(t, 6.0, 0.5)
-    ball(t, 0, 8.8, 0, 4.1, 0.66, 22, 0)
-    ball(t, 1.3, 6.6, 0.8, 2.3, 0.6, 18, 1)
-    return t
+    return crown(12.7, 3.68, 1.7)
 
 
 def tree_c():
-    t = Tree()
-    trunk(t, 2.6, 0.5)
-    stack_cubes(t, 0.0, 2.2, 0.0, 6.2, 3.0, 6.0, 0, False)
-    stack_cubes(t, 0.0, 5.0, 0.0, 4.2, 2.5, 4.2, 1, True)
-    return t
+    return crown(7.5, 3.05, 2.3)
 
 
 def tree_jac():
-    t = Tree()
-    trunk(t, 4.4, 0.6, 1.3)
-    ball(t, 0, 7.4, 0, 3.4, 0.6, 20, 0)
-    ball(t, -3.4, 6.2, 1.2, 2.3, 0.55, 18, 1)
-    ball(t, 3.2, 6.6, -1.0, 2.5, 0.55, 18, 0)
-    ball(t, 0.8, 8.8, 2.4, 1.9, 0.55, 16, 1)
-    return t
+    return crown(10.6, 4.25, 0.1)
 
 
 def pine(h, r0, tiers, tr, th):
@@ -165,10 +154,10 @@ def tree_pine2():
 
 SPECS = {
     # name: (builder, trunk rgb, leaf1 rgb, leaf2 rgb, stud rgb)
-    'toy_tree_a': (tree_a, (0.36, 0.22, 0.1), (0.20, 0.62, 0.16), (0.14, 0.52, 0.12), (0.32, 0.74, 0.22)),
-    'toy_tree_b': (tree_b, (0.38, 0.24, 0.12), (0.18, 0.58, 0.18), (0.12, 0.47, 0.14), (0.3, 0.7, 0.2)),
+    'toy_tree_a': (tree_a, (0.36, 0.22, 0.1), (0.32, 0.64, 0.27), (0.13, 0.45, 0.26), (0.58, 0.76, 0.25)),
+    'toy_tree_b': (tree_b, (0.38, 0.24, 0.12), (0.10, 0.48, 0.38), (0.08, 0.35, 0.30), (0.28, 0.64, 0.42)),
     'toy_tree_c': (tree_c, (0.34, 0.2, 0.09), (0.34, 0.68, 0.16), (0.26, 0.58, 0.12), (0.5, 0.8, 0.25)),
-    'toy_tree_jac': (tree_jac, (0.32, 0.2, 0.12), (0.62, 0.34, 0.78), (0.5, 0.26, 0.68), (0.78, 0.5, 0.9)),
+    'toy_tree_jac': (tree_jac, (0.32, 0.2, 0.12), (0.90, 0.47, 0.59), (0.68, 0.22, 0.40), (1.0, 0.71, 0.69)),
     'toy_tree_pine': (tree_pine, (0.3, 0.18, 0.09), (0.08, 0.42, 0.22), (0.05, 0.34, 0.17), (0.2, 0.58, 0.3)),
     'toy_tree_pine2': (tree_pine2, (0.3, 0.18, 0.09), (0.1, 0.46, 0.2), (0.06, 0.36, 0.15), (0.22, 0.6, 0.28)),
 }

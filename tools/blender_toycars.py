@@ -78,7 +78,7 @@ def cyl(main, cx, cy, cz, r, length, axis='x', seg=18, bevel=0.02):
     elif axis == 'y':
         bmesh.ops.rotate(t, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, 'X'), verts=t.verts[:])
     if bevel > 0:
-        bevel_sharp(t, min(bevel, length * 0.4, r * 0.4), 2, 0.6)
+        bevel_sharp(t, min(bevel, length * 0.4, r * 0.4), 1, 0.6)
     bmesh.ops.translate(t, vec=(cx, cy, cz), verts=t.verts[:])
     merge_into(main, t)
 
@@ -125,13 +125,13 @@ def wheels(c, L, W, wr, zs, wid=0.3):
             x = sx * (W / 2 - 0.02)
             cyl(c.b['tyre'], x, wr, z, wr, wid, 'x', 20, 0.05)
             cyl(c.b['rim'], x + sx * 0.01, wr, z, wr * 0.58, wid + 0.01, 'x', 14, 0.015)
-            cyl(c.b['rim'], x + sx * (wid / 2 + 0.005), wr, z, wr * 0.2, 0.05, 'x', 10, 0.01)
-            cyl(c.b['dark'], sx * (W / 2 + 0.004), wr, z, wr * 1.2, 0.05, 'x', 20, 0.0)
+            cyl(c.b['rim'], x + sx * (wid / 2 + 0.005), wr, z, wr * 0.2, 0.05, 'x', 8, 0.01)
+            cyl(c.b['dark'], sx * (W / 2 + 0.004), wr, z, wr * 1.2, 0.05, 'x', 14, 0.0)
 
 
 def studs(c, key, pts_xz, y, r=0.115, h=0.07):
     for (x, z) in pts_xz:
-        cyl(c.b[key], x, y + h / 2, z, r, h, 'y', 14, 0.012)
+        cyl(c.b[key], x, y + h / 2, z, r, h, 'y', 10, 0.012)
 
 
 def car(L, W, B, R, Hh, c0, c1, cw, wr=0.34, sf=0.2, sr=0.22, police=False, wheelz=0.31, split_win=True):
@@ -221,9 +221,9 @@ def truck():
     box(c.b['white'], 0, 1.75 + 0.0, cz, W * 0.98, 2.2, cl, 0.07)
     for i in range(6):
         box(c.b['dark'], 0, 1.75, -L / 2 + 0.3 + i * (cl - 0.6) / 5, W * 1.0, 2.25, 0.07, 0.015, 1)
-    for ix in (-0.55, 0, 0.55):
+    for ix in (-0.55, 0.55):
         for iz in range(4):
-            cyl(c.b['white'], ix, 2.85 + 0.035, -L / 2 + 0.8 + iz * (cl - 1.6) / 3, 0.15, 0.07, 'y', 14, 0.012)
+            cyl(c.b['white'], ix, 2.85 + 0.035, -L / 2 + 0.8 + iz * (cl - 1.6) / 3, 0.15, 0.07, 'y', 10, 0.012)
     wheels(c, L, W, 0.5, (zf - 1.1, -L / 2 + 1.35, -L / 2 + 0.55), 0.34)
     for s in (-1, 1):
         cyl(c.b['head'], s * W * 0.32, 1.0, zf + 0.005, 0.14, 0.06, 'z', 14, 0.0)
