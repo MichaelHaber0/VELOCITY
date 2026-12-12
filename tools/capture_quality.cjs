@@ -1,7 +1,8 @@
 // Repeatable in-game screenshot capture for the quality review (quality-review/). Loads the BUILT game (game/index.html) in headless Chromium with software GL and
 // photographs a fixed list of scenes from fixed positions / times of day, so successive iterations can be compared like for like. The images come from the real game
 // renderer (no offline renders). Software GL means colours/lighting are the real shader output but frame timing is meaningless.
-// usage: node tools/capture_quality.cjs --out quality-review/baseline [--w 1920 --h 1080] [--only street_day,combat] [--toy 0]
+// usage: node tools/capture_quality.cjs --out quality-review/baseline [--w 1920 --h 1080] [--only street_day,combat] [--toy 0] [--pre "GAME.World.envInt=1"]
+//   --pre: JS run once in the page after the game starts (for lighting/material experiments; the committed baseline never uses it)
 const path = require('path'); const fs = require('fs');
 const { open, startPlay } = require(path.join(__dirname, '..', 'test', 'browser', 'harness.cjs'));
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -33,12 +34,13 @@ const SCENES = [
   const toy = arg('toy', '1') !== '0';
   const { b, p, errors } = await open(W, H); await startPlay(p);
   if (!toy) await p.evaluate(() => { GAME.Settings.toy = false; });
+  if (arg('pre', '')) await p.evaluate(arg('pre', ''));
   const log = [];
   for (const sc of SCENES) {
     if (ONLY.length && !ONLY.includes(sc.id)) continue;
     await p.evaluate((sc) => {
       const g = GAME, V = g.T.Vector3, P = g.Player; const $ = (id) => document.getElementById(id);
-      if (g.Cinema && g.Cinema.active) g.Cinema.stop(true); g.UI.banner && g.UI.banner.classList.add('hidden'); g.G.state = 'play'; g.UI.closePanels && g.UI.closePanels(false); if (g.G.interior) g.World.exitInterior(); g.Cam.override = null; g.Cam.lookOverride = null; g.Foes.clear(); g.Bricks.clear && g.Bricks.clear();
+      if (g.Cinema && g.Cinema.active) g.Cinema.stop(true); g.UI.banner && g.UI.banner.classList.add('hidden'); g.UI.cinema && g.UI.cinema(false); if (g.UI.bars) g.UI.bars.style.display = 'none'; /* story letterbox can start after the first ticks */ g.G.state = 'play'; g.UI.closePanels && g.UI.closePanels(false); if (g.G.interior) g.World.exitInterior(); g.Cam.override = null; g.Cam.lookOverride = null; g.Foes.clear(); g.Bricks.clear && g.Bricks.clear();
       P.setHero(!sc.civ, true); g.World.setTime(sc.hour); g.World.setWeather(sc.w, true); g.Settings.view = 'third';
       if (sc.interior) g.World.enterInterior(sc.interior); else P.teleport(new V(sc.x, 0, sc.z), sc.yaw); g.Cam.yaw = P.yaw; g.Game._pvOK = false; /* camera cut: no motion-blur smear between unrelated scenes */
       document.getElementById('ui').style.display = sc.hud ? '' : 'none'; if (sc.hud) g.UI.showHud(true);
