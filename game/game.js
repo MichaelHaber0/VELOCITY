@@ -7943,7 +7943,7 @@
     footstep(a, side) {
       if (typeof Snd.step !== "function" || !this.grounded || this.sliding || this.swim || this.downed || G.state !== "play") return;
       const spdN = a.spdN || 0;
-      Snd.step(this.surfaceKind(), spdN > 0.55 ? "sprint" : spdN > 0.12 ? "run" : "walk", this.pos, clamp(0.35 + spdN * 0.65, 0.3, 1));
+      Snd.step(this.surfaceKind(), spdN > 0.55 ? "sprint" : spdN > 0.12 ? "run" : "walk", null, clamp(0.35 + spdN * 0.65, 0.3, 1));
     },
     setHero(v, silent) {
       if (this.hero === v) return;

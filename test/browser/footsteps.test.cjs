@@ -8,14 +8,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(has, 'the audio engine provides Snd.step');
   // 1. real run on a road: foot strikes reach Snd.step, the legacy timer does not also fire
   const run = await p.evaluate(() => { const g = GAME, S = g.Snd; const rec = [], sfx = []; const os = S.step, of = S.sfx;
-    S.step = (s, k, pos, w) => { rec.push({ s, k, w, ok: !!pos && Number.isFinite(pos.x + pos.y + pos.z) }); return true; }; S.sfx = function (n, ...r) { sfx.push(n); return of.call(this, n, ...r); };
+    S.step = (s, k, pos, w) => { rec.push({ s, k, w, ok: pos === null || pos === undefined }); return true; }; S.sfx = function (n, ...r) { sfx.push(n); return of.call(this, n, ...r); };
     g.World.setTime(12); g.Player.teleport(new g.T.Vector3(122, 0, 40), 0); for (let k = 0; k < 60; k++) g.Game.tick(1 / 60);
     g.Input.virt = { down: { forward: true, sprint: true }, pressed: {} }; for (let k = 0; k < 240; k++) g.Game.tick(1 / 60); g.Input.virt = null; for (let k = 0; k < 90; k++) g.Game.tick(1 / 60);
     const n1 = rec.length; for (let k = 0; k < 120; k++) g.Game.tick(1 / 60); const n2 = rec.length;
     S.step = os; S.sfx = of; return { n: n1, still: n2 - n1, kinds: [...new Set(rec.map((r) => r.k))], surfaces: [...new Set(rec.map((r) => r.s))], posOk: rec.every((r) => r.ok), wMin: Math.min(...rec.map((r) => r.w)), wMax: Math.max(...rec.map((r) => r.w)), legacy: sfx.filter((n) => n === 'step').length, speed: g.Player.speed }; });
   ok(run.n >= 8, `sprinting for 4 s fires foot strikes (${run.n} calls, kinds ${run.kinds.join('/')})`);
   ok(run.surfaces.length === 1 && run.surfaces[0] === 'concrete', `road surface is concrete (${run.surfaces.join('/')})`);
-  ok(run.posOk && run.wMin >= 0.3 && run.wMax <= 1, `positions are finite and weights stay in 0.3..1 (${run.wMin.toFixed(2)}..${run.wMax.toFixed(2)})`);
+  ok(run.posOk && run.wMin >= 0.3 && run.wMax <= 1, `steps are centred (no position, so the third-person camera distance does not attenuate them) and weights stay in 0.3..1 (${run.wMin.toFixed(2)}..${run.wMax.toFixed(2)})`);
   ok(run.legacy === 0, `the old timer stays silent when Snd.step exists (${run.legacy} legacy step sfx)`);
   ok(run.still <= 2, `footsteps stop when movement stops (${run.still} calls in the 2 s after stopping, speed ${run.speed.toFixed(2)})`);
   // 2. gait kinds and guards through Player.footstep directly

@@ -83,7 +83,8 @@ const Player = {
   // called by Char.animate on every foot strike of the player's figure (new audio engine only; the legacy engine keeps the timer in updateEffects)
   footstep(a, side) {
     if (typeof Snd.step !== 'function' || !this.grounded || this.sliding || this.swim || this.downed || G.state !== 'play') return;
-    const spdN = a.spdN || 0; Snd.step(this.surfaceKind(), spdN > 0.55 ? 'sprint' : spdN > 0.12 ? 'run' : 'walk', this.pos, clamp(0.35 + spdN * 0.65, 0.3, 1));
+    const spdN = a.spdN || 0; // no position: the player's own steps are centred and not attenuated by the (third-person) camera distance, like the old timer; other figures stay positional
+    Snd.step(this.surfaceKind(), spdN > 0.55 ? 'sprint' : spdN > 0.12 ? 'run' : 'walk', null, clamp(0.35 + spdN * 0.65, 0.3, 1));
   },
   setHero(v, silent) { if (this.hero === v) return; this.hero = v; this.rebuild(); if (!silent) { FX.burst(this.pos.clone().add(new V3(0, 1, 0)), 0x66ddff, 30, 6, 0.2, 0.5); Snd.sfx('zap'); Bricks.reassemble(this.pos, v ? G.prog.app.c1 : G.prog.app.outfitCol, 22, 0.8, 1.0); } },
   teleport(p, yaw) { this.pos.copy(p); this.vel.set(0, 0, 0); if (yaw !== undefined) { this.yaw = yaw; Cam.yaw = yaw; } this.justTeleported = true; this.mode = 'normal'; this.grounded = false; this.wallN = null; this.hist.length = 0; Cam.pos.set(0, 0, 0); },
