@@ -19,7 +19,7 @@ const Foes = {
     const d = Object.assign({}, ETYPES[type] || ETYPES.thug, o.override || {}); const e = { type, def: d, name: o.name || d.name, pos: pos.clone(), vel: new V3(), yaw: rnd(0, TAU), hp: d.hp * (o.hpMul || 1) * (Settings.difficulty === 'hard' ? 1.25 : Settings.difficulty === 'easy' ? 0.8 : 1), state: 'idle', t: rnd(0, 1), radius: d.radius || 0.5, armed: !!d.armed, stun: 0, ko: false, removed: false, dazed: 0, adapt: { last: '', n: 0, res: {} }, cd: rnd(0.5, 2), flash: 0, team: 'foe', group: o.group, hover: 0, shieldUp: !!d.shield, aware: !!o.aware, charge: null, boss: o.boss || null, xp: o.xp ?? d.xp, noXp: o.noXp, anchor: pos.clone(), patrol: o.patrol };
     e.maxHp = e.hp; e.height = 1.8 * (d.scale || 1);
     if (d.mech) { e.mesh = this.droneMesh(); e.hum = null; e.hover = rnd(5, 8); e.pos.y = groundHeight(pos.x, pos.z) + e.hover; }
-    else { const app = o.app || this.appFor(type, d); e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: true, civil: true, lod: !(o.boss || d.hero) }); e.mesh = e.hum.group; this.decorate(e, type); if (o.boss && Assets.has('boss_' + o.boss.id)) e.hum.spine.add(Assets.make('boss_' + o.boss.id, { shadow: false })); }
+    else { const app = o.app || this.appFor(type, d); e.hum = Char.build(app, { hero: !!d.hero || !!o.hero, scale: d.scale || 1, detail: true, real: true, civil: true, lod: !(o.boss || d.hero), gear: o.boss || o.hero || o.app ? null : this.toyGear(type) }); e.mesh = e.hum.group; this.decorate(e, type); if (o.boss && Assets.has('boss_' + o.boss.id)) e.hum.spine.add(Assets.make('boss_' + o.boss.id, { shadow: false })); }
     e.mesh.position.copy(e.pos); G.scene.add(e.mesh); G.enemies.push(e); if (e.armed) this.giveGun(e); return e;
   },
   appFor(type, d) {
@@ -27,8 +27,53 @@ const Foes = {
     if (type === 'speedster') { Object.assign(base, { c1: '#2a2a3a', c2: '#ffaa22', suit: 0, bootsCol: '#2a2a3a', glovesCol: '#2a2a3a', emblem: 0, mask: 3, lightning: '#ffaa22', eyeGlow: '#ffaa22' }); }
     return base;
   },
+  // Resolve cosmetic options before the rig is batched. A missing kit deliberately
+  // falls through to the original geometry in decorate().
+  toyGear(type) {
+    if (!Char.toyOK() || !Assets.has('figure_gear')) return null;
+    if (type === 'merc' || type === 'shield') {
+      const shield = type === 'shield', shell = shield ? '#347493' : '#5c638b';
+      const accent = shield ? '#ffbf39' : '#ff6848';
+      return {
+        hat: 'guard', shell, accent,
+        colors: { outfitCol: '#29415c', bottomCol: '#253c59', sleeve: shell, trim: accent, shoe: '#23364c', sneakers: false },
+        parts: [['head','brow_guard','#152337'], ['head','visor_guard','#ffc877'],
+          ['spine','harness','#1d3046'], ['spine','cuirass',shell], ['spine','reflectors',accent]],
+      };
+    }
+    if (type === 'thug') return {
+      colors: { outfitCol: '#a33632', bottomCol: '#343750', hair: 1, trim: '#ffcc64' },
+      parts: [['head','bandana','#ffab3e']],
+    };
+    if (type === 'gangster') return {
+      colors: { outfitCol: '#7e345e', bottomCol: '#323c5f', trim: '#ffa454' },
+      parts: [['head','shades','#202639']],
+    };
+    if (type === 'scientist') return {
+      colors: { trim: '#1a7b82' }, parts: [['head','goggles','#2a3952'], ['head','optics','#62efbe']],
+    };
+    if (type === 'enhanced') return {
+      colors: { outfitCol: '#723996', bottomCol: '#43315d', trim: '#ffb546' },
+      parts: [['spine','charge','#ff8a35']],
+    };
+    return null;
+  },
+  toyShield(h) {
+    const frame = new T.Group(), parts = Parts();
+    for (const [name, col] of [['rim','#172f48'],['shell','#397ca1'],['signal','#ffc945']]) {
+      parts.add(frame, toyColored('toy_guard_'+name,col),h.mats.toy);
+    }
+    const glass = new T.MeshStandardMaterial({ color: 0xa7eeff, transparent: true, opacity: .26, depthWrite: false, roughness: .2 });
+    parts.add(frame,toyGeo('toy_guard_window'),glass); parts.flush();
+    h.pelvis.add(frame); h.shield = frame;
+    return frame;
+  },
   decorate(e, type) {
     const h = e.hum; if (!h) return; const B = h.B; const R = h.real; // R: sculpted body (head joint at y 1.58, eyes +0.07, brow +0.10, crown +0.2; chest centre ~0.27 above the spine joint)
+    if (h.toy && h.hasGear) {
+      if (type === 'shield') e.shieldMesh = this.toyShield(h);
+      return;
+    }
     const GA = (n, o) => Assets.make(n, Object.assign({ shadow: false }, o));
     if ((type === 'merc' || type === 'shield') && R && Assets.has('gear_helmet')) { const v = GA('gear_vest'); v.position.y = 0.25; h.spine.add(v); h.head.add(GA('gear_helmet')); }
     else if (type === 'merc' || type === 'shield') {

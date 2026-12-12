@@ -34,7 +34,33 @@ const Interact = {
   },
   beacon(pos, color = 0xffd23a, h = 2.6) { const g = new T.Group(); if (Assets.has('quest_beacon')) { const bm = Assets.make(Assets.tn('quest_beacon'), { shadow: false }), tm = new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false }); bm.traverse((o) => { if (o.isMesh && /greenled/.test(o.material.name || '')) o.material = tm; }); g.add(bm); G.scene.add(g); return g; } const m = new T.Mesh(new T.OctahedronGeometry(0.35), new T.MeshBasicMaterial({ color: new C3(color).multiplyScalar(2.2), toneMapped: false })); m.scale.y = 1.6; g.add(m); G.scene.add(g); return g; },
 };
+// Outfit, hair, jacket, trousers, trim, sleeve, job, hat. Keep story and mission
+// appearances independent of the ambient street wardrobe.
+const STREET_WARDROBE = [
+  [0, 3, '#c63c39', '#2d4867', '#ffd759', '#fff1d6'],
+  [1, 6, '#4d3081', '#282440', '#ff9e4a'],
+  [2, 1, '#128178', '#70463c', '#ffe5a8', '#164047'],
+  [4, 4, '#532e48', '#362744', '#eda476'],
+  [5, 5, '#0e568b', '#173565', '#91eff2'],
+  [0, 7, '#f19a2b', '#635c90', '#74eeef', '#136881'],
+  [1, 2, '#b13b65', '#3e4758', '#e9b5cf'],
+  [2, 0, '#865336', '#203e64', '#e2a747'],
+  [3, 7, '#c4e3ea', '#30575a', '#24668a'],
+  [5, 3, '#358046', '#1e4434', '#ffe9b8', '#b3d98b'],
+  [0, 6, '#2361a0', '#302943', '#ffab37', '#eff1f4'],
+  [2, 4, '#344652', '#834537', '#d9e2a8', '#dd9a39'],
+  [2, 2, '#224e84', '#1d324d', '#ffd45b', '#244673', 'cop', '#19345d'],
+  [5, 7, '#087478', '#15434b', '#99fff0', '#f2fffb', 'medic'],
+  [2, 1, '#f67524', '#444a61', '#ffef79', '#334e65', 'builder', '#ffbf2a'],
+  [3, 2, '#fff5e6', '#283149', '#cf3727', '#f2e6db', 'chef', '#fcf9ed'],
+  [5, 1, '#ffb022', '#433046', '#7a3944', '#b34a3a', 'courier', '#f58322'],
+  [4, 3, '#315378', '#233655', '#f8d4a1', '#315378', 'business'],
+];
 const NPCs = {
+  streetLook(index = rndi(0, STREET_WARDROBE.length - 1)) {
+    const [outfit, hair, outfitCol, bottomCol, trim, sleeve, job, hatCol] = STREET_WARDROBE[index];
+    return Object.assign(randomNPCApp(), { outfit, hair, outfitCol, bottomCol, trim, sleeve, job, hatCol });
+  },
   targetCount: 34, spawnT: 0, named: {},
   barks: { cheer: ["It's Velocity!", 'Thank you!', 'My hero!', 'Go get em!', 'We love you!', 'Amazing!'], neutral: ['Whoa, was that a person?', 'Did you see that?!', 'Too fast...', 'Wow!', 'Hey, slow down!'], bad: ['Watch it!', 'Reckless!', 'Hey! My car!', 'Somebody stop him!', 'Menace!'], early: ['What was that?', 'A blur... ', 'Freak!'] },
   make(app, o = {}) {
@@ -42,7 +68,7 @@ const NPCs = {
     G.scene.add(h.group); return n;
   },
   spawnPed(near) {
-    const P = Player; let x, z; for (let k = 0; k < 8; k++) { const a = rnd(0, TAU), d = rnd(35, 150); x = P.pos.x + Math.cos(a) * d; z = P.pos.z + Math.sin(a) * d; const nd = nearestNode(x, z); const dir = rndi(0, 3); if (!segValid(nd.kx, nd.kz, dir)) continue; const dis = districtOf(bidx(x), bidx(z)); if (dis === 'water') continue; if (dis === 'industrial' && Math.random() < 0.6) continue; if (dis === 'heights' && Math.random() < 0.7) continue; const n = this.make(randomNPCApp(), { detail: false }); n.kx = nd.kx; n.kz = nd.kz; n.dir = dir; n.prog = rnd(0, 120); n.mode = Math.random() < 0.08 ? 'idle' : 'walk'; this.place(n); n.mesh.position.copy(n.pos); G.npcs.push(n); return n; }
+    const P = Player; let x, z; for (let k = 0; k < 8; k++) { const a = rnd(0, TAU), d = rnd(35, 150); x = P.pos.x + Math.cos(a) * d; z = P.pos.z + Math.sin(a) * d; const nd = nearestNode(x, z); const dir = rndi(0, 3); if (!segValid(nd.kx, nd.kz, dir)) continue; const dis = districtOf(bidx(x), bidx(z)); if (dis === 'water') continue; if (dis === 'industrial' && Math.random() < 0.6) continue; if (dis === 'heights' && Math.random() < 0.7) continue; const n = this.make(this.streetLook(), { detail: false }); n.kx = nd.kx; n.kz = nd.kz; n.dir = dir; n.prog = rnd(0, 120); n.mode = Math.random() < 0.08 ? 'idle' : 'walk'; this.place(n); n.mesh.position.copy(n.pos); G.npcs.push(n); return n; }
     return null;
   },
   place(n) { const d = DIRS[n.dir], px = n.kx * 120 + d[0] * n.prog, pz = n.kz * 120 + d[1] * n.prog; const rx = -d[1], rz = d[0]; const off = 13.5 * n.side; n.pos.set(px + rx * off, 0, pz + rz * off); n.pos.y = Col.groundAt(n.pos.x, n.pos.z, 2, 0.3, 3); n.yaw = Math.atan2(-d[0], -d[1]); },
@@ -86,7 +112,12 @@ const NPCs = {
   removeNamed(id) { const n = this.named[id]; if (n) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; delete this.named[id]; } },
   clearTag(tag) { for (const n of G.npcs) if (n.tag === tag) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; } },
   clearAll(keepNamed) { for (const n of G.npcs) if (!(keepNamed && n.persistent)) { G.scene.remove(n.mesh); Char.disposeFigure(n.mesh); n.removed = true; } G.npcs = G.npcs.filter((n) => !n.removed); },
-  cop(pos, yaw = 0) { const app = randomNPCApp(); Object.assign(app, { outfit: 2, outfitCol: '#1d2d52', bottomCol: '#12203a', hair: 2, hairColor: '#222' }); const n = this.make(app, { kind: 'cop', detail: false }); n.pos.copy(pos); n.yaw = yaw; n.mode = 'idle'; n.persistent = true; n.mesh.position.copy(pos); const cap = Assets.has('gear_cap') ? Assets.make('gear_cap', { shadow: false }) : Char.boxm(0.25, 0.06, 0.26, Char.mat('#101a30', 0.5)); if (!Assets.has('gear_cap')) cap.position.set(0, 0.24, 0); n.hum.head.add(cap); G.npcs.push(n); return n; },
+  cop(pos, yaw = 0) { const app = this.streetLook(12); app.cop = true; const n = this.make(app, { kind: 'cop', detail: false }); n.pos.copy(pos); n.yaw = yaw; n.mode = 'idle'; n.persistent = true; n.mesh.position.copy(pos);
+    if (!n.hum.toy || !Assets.has('figure_gear')) {
+      const cap = Assets.has('gear_cap') ? Assets.make('gear_cap', { shadow: false }) : Char.boxm(0.25, 0.06, 0.26, Char.mat('#101a30', 0.5)); if (!Assets.has('gear_cap')) cap.position.set(0, 0.24, 0); n.hum.head.add(cap);
+    }
+    G.npcs.push(n); return n;
+  },
 };
 // ---- cars ----
 const CAR_COLORS = [0xb22a2a, 0x2a4a9a, 0xe8e8e8, 0x1a1a1e, 0xd8a020, 0x4a7a4a, 0x8a8a92, 0x6a2a7a, 0xe86a1a];
