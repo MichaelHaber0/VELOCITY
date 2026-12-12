@@ -13,7 +13,7 @@
     "test:audio": "python3 -m pytest -q tests/audio",
     "test:electron": "xvfb-run -a node tools/electron_smoke.cjs",
     "dist:win": "node tools/build.mjs && electron-builder --win --x64",
-    "test:browser": "node test/browser/assets.test.cjs && node test/browser/save.test.cjs && node test/browser/interiors.test.cjs && node test/browser/input.test.cjs && node test/browser/padnav.test.cjs && node test/browser/limiter.test.cjs && node test/browser/anim.test.cjs && node test/browser/footsteps.test.cjs && node test/browser/freeze.test.cjs && node test/browser/blob.test.cjs && node test/browser/access.test.cjs && node test/browser/resolution.test.cjs && node test/browser/settings_layout.test.cjs && node test/browser/bench.test.cjs && node test/browser/transitions.test.cjs && S0=0 S1=25 node test/browser/missions.test.cjs"
+    "test:browser": "node test/browser/assets.test.cjs && node test/browser/save.test.cjs && node test/browser/interiors.test.cjs && node test/browser/input.test.cjs && node test/browser/padnav.test.cjs && node test/browser/limiter.test.cjs && node test/browser/anim.test.cjs && node test/browser/footsteps.test.cjs && node test/browser/freeze.test.cjs && node test/browser/blob.test.cjs && node test/browser/access.test.cjs && node test/browser/hud_cues.test.cjs && node test/browser/resolution.test.cjs && node test/browser/settings_layout.test.cjs && node test/browser/bench.test.cjs && node test/browser/transitions.test.cjs && S0=0 S1=25 node test/browser/missions.test.cjs"
   },
   "build": {
     "appId": "com.velocity.afterthestrike",

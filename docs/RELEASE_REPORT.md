@@ -613,7 +613,7 @@ Target hardware profile (documented, never reachable from this environment): Int
 | 5 | Remappable controls. | **PASS** | Controls menu rebinding; input.test.cjs (real key events) and save.test.cjs (remap persists after reload, other bindings keep defaults) |
 | 6 | Subtitles for important spoken dialogue. | **N/A** | no spoken dialogue exists: story is on-screen text; voice sounds are non-verbal |
 | 7 | Readable interface text. | **UNVERIFIED** | Settings > Interface size 0.8-1.6x, High-contrast HUD, Calm mode (access.test.cjs); smallest HUD/menu text is 11 px (test); how readable it is on a real monitor has not been reviewed |
-| 8 | Important gameplay information does not rely exclusively on color. | **UNVERIFIED** | not verified |
+| 8 | Important gameplay information does not rely exclusively on color. | **UNVERIFIED** | partly addressed, not a full audit: minimap markers differ by shape (enemy diamond, point of interest ring, mission waypoint disc with core, own waypoint square) and the health / energy / XP bars carry text labels (hud_cues.test.cjs, software GL); the HUD, world-space markers, toasts and effects have not been reviewed in full, and nobody with colour-vision deficiency has looked at it |
 | 9 | Reduced camera shake. | **PASS** | Settings > Screen shake |
 | 10 | Reduced flashing. | **PASS** | Settings > Screen flashes |
 | 11 | Optional motion blur. | **PASS** | Settings > Motion blur |

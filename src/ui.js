@@ -11,7 +11,7 @@ const UI = {
     this.fadeEl = el('div', 'fade', '', R); this.bars = el('div', 'cbars', '<div></div><div></div>', R);
     this.hud = el('div', 'hud hidden', `
       <div class="hp-box"><div class="nameline"><b id="h-name">VELOCITY</b><span id="h-lvl">LV 1</span></div>
-        <div class="bar hp"><i id="h-hp"></i><em id="h-hpt"></em></div><div class="bar en"><i id="h-en"></i></div><div class="bar xp"><i id="h-xp"></i></div>
+        <div class="bar hp"><i id="h-hp"></i><em class="bl">HEALTH</em><em id="h-hpt"></em></div><div class="bar en"><i id="h-en"></i><em class="bl">ENERGY</em></div><div class="bar xp"><i id="h-xp"></i><em class="bl">XP</em></div>
         <div class="tierline" id="h-tier"></div></div>
       <div class="mm-box"><canvas id="mm" width="220" height="220"></canvas><div class="zone" id="h-zone"></div><div class="clock" id="h-clock"></div></div>
       <div class="obj" id="h-obj"><div class="ot" id="h-ot"></div><div class="od" id="h-od"></div></div>
@@ -78,10 +78,18 @@ const UI = {
     const g = this.mm, S = 220, P = Player, k = 1.15, yaw = Cam.yaw; g.clearRect(0, 0, S, S); g.save(); this.octPath(g, S / 2, S / 2, S / 2 - 3); g.clip(); g.fillStyle = '#05090f'; g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2); g.rotate(yaw); const sc = k * this.mapK * 1.0; const px = (P.pos.x + this.mapW / 2) * this.mapK, pz = (P.pos.z + this.mapW / 2) * this.mapK;
     if (!G.interior) { g.save(); g.scale(k, k); g.drawImage(this.mapImg, -px, -pz); g.restore(); }
-    const dot = (x, z, c, r = 3) => { const dx = (x - P.pos.x) * this.mapK * k, dz = (z - P.pos.z) * this.mapK * k; if (dx * dx + dz * dz > 100 * 100) { const a = Math.atan2(dz, dx); g.fillStyle = c; g.beginPath(); g.arc(Math.cos(a) * 98, Math.sin(a) * 98, r, 0, TAU); g.fill(); return; } g.fillStyle = c; g.beginPath(); g.arc(dx, dz, r, 0, TAU); g.fill(); };
-    if (!G.interior) { for (const k2 in World.pois) { const o = World.pois[k2]; if (k2.startsWith('sub_')) continue; dot(o.pos.x, o.pos.z, '#7ad', 2.4); } }
-    for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, '#f33', 3); for (const w of (G.waypoints || [])) dot(w.pos.x, w.pos.z, w.color || '#ffd23a', 5);
-    if (G.userWP) dot(G.userWP.x, G.userWP.z, '#5f5', 5); g.restore(); g.save(); g.translate(S / 2, S / 2); g.rotate(Cam.fp ? 0 : yaw - P.yaw + Math.PI); this.playerMark(g, 1); g.restore();
+    // markers differ by SHAPE as well as colour (checklist 25.8): enemy = diamond, point of interest = hollow ring, mission waypoint = disc with a dark core, own waypoint = square
+    const mark = (g2, x, y, c, r, shape) => {
+      g2.fillStyle = c; g2.strokeStyle = c; g2.beginPath();
+      if (shape === 'd') { g2.moveTo(x, y - r * 1.5); g2.lineTo(x + r * 1.5, y); g2.lineTo(x, y + r * 1.5); g2.lineTo(x - r * 1.5, y); g2.closePath(); g2.fill(); }
+      else if (shape === 's') { g2.rect(x - r, y - r, r * 2, r * 2); g2.fill(); g2.strokeStyle = '#000'; g2.lineWidth = 1; g2.stroke(); }
+      else if (shape === 'o') { g2.lineWidth = 1.6; g2.arc(x, y, r, 0, TAU); g2.stroke(); }
+      else { g2.arc(x, y, r, 0, TAU); g2.fill(); if (shape === 'm') { g2.fillStyle = '#000'; g2.beginPath(); g2.arc(x, y, r * 0.38, 0, TAU); g2.fill(); } }
+    };
+    const dot = (x, z, c, r = 3, shape = 'c') => { const dx = (x - P.pos.x) * this.mapK * k, dz = (z - P.pos.z) * this.mapK * k; if (dx * dx + dz * dz > 100 * 100) { const a = Math.atan2(dz, dx); mark(g, Math.cos(a) * 98, Math.sin(a) * 98, c, r, shape); return; } mark(g, dx, dz, c, r, shape); };
+    if (!G.interior) { for (const k2 in World.pois) { const o = World.pois[k2]; if (k2.startsWith('sub_')) continue; dot(o.pos.x, o.pos.z, '#7ad', 3, 'o'); } }
+    for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, '#f33', 3, 'd'); for (const w of (G.waypoints || [])) dot(w.pos.x, w.pos.z, w.color || '#ffd23a', 5, 'm');
+    if (G.userWP) dot(G.userWP.x, G.userWP.z, '#5f5', 4.5, 's'); g.restore(); g.save(); g.translate(S / 2, S / 2); g.rotate(Cam.fp ? 0 : yaw - P.yaw + Math.PI); this.playerMark(g, 1); g.restore();
     g.strokeStyle = 'rgba(120,200,255,.75)'; g.lineWidth = 3; this.octPath(g, S / 2, S / 2, S / 2 - 3); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; this.octPath(g, S / 2, S / 2, S / 2 - 8); g.stroke();
   },
   // ---------------- hotkeys ----------------
@@ -122,7 +130,7 @@ const UI = {
       g.font = '12px sans-serif'; g.textAlign = 'center'; if (!G.interior) { for (const k in World.pois) { const p = World.pois[k]; if (k.startsWith('sub_') && V.zoom < 1.3) continue; const [x, y] = toS(p.pos.x, p.pos.z); g.fillStyle = '#9df'; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.fillText(p.label, x, y - 9); } }
       g.font = 'bold 15px sans-serif'; g.fillStyle = 'rgba(255,255,255,.55)'; for (const k in DISTRICTS) { const d = DISTRICTS[k]; if (!d.c) continue; const [x, y] = toS(d.c[0], d.c[1]); g.fillText(d.name.toUpperCase(), x, y); }
       for (const w of (G.waypoints || [])) { const [x, y] = toS(w.pos.x, w.pos.z); g.fillStyle = w.color || '#ffd23a'; g.beginPath(); g.arc(x, y, 8, 0, TAU); g.fill(); g.fillStyle = '#000'; g.fillText('!', x, y + 4); }
-      if (G.userWP) { const [x, y] = toS(G.userWP.x, G.userWP.z); g.fillStyle = '#5f5'; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); }
+      if (G.userWP) { const [x, y] = toS(G.userWP.x, G.userWP.z); g.fillStyle = '#5f5'; g.fillRect(x - 7, y - 7, 14, 14); g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
       const [px, py] = toS(Player.pos.x, Player.pos.z); g.save(); g.translate(px, py); g.rotate(Cam.fp ? -Cam.yaw + Math.PI + Math.PI : -Player.yaw + Math.PI); this.playerMark(g, 1.25); g.restore(); requestAnimationFrame(draw); };
     draw(); cv.onmousedown = (e) => { V.drag = true; V.moved = 0; V.lx = e.clientX; V.ly = e.clientY; }; cv.onmousemove = (e) => { if (V.drag) { V.x -= (e.clientX - V.lx) / (this.mapK * V.zoom * 1.9); V.z -= (e.clientY - V.ly) / (this.mapK * V.zoom * 1.9); V.moved += Math.abs(e.clientX - V.lx) + Math.abs(e.clientY - V.ly); V.lx = e.clientX; V.ly = e.clientY; } }; cv.onmouseup = (e) => { V.drag = false; if (V.moved < 5) { const s = this.mapK * V.zoom * 1.9; G.userWP = { x: V.x + (e.clientX - cv.width / 2) / s, z: V.z + (e.clientY - cv.height / 2) / s }; UI.toast('WAYPOINT SET', '', 'info'); } }; cv.onwheel = (e) => { e.preventDefault(); V.zoom = clamp(V.zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.5, 4); };
   },

@@ -163,6 +163,7 @@ STATUS = {
  25: {'default': (U, 'not verified'), 'items': {
      1: (P, 'Settings > Master volume (measured: 0.5 = -7 dBFS vs -3 dBFS, gameplay_audio_test)'), 2: (P, 'Settings > Music / Effects / Ambience / Voice / Interface volume and Reduced dynamic range'), 3: (P, 'Settings > Mouse sensitivity'), 4: (P, 'Settings > Field of view'), 5: (P, 'Controls menu rebinding; input.test.cjs (real key events) and save.test.cjs (remap persists after reload, other bindings keep defaults)'),
      7: (U, 'Settings > Interface size 0.8-1.6x, High-contrast HUD, Calm mode (access.test.cjs); smallest HUD/menu text is 11 px (test); how readable it is on a real monitor has not been reviewed'), 6: (NA, 'no spoken dialogue exists: story is on-screen text; voice sounds are non-verbal'),
+     8: (U, 'partly addressed, not a full audit: minimap markers differ by shape (enemy diamond, point of interest ring, mission waypoint disc with core, own waypoint square) and the health / energy / XP bars carry text labels (hud_cues.test.cjs, software GL); the HUD, world-space markers, toasts and effects have not been reviewed in full, and nobody with colour-vision deficiency has looked at it'),
      9: (P, 'Settings > Screen shake'), 10: (P, 'Settings > Screen flashes'), 11: (P, 'Settings > Motion blur'), 12: (P, 'Easy / Normal / Hard'),
      13: (P, 'test/browser/save.test.cjs reloads the page and checks settings persist')}},
  27: {'default': (U, 'not profiled on a GPU'), 'items': {

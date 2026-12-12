@@ -16706,7 +16706,7 @@ F3 hides this`;
       this.bars = el("div", "cbars", "<div></div><div></div>", R);
       this.hud = el("div", "hud hidden", `
       <div class="hp-box"><div class="nameline"><b id="h-name">VELOCITY</b><span id="h-lvl">LV 1</span></div>
-        <div class="bar hp"><i id="h-hp"></i><em id="h-hpt"></em></div><div class="bar en"><i id="h-en"></i></div><div class="bar xp"><i id="h-xp"></i></div>
+        <div class="bar hp"><i id="h-hp"></i><em class="bl">HEALTH</em><em id="h-hpt"></em></div><div class="bar en"><i id="h-en"></i><em class="bl">ENERGY</em></div><div class="bar xp"><i id="h-xp"></i><em class="bl">XP</em></div>
         <div class="tierline" id="h-tier"></div></div>
       <div class="mm-box"><canvas id="mm" width="220" height="220"></canvas><div class="zone" id="h-zone"></div><div class="clock" id="h-clock"></div></div>
       <div class="obj" id="h-obj"><div class="ot" id="h-ot"></div><div class="od" id="h-od"></div></div>
@@ -17008,31 +17008,57 @@ F3 hides this`;
         g.drawImage(this.mapImg, -px, -pz);
         g.restore();
       }
-      const dot = (x, z, c, r = 3) => {
+      const mark = (g2, x, y, c, r, shape) => {
+        g2.fillStyle = c;
+        g2.strokeStyle = c;
+        g2.beginPath();
+        if (shape === "d") {
+          g2.moveTo(x, y - r * 1.5);
+          g2.lineTo(x + r * 1.5, y);
+          g2.lineTo(x, y + r * 1.5);
+          g2.lineTo(x - r * 1.5, y);
+          g2.closePath();
+          g2.fill();
+        } else if (shape === "s") {
+          g2.rect(x - r, y - r, r * 2, r * 2);
+          g2.fill();
+          g2.strokeStyle = "#000";
+          g2.lineWidth = 1;
+          g2.stroke();
+        } else if (shape === "o") {
+          g2.lineWidth = 1.6;
+          g2.arc(x, y, r, 0, TAU);
+          g2.stroke();
+        } else {
+          g2.arc(x, y, r, 0, TAU);
+          g2.fill();
+          if (shape === "m") {
+            g2.fillStyle = "#000";
+            g2.beginPath();
+            g2.arc(x, y, r * 0.38, 0, TAU);
+            g2.fill();
+          }
+        }
+      };
+      const dot = (x, z, c, r = 3, shape = "c") => {
         const dx = (x - P.pos.x) * this.mapK * k, dz = (z - P.pos.z) * this.mapK * k;
         if (dx * dx + dz * dz > 100 * 100) {
           const a = Math.atan2(dz, dx);
-          g.fillStyle = c;
-          g.beginPath();
-          g.arc(Math.cos(a) * 98, Math.sin(a) * 98, r, 0, TAU);
-          g.fill();
+          mark(g, Math.cos(a) * 98, Math.sin(a) * 98, c, r, shape);
           return;
         }
-        g.fillStyle = c;
-        g.beginPath();
-        g.arc(dx, dz, r, 0, TAU);
-        g.fill();
+        mark(g, dx, dz, c, r, shape);
       };
       if (!G.interior) {
         for (const k2 in World.pois) {
           const o = World.pois[k2];
           if (k2.startsWith("sub_")) continue;
-          dot(o.pos.x, o.pos.z, "#7ad", 2.4);
+          dot(o.pos.x, o.pos.z, "#7ad", 3, "o");
         }
       }
-      for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, "#f33", 3);
-      for (const w of G.waypoints || []) dot(w.pos.x, w.pos.z, w.color || "#ffd23a", 5);
-      if (G.userWP) dot(G.userWP.x, G.userWP.z, "#5f5", 5);
+      for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, "#f33", 3, "d");
+      for (const w of G.waypoints || []) dot(w.pos.x, w.pos.z, w.color || "#ffd23a", 5, "m");
+      if (G.userWP) dot(G.userWP.x, G.userWP.z, "#5f5", 4.5, "s");
       g.restore();
       g.save();
       g.translate(S2 / 2, S2 / 2);
@@ -17266,9 +17292,15 @@ F3 hides this`;
         if (G.userWP) {
           const [x, y] = toS(G.userWP.x, G.userWP.z);
           g.fillStyle = "#5f5";
+          g.fillRect(x - 7, y - 7, 14, 14);
+          g.strokeStyle = "#000";
+          g.lineWidth = 2;
           g.beginPath();
-          g.arc(x, y, 7, 0, TAU);
-          g.fill();
+          g.moveTo(x - 4, y - 4);
+          g.lineTo(x + 4, y + 4);
+          g.moveTo(x + 4, y - 4);
+          g.lineTo(x - 4, y + 4);
+          g.stroke();
         }
         const [px, py] = toS(Player.pos.x, Player.pos.z);
         g.save();
