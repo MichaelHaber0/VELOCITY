@@ -47,6 +47,9 @@ On Low the LOD only pays where trees are dense (park, outskirts: −35 % to −6
 
 The heaviest view fell from 3.0 M to 1.46 M triangles (High). Cost: the near/far split makes up to ~8 % more draw calls where a cell holds both near and far trees (e.g. 544 → 585 downtown), one `Assets.cull` pass (every 0.35 s) takes 0.16 ms on average. Visual check: park view at 1280×720, LOD on vs off (zoomed crops compared by eye) — the canopies keep their stepped-disc silhouette, only the studs vanish; no one has looked at it on a real display. Real-GPU frame time is still UNVERIFIED (`test/browser/lod.test.cjs` proves the numbers above, not the FPS).
 
+## After merging the ChatGPT workstreams (ws1 figures, ws4 districts, ws5 effects/UI)
+Same eight spots, Low preset, in-frustum triangles with the tree LOD on (before merge → after): (122, 40) 807k → 918k, (0, 0) 1,088k → 1,024k (draw calls 501 → 378), (300, −200) 1,137k → 1,111k, (−600, −300) 791k → 768k, (−300, 250) 1,352k → 1,328k, (200, 200) 1,308k → 1,313k, (500, 500) 1,160k → 1,108k, (−100, −700) 646k → 641k. The branching tree crowns are 2,708 triangles each for the a/b/c/jac models (was 1,984–7,848; the LODs are 516, 19 %); the start street grew about 14 % from the market-row dressing, the other spots did not. This is a software-GL geometry proxy only: ws5's new effects (pooled spark/ring/dust sprites, stud HUD, trails) and the extra pedestrians/parked cars have no GPU measurement; the Low preset and `perfLight` keep the cheap paths the workstreams were told to preserve.
+
 ## CPU-side measures that were verified in tests
 - City subtree transforms are frozen after generation (`freeze.test.cjs`: bit-exact vs full recompute over 400 sprint frames).
 - Leak checks over repeated passes and two new-game cycles: geometries 660 → 660, textures 97 → 97, scene root children 192 → 192 (last chain run).

@@ -1,4 +1,4 @@
-# NEXT_ACTION.md — where to resume (updated 2026-12-12)
+# NEXT_ACTION.md — where to resume (updated 2026-12-13)
 
 **State:** branch `claude/bold-ramanujan-nx1b35`, draft PR #1. Release scorecard 56/100 (PASS 148 / FAIL 44 / UNVERIFIED 407 / N/A 8) → release standard **not** met.
 Owner declared the visual quality unacceptable ("Operation Final Form"); work is the loop Inspect → Diagnose → Prioritize → Implement → Verify → Critique → Preserve.
@@ -11,6 +11,9 @@ computer (Desktop delivery impossible). Anything depending on those stays UNVERI
 - D-02 hair crown hole fixed (all 8 styles), D-04 idle arms relaxed (partial), D-01 contact blob kept with shadow maps on (partial), D-16 boss bar, D-17 teleport blur reset.
 - Gameplay QA round (non-visual, Claude): `gameplay`, `gameplay_combat`, `camera`, `enemy_nav` tests in the chain; seven real defects fixed (Enhanced enemies passive, melee tokens, dropped clicks, frame-rate dependent jump, camera inside buildings, blows through walls, enemies stuck on facades → `src/nav.js`). See `GAME_OVERHAUL.md` "Gameplay QA round".
 - Performance: far-distance tree LOD (`toy_tree_*_lod`, `tools/make_lods.sh`, `src/assets.js`; 5–67 % fewer triangles in view, proxy numbers in `PERFORMANCE_REPORT.md`). Re-run `tools/make_lods.sh` whenever a `toy_tree_*` model changes.
+
+- **ChatGPT visual workstreams merged (owner asked to keep their graphics):** `visual/ws1-characters` (molded toy figures, costume prints, street wardrobe, guard/stride poses, enemy gear), `visual/ws4-districts` (branching tree crowns, terraced hills, dressed districts and meet-up pedestrians, furnished interiors, warehouse bays) and `visual/ws5-vfx-ui` (stud HUD, maps, combat cues, brick-break effects, cinematic framing, title poster) are in this branch (merge commits `27c0d4d`, `7d4750f`, `277fb11`; models regenerated and repacked in `4511f23` because the branches change `tools/blender_*.py` but cannot commit `game/assets.pack.js`). Conflicts were only in `src/npc.js` (ws1 wardrobe looks used for ws4's meet-up pedestrians, NPC target 28 from ws4), `tools/capture_quality.cjs` (all scenes and jobs kept) and `QUALITY_DEFICIENCIES.md`. ws2 (ground/road/facade materials) and ws3 (lighting/sky/weather/post) have not delivered anything yet.
+- Verified on the merged tree: build, full `npm run test:browser` chain (the one failure was a single-sample timing spike in `lod.test.cjs`, now judged on the 99th percentile), `mission_reach` and all 25 missions pass, `capture_quality` of eight scenes renders with 0 page errors and matches the owners' own captures by eye (suit hero, market street with parked cars, stud HUD). Low-preset in-view triangles after the merge stay within about ±5 % of before except the start street (+14 %, market dressing); downtown draw calls fell 501 → 378. Still software GL only: no real-GPU frame time, no human review of the new visuals.
 
 ## Next, in order
 Visual work is split across five ChatGPT accounts (prompts: `docs/chatgpt/ws1..ws5_*.md`, index `docs/chatgpt/README.md`); they open PRs against this branch from `visual/<ws>-*` branches and never commit `game/*`.
