@@ -193,6 +193,31 @@ const Game = {
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => { this.resize(); Access.fit(); }); this.resize(); UI.init(); this.applyQuality();
     window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav, Nav, groundHeight };
+    // Adaptive Performance Engine (third_party/adaptive-performance-engine): opt-in only, see PROVENANCE.md there. Off = none of this runs.
+    if (Settings.ape === true || new URLSearchParams(location.search).get('ape') === '1') {
+      try {
+        const resize = (scale) => {
+          if (this.renderer.getContext().isContextLost()) return false;
+          const previous = this._dyn;
+          try {
+            this._dyn = scale;
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * scale);
+            this.resize();
+            return true;
+          } catch {
+            this._dyn = previous;
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (previous || 1));
+            this.resize();
+            return false;
+          }
+        };
+        this._ape = VelocityApe.createVelocityAdapter({ gl: this.renderer.getContext(), resize, optIn: true });
+        this.renderer.domElement.addEventListener('webglcontextlost', () => this._ape?.retire());
+        window.velocityApeDiagnostics = () => this._ape?.getDiagnostics() ?? null;
+      } catch (error) {
+        console.warn('APE unavailable', error);
+      }
+    }
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
   applyQuality() {
@@ -264,10 +289,11 @@ const Game = {
   // ---- frame ----
   frame(ts) {
     requestAnimationFrame((t) => this.frame(t)); const now = ts / 1000; { const cap = +Settings.fpsCap || 0; if (cap > 0 && this.last && now - this.last < 1 / cap - 0.002) return; } { const td = now - (this.last || now); if (this.last && td > 0) Perf.push(td); } let raw = Math.min(0.05, now - (this.last || now)); this.last = now; if (raw <= 0) raw = 0.0001;
+    this._ape?.begin(ts, Settings.adaptive !== false, VelocityApe.velocityPhase(G.state, !document.hidden, this._noAdapt || Cinema.active || !!Perf.B), Settings.fpsCap);
     this.fpsAcc += raw;  // true frame time for the fps counter; the simulation gets a de-jittered one below
     { const h = this._dth || (this._dth = []); h.push(raw); if (h.length > 6) h.shift(); const av = h.reduce((a, b) => a + b, 0) / h.length; if (h.length >= 4 && Math.abs(raw - av) < 0.4 * av) raw = av * 0.7 + raw * 0.3; }
      this.fpsN++; if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; const live = (G.state === 'play' || G.state === 'cutscene') && !this._noAdapt;
-      if (live && Settings.adaptive !== false) { // dynamic resolution: few coarse steps, quick to drop, slow to rise, and it remembers a step that did not hold (each change rebuilds buffers = a hitch)
+      if (live && Settings.adaptive !== false && !this._ape?.active) { // dynamic resolution: few coarse steps, quick to drop, slow to rise, and it remembers a step that did not hold (each change rebuilds buffers = a hitch)
         const steps = this.perfLight ? [1, 0.85, 0.72, 0.6, 0.5] : [1, 0.9, 0.8, 0.7, 0.6]; this._di = Math.min(this._di || 0, steps.length - 1);
         this._loN = this.fps < 54 ? (this._loN || 0) + 1 : 0; this._hiN = this.fps > 58.5 ? (this._hiN || 0) + 1 : 0; let ch = false;
         if (this._loN >= 2 && this._di < steps.length - 1) { this._di++; ch = true; if (now - (this._lastUp || -99) < 30) this._blockUp = now + 120; }
@@ -276,7 +302,12 @@ const Game = {
       // auto-enable performance lighting if the machine still can't hold ~50 fps with resolution already pulled down
       if (live && Settings.perfAuto !== false && !Settings.perfLight) { this._lowN = this.fps < 48 && (this._dyn || 1) < 0.8 ? (this._lowN || 0) + 1 : 0; if (this._lowN >= 6) { Settings.perfLight = true; Settings.save && Settings.save(); this.applyQuality(); UI.toast && UI.toast('PERFORMANCE LIGHTING ON', 'Settings > Performance lighting to turn it off', 'ok'); } } }
     try { Perf.step(raw); this.tick(raw); } catch (e) { if (!this.errShown) { this.errShown = 1; console.error(e); UI.fatal && UI.fatal(e); } else console.error(e); }
-    this.render(raw);
+    this._ape?.beginRender();
+    try {
+      this.render(raw);
+    } finally {
+      this._ape?.end(ts, VelocityApe.velocityPhase(G.state, !document.hidden, this._noAdapt || Cinema.active || !!Perf.B), G.interior ? 'interior' : World.dimension === 'alt' ? 'field' : 'city');
+    }
   },
   tick(raw) {
     G.rawDt = raw; G.frame++; Input.pollPad && Input.pollPad();
@@ -290,7 +321,11 @@ const Game = {
     if (st === 'play' || st === 'cutscene') {
       Timers.update(dt, raw); if (!Cinema.active) G.prog.playtime += raw; Cinema.update(dt, raw); Player.update(raw); Cam.update(raw, Player); FPV.update(raw);
       Foes.update(dt); Proj.update(dt); Tele.update(dt); Tornadoes.update(dt); Pickups.update(dt); NPCs.update(dt); Cars.update(dt); Train.update(dt); Interact.update(dt); Interiors.update(dt); if (!Cinema.active) Missions.update(dt, raw); Police.update && Police.update(dt);
-      World.update(dt, this.camera, Player); FX.update(raw); Gore.update(raw); Bricks.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
+      World.update(dt, this.camera, Player); FX.update(raw); Gore.update(raw); if (this._ape?.active) {
+        const started = performance.now();
+        Bricks.update(raw);
+        this._ape.recordBrickUpdate(performance.now() - started, Bricks.stats.active);
+      } else Bricks.update(raw); this.autosaveT += raw; if (this.autosaveT > 120 && st === 'play' && !G.combatActive && !Player.downed && !G.boss) { this.autosaveT = 0; Prog.save(0, true); UI.feed('Autosaved'); }
       UI.update(raw);
     } else if (st === 'menu') {
       Timers.update(dt, raw); this.menuAng += raw * 0.045; const a = this.menuAng; const R = 360; const cam = this.camera; cam.position.set(Math.cos(a) * R, 175 + Math.sin(a * 0.7) * 18, Math.sin(a) * R - 40); cam.lookAt(0, 55, -40); cam.fov = 58; cam.updateProjectionMatrix();

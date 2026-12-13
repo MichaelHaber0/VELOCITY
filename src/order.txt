@@ -30,4 +30,5 @@ bench.js
 ui.js
 access.js
 padnav.js
+ape.bundle.js
 game.js

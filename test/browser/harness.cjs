@@ -4,13 +4,15 @@
 const path = require('path');
 const { chromium } = require('playwright');
 exports.GAME_URL = 'file://' + path.resolve(__dirname, '..', '..', 'game', 'index.html');
-exports.open = async (w = 1280, h = 720) => {
+// opts.query (e.g. '?ape=1') is appended to the game URL; opts.init is a function run in the page before any game script (e.g. to stub a browser API).
+exports.open = async (w = 1280, h = 720, opts = {}) => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage({ viewport: { width: w, height: h } });
   const errors = [];
   p.on('console', (m) => { const t = m.text(); if (m.type() === 'error' && !/AudioContext|GPU stall|GL Driver/.test(t)) errors.push('console.error: ' + t.slice(0, 400)); });
   p.on('pageerror', (e) => errors.push('PAGEERR: ' + e.message.slice(0, 500)));
-  await p.goto(exports.GAME_URL);
+  if (opts.init) await p.addInitScript(opts.init);
+  await p.goto(exports.GAME_URL + (opts.query || ''));
   await p.waitForFunction(() => window.GAME && window.GAME.G.state === 'menu', null, { timeout: 60000 });
   return { b, p, errors };
 };

@@ -50,6 +50,18 @@ The heaviest view fell from 3.0 M to 1.46 M triangles (High). Cost: the near/far
 ## After merging the ChatGPT workstreams (ws1 figures, ws4 districts, ws5 effects/UI)
 Same eight spots, Low preset, in-frustum triangles with the tree LOD on (before merge → after): (122, 40) 807k → 918k, (0, 0) 1,088k → 1,024k (draw calls 501 → 378), (300, −200) 1,137k → 1,111k, (−600, −300) 791k → 768k, (−300, 250) 1,352k → 1,328k, (200, 200) 1,308k → 1,313k, (500, 500) 1,160k → 1,108k, (−100, −700) 646k → 641k. The branching tree crowns are 2,708 triangles each for the a/b/c/jac models (was 1,984–7,848; the LODs are 516, 19 %); the start street grew about 14 % from the market-row dressing, the other spots did not. This is a software-GL geometry proxy only: ws5's new effects (pooled spark/ring/dust sprites, stud HUD, trails) and the extra pedestrians/parked cars have no GPU measurement; the Low preset and `perfLight` keep the cheap paths the workstreams were told to preserve.
 
+## APE booster merge (opt-in) — no gain is claimed
+`third_party/adaptive-performance-engine/` (APE, commit `41671dd`) is merged as an optional module that is **off by default**. What was measured here:
+
+| Check | Result |
+| --- | --- |
+| Size added to `game/game.js` | +32 KB (2,144 KB → 2,179 KB, one bundle plus the hooks); parsed at start even when off |
+| Work done per frame when off | five optional calls on an undefined field (`this._ape?.…`); no APE code runs, no timers, no queries |
+| Screenshots with APE off, seven scenes, 1280×720, old build vs integrated build | interior_apartment and ws4_alley bit-identical; street_day, hero_suit_front, combat, destruction, lighting_22_rain differ from the old build no more than two runs of the old build differ from each other (moving traffic, NPCs and debris are not deterministic), so identity is shown for the static scenes only |
+| APE on, headless software GL | no GPU timer exists, so APE retires itself and the stock path runs (tested); with a stubbed timer the active path runs, lowers the scale under slow frames (lowest 0.92 in the test), obeys the render-height cap and gives the scale back when "adaptive" is switched off |
+
+What is **not** known: whether APE improves frame rate or frame pacing on real hardware. Software GL has no GPU timer and says nothing about shader cost. APE's own documentation shows one five-second capture pair on a GeForce GT 710 (average 29.51 vs 29.61 fps at a 30 fps cap) and says itself that it cannot establish a gain. Treat APE as an experiment until matched, repeated stock/APE sessions on the target PC exist (tick the Settings row, relaunch, compare with the in-game F3 frame times).
+
 ## ws3 lighting merge — cost is unmeasured
 `visual/ws3-lighting` adds wet-street reflections to the post pass (High only, `uReflection`), animated water meshes, fountain spray, rain splashes and lamp haze. By construction (`cheap = quality low || perfLight` in `src/game.js`, `src/world.js`) the water meshes, spray, splashes, lamp haze, reflections, motion blur and AO are off on Low / light-render mode, and the rain line count is capped (1,500 instead of 4,800). Low-preset captures confirm they render without errors; nothing has measured the GPU cost of the High/Medium paths (software GL says nothing about shader cost) and the geometry proxies in this report were not re-run after ws3.
 
