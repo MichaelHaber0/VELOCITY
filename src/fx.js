@@ -2,10 +2,321 @@
 // ============================================================================
 // FX: particles, bolts, rings, debris, floating text, speed lines
 // ============================================================================
+// One alpha-blended draw for air and floor impacts. The atlas is painted once.
+// Keeping an ink edge around the hot centre preserves the shape on bright paving.
+const StrikeFX = {
+  COUNT: 160, LOW: 40, cursor: 0, live: 0,
+  SHARD: 0, FLASH: 1, RING: 2, DUST: 3, SCUFF: 4, WAKE: 5, WARN: 6, SONIC: 7,
+  atlas() {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+    const g = c.getContext('2d');
+    const disc = (x,y,r,core,rim) => {
+      const gr = g.createRadialGradient(x,y,0,x,y,r);
+      gr.addColorStop(0,core); gr.addColorStop(1,rim);
+      g.fillStyle = gr; g.fillRect(x-r,y-r,r*2,r*2);
+    };
+    const stroke = (color, w) => { g.lineWidth = w; g.strokeStyle = color; g.stroke(); };
+    for (let cell=0;cell<8;cell++) {
+      g.save(); g.translate(128+(cell%4)*256,128+256*(cell>>2));
+      g.beginPath(); g.rect(-125,-125,250,250); g.clip();
+      g.lineJoin = 'round';
+      if (cell === this.SHARD || cell === this.WAKE) {
+        const spark = cell === this.SHARD;
+        g.beginPath(); g.moveTo(-121,0); g.lineTo(61,-40); g.lineTo(118,0); g.lineTo(62,40); g.closePath();
+        stroke(spark ? '#a82e03' : '#0958a2',24); stroke(spark ? '#ffa414' : '#45deff',14);
+        g.fillStyle = '#fff'; g.fill();
+      } else if (cell === this.FLASH) {
+        disc(0,0,124,'#ffe19b','#ffad1700');
+        for (let j=0;j<2;j++) {
+          g.beginPath();
+          for (let i=0;i<24;i++) {
+            const a = i*TAU/24, r = (i%2 ? 28 : 80+33*Math.cos(7*a))*(1-j*.37);
+            g.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+          }
+          g.closePath(); g.fillStyle = j ? '#fff' : '#ffc324'; g.fill();
+        }
+      } else if (cell === this.DUST) {
+        for (let j=0;j<17;j++) {
+          const a = j*2.4, r = 49*Math.sin(j*1.6);
+          disc(r*Math.cos(a),r*Math.sin(a),53+19*Math.cos(j),j%2 ? '#ffecd191' : '#948d9280','#ccc3bb00');
+        }
+      } else if (cell === this.SCUFF) {
+        disc(0,0,114,'#09101fbc','#14264100');
+        for (let i=0;i<13;i++) {
+          g.rotate(2.4); g.beginPath(); g.moveTo(4,-3);
+          g.lineTo(40,4); g.lineTo(58,-5); g.lineTo(90+25*Math.cos(i*4),0);
+          stroke('#d8ded875',5); stroke('#141625e8',3);
+        }
+      } else {
+        const warm = cell !== this.SONIC;
+        for (let j=0;j<2;j++) {
+          const n = j ? 8 : 3;
+          for (let i=0;i<n;i++) {
+            const a=i*TAU/n;
+            g.beginPath(); g.arc(0,0,j ? 114 : 96,a,a+(j ? .52 : .92)*TAU/n);
+            stroke(warm ? '#782114' : '#153569',j ? 6 : 13);
+            stroke(warm ? '#ffba30' : '#46dcff',j ? 4 : 10);
+            if (!j) stroke('#fffbdc',4);
+          }
+        }
+        if (cell === this.WARN) {
+          // A transparent outer stop keeps the texture corners off the street.
+          const glow = g.createRadialGradient(0,0,0,0,0,112);
+          glow.addColorStop(0,'#ff330000'); glow.addColorStop(.78,'#ff502060'); glow.addColorStop(1,'#ff521000');
+          g.fillStyle = glow; g.fillRect(-112,-112,224,224);
+          for (let i=0;i<4;i++) {
+            g.rotate(Math.PI/2); g.fillStyle = '#ff6531';
+            g.beginPath(); g.moveTo(88,-18); g.lineTo(61,0); g.lineTo(88,18); g.fill(); stroke('#fff',3);
+          }
+        }
+      }
+      g.restore();
+    }
+    const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; return map;
+  },
+  init(scene) {
+    const geo = new T.PlaneGeometry(1,1);
+    this.data = new T.InstancedBufferAttribute(new Float32Array(this.COUNT*3),3).setUsage(T.DynamicDrawUsage);
+    geo.setAttribute('tile',this.data);
+    const mat = new T.ShaderMaterial({
+      uniforms: { atlas: { value: this.atlas() } }, transparent:true, depthWrite:false, side:T.DoubleSide, forceSinglePass:true,
+      vertexShader:`attribute vec3 tile; varying vec2 vUv; varying vec2 vGain;
+        void main(){
+          vUv=(vec2(mod(tile.x,4.),1.-floor(tile.x/4.)) + uv*.97+.015)*vec2(.25,.5);
+          vGain=tile.yz;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`uniform sampler2D atlas; varying vec2 vUv; varying vec2 vGain;
+        void main(){
+          vec4 texel=texture2D(atlas,vUv);
+          gl_FragColor=vec4(texel.rgb*vGain.y,texel.a*vGain.x);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    this.mesh = new T.InstancedMesh(geo,mat,this.COUNT);
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); this.mesh.frustumCulled = false;
+    this.mesh.count = 0; this.mesh.renderOrder = 2; scene.add(this.mesh);
+    this.d = new T.Object3D(); this.center = new V3(); this.air = new V3(0,0,1);
+    this.pool = Array.from({ length:this.COUNT }, () => ({
+      pos:new V3(), v:new V3(), t:0, life:0, angle:0, w:0, h:0, kind:0, strength:1, alpha:1
+    }));
+  },
+  low() { return Game.perfLight || Settings.quality === 'low'; },
+  put(kind, p, w, h, life, angle=0, strength=1, alpha=1) {
+    const n = this.low() ? this.LOW : this.COUNT;
+    const i = this.cursor % n, o = this.pool[i]; this.cursor = (i+1)%n;
+    this.live = Math.max(this.live,i+1);
+    o.t = o.life = life; o.kind = kind; o.w = w; o.h = h; o.angle = angle; o.strength = strength; o.alpha = alpha;
+    o.pos.copy(p); o.v.set(0,0,0); return o;
+  },
+  surface(x,z,y) {
+    const gy = Col.groundAt(x,z,y,.08,.13);
+    // City kit asphalt and pavers sit 4 and 9 cm above the collision plane.
+    // Respect actual colliders on roofs, in interiors and over the river.
+    if (!City.roadGroup || G.interior || gy > groundHeight(x,z)+.01 ||
+        (x>PARK_RECT.x0 && x<PARK_RECT.x1 && z>PARK_RECT.z0 && z<PARK_RECT.z1) || waterAt(x,z)) return gy;
+    const axis = Math.min(Math.abs(x-Math.round(x/BS)*BS),Math.abs(z-Math.round(z/BS)*BS));
+    return gy + (axis < 12 ? .04 : axis <= 15.6 ? .09 : 0);
+  },
+  floor(kind,p,size,dur,alpha) {
+    const y = this.surface(p.x,p.z,p.y);
+    if (p.y-y > 2.6 || waterAt(p.x,p.z)) return;
+    const o = this.put(kind,p,size,size,dur,kind===this.WARN ? 0 : rnd(0,TAU),1,alpha);
+    o.pos.y = y+.019;
+  },
+  impact(p, k, debris) {
+    if (Settings.reduceFx || p.distanceToSquared(Player.pos)>85*85) return;
+    const low = this.low(), n = low ? 4 : debris ? 13 : 10;
+    this.floor(this.SCUFF,p,k*2.35,low ? .65 : 3.25,.93);
+    if (debris) {
+      for (let i=0;i<(low?2:7);i++) {
+        const a = TAU*i/8, s = rnd(.76,1.47)*k;
+        const cloud = this.put(this.DUST,p,s,s*.86,rnd(.43,.78),a,1,.65);
+        cloud.pos.y -= .22*k; cloud.v.set(Math.cos(a)*1.65,rnd(.28,1.25),Math.sin(a)*1.65);
+      }
+    }
+    const ring = this.put(this.RING,p,1.86*k,1.86*k,.33,rnd(0,TAU),1.5,.96);
+    // Move the centre just in front of the contact instead of burying it in a torso.
+    if (!debris) ring.pos.lerp(G.camera.position,Math.min(.2,.39/Math.max(.5,p.distanceTo(G.camera.position))));
+    if (Settings.flashing) this.put(this.FLASH,ring.pos,1.05*k,1.05*k,.14,rnd(0,TAU),2.75);
+    const start = rnd(0,TAU);
+    for (let i=0;i<n;i++) {
+      const a = start + TAU*i/n, v = rnd(3.4,8.8), w = rnd(.19,.57)*k;
+      const o = this.put(this.SHARD,p,w,w*.24,rnd(.17,.36),a,2.6);
+      o.v.set(Math.cos(a)*v,Math.sin(a)*v*.85,0).applyQuaternion(G.camera.quaternion);
+      o.pos.addScaledVector(o.v,.03);
+    }
+  },
+  combat(dt) {
+    for (let i=0;i<G.enemies.length;i++) {
+      const e = G.enemies[i], scale = e.def.scale || 1;
+      const hit = e.flash > 0 && e.hp < (e._fxHp ?? e.maxHp);
+      e._fxHp = e.hp;
+      if (Settings.reduceFx || e.removed || e.pos.distanceToSquared(Player.pos) > 45*45) {
+        e._wake = 0; continue;
+      }
+      if (hit) {
+        this.center.copy(e.pos); this.center.y += 1.17*scale;
+        this.impact(this.center,clamp(scale,.85,1.4),false);
+        e._wake = .32; e._wakeNext = 0;
+      }
+      if (e.ko) continue;
+      if (e.state === 'windup' && !(e.stun > 0)) {
+        const k = clamp(e.t/(e.windT || .5),0,1);
+        this.floor(this.WARN,e.pos,(2.45-.68*k)*scale,dt,.74+k*.26);
+      }
+      if (e._wake > 0) {
+        e._wake -= dt; e._wakeNext -= dt;
+        if (!this.low() && e._wakeNext <= 0 && e.vel.lengthSq() > 15) {
+          e._wakeNext = .036;
+          const cam = G.camera.matrixWorld.elements, v = e.vel;
+          const angle = Math.atan2(cam[4]*v.x+cam[5]*v.y+cam[6]*v.z,cam[0]*v.x+cam[1]*v.y+cam[2]*v.z);
+          for (let j=0;j<2;j++) {
+            const o = this.put(this.WAKE,e.pos,.94,.115,.19,angle,1.8,.78);
+            o.pos.addScaledVector(v,-.085); o.pos.y += (j ? .66 : 1.23)*scale;
+          }
+        }
+      }
+    }
+  },
+  update(dt) {
+    if (G.state === 'play' || G.state === 'cutscene') this.combat(dt);
+    if (Settings.reduceFx || G.state === 'menu') {
+      for (let i=0;i<this.live;i++) this.pool[i].t = 0;
+      this.live = this.cursor = this.mesh.count = 0;
+    }
+    if (!this.live) return;
+    const d = this.d, limit = this.low() ? this.LOW : this.COUNT;
+    if (this.live > limit) { for (let i=limit;i<this.live;i++) this.pool[i].t=0; this.live = limit; }
+    let n = 0;
+    for (let i=0;i<this.live;i++) {
+      const o = this.pool[i], kind = o.kind;
+      if (o.t <= 0) continue;
+      if (kind === this.FLASH && !Settings.flashing) { o.t = 0; continue; }
+      const f = 1-o.t/o.life; o.t -= dt;
+      let a = 1-f, size = 1;
+      if (kind === this.SHARD) { o.v.y -= dt*7; size = 1-f*f; a = Math.min(1,a*2); }
+      if (kind === this.DUST) { size = .28+f*1.75; a *= Math.min(1,f*9); }
+      if (kind === this.SCUFF) a = Math.min(1,a*2.5);
+      if (kind === this.RING || kind === this.SONIC) size = .24+.76*(1-a*a*a);
+      if (kind === this.FLASH) size = .64+.5*Math.sin(Math.PI*f);
+      if (kind === this.WAKE) size = 1+f*.45;
+      o.pos.addScaledVector(o.v,dt); d.position.copy(o.pos);
+      if (kind === this.SCUFF || kind === this.WARN) d.rotation.set(-Math.PI/2,0,o.angle);
+      else { d.quaternion.copy(G.camera.quaternion); d.rotateOnAxis(this.air,o.angle+f*(kind === this.RING ? .67 : 0)); }
+      d.scale.set(o.w*size,o.h*size,1); d.updateMatrix(); this.mesh.setMatrixAt(n,d.matrix);
+      this.data.setXYZ(n,kind,a*o.alpha,o.strength); n++;
+    }
+    this.mesh.count = n;
+    if (n) { this.data.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; }
+    else this.cursor = this.live = 0;
+  },
+};
+
+// One continuous, distance-sampled wake instead of rebuilding overlapping
+// lightning bolts every few milliseconds. Three strands share one draw.
+const SpeedWake = {
+  steps: 24, count: 0, echoes: [], source: null,
+  init(scene) {
+    this.scene = scene;
+    this.points = new Float32Array(this.steps*3);
+    const geo = new T.BufferGeometry(), indices = [], uv = [];
+    this.position = new T.BufferAttribute(new Float32Array(this.steps*3*6),3).setUsage(T.DynamicDrawUsage);
+    for (let band=0;band<3;band++) for (let i=0;i<this.steps;i++) {
+      const k = (band*this.steps+i)*2;
+      uv.push(i/(this.steps-1),-1,i/(this.steps-1),1);
+      if (i) indices.push(k-2,k-1,k,k,k-1,k+1);
+    }
+    geo.setIndex(indices); geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2)); geo.setAttribute('position',this.position);
+    const mat = new T.ShaderMaterial({
+      uniforms:{ tint:{value:new C3()}, opacity:{value:1} },
+      transparent:true, depthWrite:false, side:T.DoubleSide, forceSinglePass:true,
+      vertexShader:`varying vec2 ribbon;
+        void main(){ ribbon = uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`varying vec2 ribbon; uniform vec3 tint; uniform float opacity;
+        void main(){
+          float edge=abs(ribbon.y), core=1.-smoothstep(.055,.195,edge), glow=pow(1.-edge,2.);
+          float alpha=opacity*(1.-smoothstep(.06,1.,ribbon.x))*smoothstep(0.,.046,ribbon.x);
+          gl_FragColor=vec4(tint*(.23+glow*1.1)+core*.75,alpha*(.23+.7*glow+.2*core)*(1.-smoothstep(.56,1.,edge)));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    this.mesh = new T.Mesh(geo,mat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 1; scene.add(this.mesh);
+  },
+  clear() {
+    this.count = 0; this.mesh.visible = false;
+    for (let i=0;i<this.echoes.length;i++) this.echoes[i].visible = false;
+  },
+  // Snapshot two poses once per avatar. They share the figure's geometry and
+  // own no shadows. Never redraw the character for every sample on the trail.
+  resetEchoes() {
+    for (const g of this.echoes) { this.scene.remove(g); Char.freeGhost(g); }
+    this.source = null; this.echoes.length = 0;
+  },
+  update(P) {
+    if (this.source && this.source !== P.hum) this.resetEchoes();
+    const side = P.swoosh || 0, k = Math.max(side,clamp((P.speedN-.36)*1.3,0,1)*.72);
+    if (!P.hero || !(G.state === 'play' || G.state === 'cutscene') || Settings.reduceFx || !Settings.motion ||
+        P.downed || Cam.fp || P.swim || k < .045) { this.clear(); return; }
+    const q = this.points, pos = P.pos, low = StrikeFX.low(), n = low ? 9 : this.steps;
+    // Let the speed light trail the suit. A light inside the head bleaches
+    // the figure and the wet street at the lens-facing end of a turn.
+    if (!Cinema.active && P.castT <= 0 && World.playerLight) {
+      const v = P.vel, behind = -1.55 / Math.max(18,Math.hypot(v.x,v.z));
+      World.playerLight.position.set(pos.x+v.x*behind,pos.y+1.2,pos.z+v.z*behind);
+    }
+    const dist = Math.hypot(q[0]-pos.x,q[1]-pos.y,q[2]-pos.z);
+    if (dist > 18) this.clear();
+    if (!this.count || dist > .045) {
+      q.copyWithin(3,0,q.length-3); this.count = Math.min(this.count+1,n);
+    }
+    q[0] = pos.x; q[1] = pos.y; q[2] = pos.z;
+    if (this.count < 2) { this.mesh.visible = false; return; }
+    const attr = this.position, opacity = clamp(k*1.32*Settings.motion,0,1), uniforms = this.mesh.material.uniforms;
+    if (this.tint !== G.prog.app.lightning) {
+      this.tint = G.prog.app.lightning; uniforms.tint.value.set(this.tint);
+    }
+    uniforms.opacity.value = opacity;
+    const size = Math.min(this.count,n), bands = low ? 1 : 3;
+    for (let i=0;i<this.steps;i++) {
+      const u = i/(this.steps-1), s = u*(size-1), f = s-Math.floor(s);
+      const a = Math.floor(s)*3, b = Math.min(a+3,3*(size-1));
+      const x = lerp(q[a],q[b],f), y = lerp(q[a+1],q[b+1],f), z = lerp(q[a+2],q[b+2],f);
+      const dx = q[b]-q[a], dz = q[b+2]-q[a+2], inv = 1/(Math.hypot(dx,dz)||1);
+      for (let band=0;band<bands;band++) {
+        const sign = band === 0 ? 0 : band === 1 ? 1 : -1;
+        const h = y + 1 + sign*.41 + Math.sin(u*6.2+band*2)*(.05+side*.13)*u;
+        const w = (band ? .13 : .35)*(.36+.64*k)*(1-.78*u);
+        const offset = sign*(.2+u*.32)+Math.sin(u*10+band)*.06;
+        const index = (band*this.steps+i)*2;
+        attr.setXYZ(index,x+dz*inv*(offset-w*.5),h-w,z-dx*inv*(offset-w*.5));
+        attr.setXYZ(index+1,x+dz*inv*(offset+w*.5),h+w,z-dx*inv*(offset+w*.5));
+      }
+    }
+    this.mesh.geometry.setDrawRange(0,6*bands*(this.steps-1)); attr.needsUpdate = true; this.mesh.visible = true;
+    const echo = !low && side > .36 && size > 6;
+    if (echo && !this.source) {
+      this.source = P.hum;
+      for (let i=0;i<2;i++) {
+        const g = Char.ghost(P.hum,uniforms.tint.value.getHex(),i ? .11 : .22);
+        this.echoes.push(g); this.scene.add(g);
+      }
+    }
+    for (let i=0;i<this.echoes.length;i++) {
+      const g = this.echoes[i], offset = i ? 11 : 5;
+      g.visible = echo && size > offset;
+      if (g.visible) { g.position.fromArray(q,offset*3); g.rotation.y = P.yaw; }
+    }
+  }
+};
+
 const FX = {
   maxP: 6000, n: 0, pos: null, vel: null, col: null, life: null, size: null, grav: null, a0: null, pts: null, geo: null, tmpC: new C3(),
   rings: [], bolts: [], texts: [], fires: [], ghosts: [], shake: 0, flash: 0, speedLines: null,
   init(scene) {
+    StrikeFX.init(scene); SpeedWake.init(scene); this.wake = SpeedWake;
     const N = this.maxP;
     this.pos = new Float32Array(N * 3); this.vel = new Float32Array(N * 3); this.col = new Float32Array(N * 4); this.life = new Float32Array(N * 2); this.size = new Float32Array(N); this.grav = new Float32Array(N); this.a0 = new Float32Array(N);
     const g = this.geo = new T.BufferGeometry();
@@ -27,7 +338,7 @@ const FX = {
       vertexShader: 'attribute float aE; varying float vE; void main(){ vE=aE; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float vE; uniform vec3 uCol; uniform float uOp, uBright; void main(){ float a=1.-abs(vE); a=pow(max(a,0.),uBright); gl_FragColor=vec4(uCol*a*uOp*1.5,a*uOp); }' });
     const ribbon = (mat) => { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(BN * 2 * 3), 3)); const e = new Float32Array(BN * 2); for (let k = 0; k < BN; k++) { e[k * 2] = -1; e[k * 2 + 1] = 1; } geo.setAttribute('aE', new T.BufferAttribute(e, 1)); const idx = []; for (let k = 0; k < BN - 1; k++) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } geo.setIndex(idx); const m = new T.Mesh(geo, mat); m.visible = false; m.frustumCulled = false; scene.add(m); return m; };
     for (let i = 0; i < 40; i++) this.bolts.push({ glow: ribbon(bmat(1.6)), core: ribbon(bmat(3.2)), t: 0, dur: 0.2, active: false, a: new V3(), b: new V3(), base: new Float32Array(BN * 3), jag: 0.5, w: 0.1, jt: 0 });
-    this.scene = scene; this.layer = document.getElementById('fxtext');
+    this.impacts = StrikeFX; this.scene = scene; this.layer = document.getElementById('fxtext');
     this.slCanvas = document.getElementById('speedlines'); this.slCtx = this.slCanvas.getContext('2d');
   },
   emit(x, y, z, vx, vy, vz, r, g, b, a, size, life, grav = 0) {
@@ -43,13 +354,37 @@ const FX = {
     const c = this.tmpC.set(color);
     for (let i = 0; i < n; i++) { const a = rnd(0, TAU), el = rnd(-1, 1), r = Math.sqrt(1 - el * el), s = rnd(0.4, 1) * spd; this.emit(p.x, p.y, p.z, Math.cos(a) * r * s, el * s + up, Math.sin(a) * r * s, c.r, c.g, c.b, 1, size, life * rnd(0.7, 1.2), 0); }
   },
-  trail(p, vel, color, size = 0.25, life = 0.35) { const c = this.tmpC.set(color); this.emit(p.x + rnd(-0.2, 0.2), p.y + rnd(0, 1.6), p.z + rnd(-0.2, 0.2), vel.x * -0.05 + rnd(-0.4, 0.4), rnd(-0.2, 0.4), vel.z * -0.05 + rnd(-0.4, 0.4), c.r, c.g, c.b, 0.9, size, life, 0); },
+  trail(p, vel, color, size = 0.25, life = 0.35) { if (Settings.reduceFx || !Settings.motion) return; const c = this.tmpC.set(color); this.emit(p.x + rnd(-0.2, 0.2), p.y + rnd(0, 1.6), p.z + rnd(-0.2, 0.2), vel.x * -0.05 + rnd(-0.4, 0.4), rnd(-0.2, 0.4), vel.z * -0.05 + rnd(-0.4, 0.4), c.r, c.g, c.b, 0.9, size, life, 0); },
   smoke(p, n = 6, size = 1.2, color = 0x555555, life = 1.5) { const c = this.tmpC.set(color); for (let i = 0; i < n; i++) this.emit(p.x + rnd(-1, 1), p.y, p.z + rnd(-1, 1), rnd(-1, 1), rnd(1, 3), rnd(-1, 1), c.r * 0.6, c.g * 0.6, c.b * 0.6, 0.35, size * rnd(0.7, 1.5), life * rnd(0.7, 1.3), -0.5); },
-  debris(p, color = 0x888888, n = 14) {
-    const c = this.tmpC.set(color);
-    const nb = typeof Bricks !== 'undefined' && Bricks.on() ? Math.ceil(n * 0.5) : 0; for (let i = 0; i < n - nb; i++) { const a = rnd(0, TAU), s = rnd(2, 9); this.emit(p.x, p.y + 0.3, p.z, Math.cos(a) * s, rnd(2, 8), Math.sin(a) * s, c.r * 1.5, c.g * 1.5, c.b * 1.5, 0.9, rnd(0.15, 0.4), rnd(0.8, 1.6), 14); }
-    if (nb) Bricks.burst(p, color, nb);
+  fracture(p, size) {
+    StrikeFX.impact(p,size,true);
+    if (!Settings.reduceFx) this.addShake(.16*size,p);
   },
+  debris(p, color = 0x888888, n = 14) {
+    if (Bricks.on()) {
+      // World.breakProp sends its centre after hiding the mesh and collider.
+      // Recover its true bounds once per event, keeping this path independent
+      // of respawn timers, collision, and city transforms.
+      const props = City.props;
+      for (let i = 0; props && i < props.length; i++) {
+        const b = props[i];
+        if (b.alive || b.x !== p.x || b.z !== p.z || !b.col || Math.abs(b.y+.6-p.y)>.01) continue;
+        const box = b.col, w=box.x1-box.x0, d=box.z1-box.z0, h=box.y1-box.y0;
+        const count = clamp(Math.round(12+21*Math.cbrt(w*h*d)),14,48);
+        const tint = this.propTint[b.kind] ?? color;
+        Bricks.shatter(StrikeFX.center.set(b.x,b.y,b.z),w,h,d,tint,count);
+        return;
+      }
+      Bricks.burst(p,color,n);
+    } else {
+      const c = this.tmpC.set(color);
+      for (let i=0;i<n;i++) {
+        const a = rnd(0,TAU), s = rnd(2,9);
+        this.emit(p.x,p.y+.3,p.z,Math.cos(a)*s,rnd(2,8),Math.sin(a)*s,c.r*1.5,c.g*1.5,c.b*1.5,.9,rnd(.15,.4),rnd(.8,1.6),14);
+      }
+    }
+  },
+  propTint: { mailbox:0x12528c, dumpster:0x27745d, planter:0x986552, vending:0xbd2533, phone:0xcd3426, busstop:0x487285 },
   explosion(p, big = 1) {
     this.burst(p, 0xffaa33, 50 * big, 14 * big, 0.5 * big, 0.8); this.burst(p, 0xff4411, 30 * big, 9 * big, 0.8 * big, 1.1); this.smoke(p, 12, 2.2 * big, 0x444444, 2.5);
     this.ring(p, 0xffbb55, 10 * big, 0.5); if (Bricks.on()) Bricks.burst(p, 0xf07a14, 22 * big, { spd: 1.5 * big, up: 1.5, size: 1.2 }); this.addShake(0.6 * big, p); this.flashScreen(0.25 * big); Snd.sfx('explosion');
@@ -89,6 +424,9 @@ const FX = {
   extinguishNear(p, r) { let c = 0; for (const f of this.fires) if (f.on && f.p.distanceTo(p) < r) { f.on = false; c++; } return c; },
   ghost(src, color = 0x66ccff, life = 0.5) { /* afterimage handled by Player */ },
   update(dt) {
+    if (Cinema.active) Cinema.stageActors();
+    if (!Settings.flashing) G.hurtFlash = 0;
+    StrikeFX.update(dt); SpeedWake.update(Player);
     // particles
     for (let i = 0; i < this.n;) {
       const i3 = i * 3, l = this.life; l[i * 2] -= dt;
@@ -110,14 +448,41 @@ const FX = {
     for (const f of this.fires) { if (!f.on) continue; f.t += dt; if (Math.random() < dt * 40 * f.size) this.emit(f.p.x + rnd(-0.6, 0.6) * f.size, f.p.y, f.p.z + rnd(-0.6, 0.6) * f.size, rnd(-0.3, 0.3), rnd(2, 4.5), rnd(-0.3, 0.3), 1, rnd(0.35, 0.65), 0.1, 0.9, 0.7 * f.size, rnd(0.5, 0.9), -0.5); if (Math.random() < dt * 8 * f.size) this.smoke(f.p.clone().add(new V3(0, 2, 0)), 1, 1.8 * f.size, 0x222222, 2.4); }
     if (this.fires.length > 60) this.fires = this.fires.filter((f) => f.on);
     this.swooshLines(Player.swoosh || 0, Player.swooshSide || 1, G.time || 0);
-    this.shake = Math.max(0, this.shake - dt * 2.5); this.flash = Math.max(0, this.flash - dt * 1.8);
+    this.shake = Settings.shake ? Math.max(0, this.shake - dt*2.5) : 0; this.flash = Settings.flashing ? Math.max(0,this.flash-dt*1.8) : 0;
     // floating text
     for (let i = this.texts.length - 1; i >= 0; i--) { const o = this.texts[i]; o.t += dt; o.p.y += o.vy * dt; if (o.t > 1.1) { o.el.remove(); this.texts.splice(i, 1); continue; } const v = o.p.clone().project(G.camera); if (v.z > 1) { o.el.style.display = 'none'; continue; } o.el.style.display = 'block'; o.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px,${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`; o.el.style.opacity = String(1 - o.t / 1.1); }
   },
-  swooshLines(k, side, time) { // horizontal light streaks sweeping opposite to a sideways super-speed whip
-    const c = this.slCanvas, g = this.slCtx; if (!c) return; if (k <= 0.03) { if (this._slOn) { g.clearRect(0, 0, c.width, c.height); this._slOn = false; } return; }
-    this._slOn = true; const w = c.width = innerWidth, h = c.height = innerHeight; g.clearRect(0, 0, w, h); g.lineCap = 'round'; const n = Math.floor((Game.perfLight ? 10 : 18) + k * (Game.perfLight ? 8 : 26)) * Settings.motion;
-    for (let i = 0; i < n; i++) { const y = ((i * 0.6180339 + 0.113 * i * i) % 1) * h, len = w * (0.18 + ((i * 0.37) % 1) * 0.5) * (0.4 + k), sp = 2.4 + (i % 5) * 0.55, x = (((time * sp * -side + i * 0.173) % 1) + 1) % 1 * w * 1.5 - w * 0.25; const al = (0.16 + 0.42 * ((i % 4) / 3)) * Math.min(1, k * 1.3), gr = g.createLinearGradient(x, 0, x - side * len, 0); gr.addColorStop(0, `rgba(225,245,255,${al})`); gr.addColorStop(1, 'rgba(225,245,255,0)'); g.strokeStyle = gr; g.lineWidth = 1.2 + (i % 4) * 0.9; g.beginPath(); g.moveTo(x, y); g.lineTo(x - side * len, y); g.stroke(); }
+  sonicTurn(pos,color) {
+    this.ring(pos,color,3.9,.38,.06);
+    if (StrikeFX.low()) return;
+    const c = StrikeFX.center.copy(pos); c.y += 1;
+    StrikeFX.put(StrikeFX.SONIC,c,3.2,3.2,.31,.26,2,.79);
+    this.burst(c,color,10,4,.15,.24);
+  },
+  swooshLines(k,side,time) {
+    const c = this.slCanvas, g = this.slCtx;
+    if (!c) return;
+    if (Settings.reduceFx || !Settings.motion || k < .035 || G.state === 'menu' || StrikeFX.low()) {
+      if (this._slOn) { g.clearRect(0,0,c.width,c.height); this._slOn=false; } return;
+    }
+    if (!this.dashTex) {
+      const tex = this.dashTex = document.createElement('canvas'); tex.width = 256; tex.height = 8;
+      const ctx = tex.getContext('2d'), grad = ctx.createLinearGradient(0,0,256,0);
+      grad.addColorStop(0,'#30baff00'); grad.addColorStop(.74,'#70e5ffad'); grad.addColorStop(1,'#edffff');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0,4); ctx.lineTo(238,0); ctx.lineTo(256,4); ctx.lineTo(238,8); ctx.fill();
+    }
+    // A half-resolution canvas is enough for the peripheral streaks.
+    const w = Math.ceil(innerWidth/2), h = Math.ceil(innerHeight/2);
+    if (c.width !== w || c.height !== h) { c.width=w; c.height=h; }
+    this._slOn=true; g.clearRect(0,0,w,h); g.save();
+    if (side>0) { g.translate(w,0); g.scale(-1,1); }
+    for (let i=0;i<24;i++) {
+      const y=(i%2 ? .76 : 0)*h+((i*.3719)%1)*h*.24, len=w*(.09+(i*.37)%1*.38);
+      const x=((time*(1.5+i%5*.43)+i*.273)%1)*(w+len)-len;
+      g.globalAlpha = clamp(k*Settings.motion*(.25+i%4*.12),0,1);
+      g.drawImage(this.dashTex,x,y,len,1+i%4*.64);
+    }
+    g.restore();
   },
   drawSpeedLines(speedN, time) {
     const c = this.slCanvas, g = this.slCtx; const w = c.width = innerWidth, h = c.height = innerHeight; g.clearRect(0, 0, w, h);

@@ -377,24 +377,24 @@ const Player = {
       if (Math.abs(lat) > 0.32 || turn > 1.4) tgt = clamp(Math.max((Math.abs(lat) - 0.2) * 1.7, turn / 3.5), 0, 1);
     } else this._swAng = undefined;
     const prev = this.swoosh || 0; this.swoosh = damp(prev, tgt, tgt > prev ? 16 : 5, dt); if (this.swoosh < 0.003) this.swoosh = 0; const s = this.swoosh;
-    this.swooshRoll = damp(this.swooshRoll || 0, -(this.swooshSide || 1) * 0.15 * s, 10, dt);
-    if (!this.swHist) { this.swHist = []; this.swT = 0; this.swGT = 0; this.swCD = 0; this.swLast = null; }
-    this.swT -= dt; if (this.swT <= 0) { this.swT = 0.05; this.swHist.push(this.pos.clone()); if (this.swHist.length > 4) this.swHist.shift(); }
-    this.swCD -= dt; const col = new C3(G.prog.app.lightning).getHex(), chest = (q) => q.clone().add(new V3(0, 1.1, 0));
-    if (prev < 0.45 && s >= 0.45 && this.swCD <= 0) { // the moment you whip into a new direction
-      this.swCD = 0.3; Snd.sfx('swoosh'); Cam.kick = Math.max(Cam.kick || 0, 7); const a = this.swHist[0] || this.pos;
-      FX.bolt(chest(a), chest(this.pos), 0xffffff, 0.28, 0.06); FX.bolt(chest(a), chest(this.pos), col, 0.4, 0.12); FX.ring(this.pos, col, 4.5, 0.35, 0.1); FX.burst(chest(this.pos), col, 10, 5, 0.14, 0.3);
-      if (!Game.perfLight) for (let i = 0; i < 4; i++) this.addGhost(col, 0.5 - i * 0.08, i * 0.035);
+    this.swCD = Math.max(0,(this.swCD || 0)-dt);
+    const visual = !Settings.reduceFx && Settings.motion > 0;
+    this.swooshRoll = visual ? damp(this.swooshRoll || 0, -(this.swooshSide || 1) * .115 * s * Settings.motion, 10, dt) : 0;
+    if (prev < .45 && s >= .45 && this.swCD <= 0) {
+      this.swCD = .3; Snd.sfx('swoosh');
+      if (visual) {
+        Cam.kick = Math.max(Cam.kick || 0, 6*Settings.motion);
+        FX.sonicTurn(this.pos,G.prog.app.lightning);
+      }
     }
-    if (s > 0.35) { this.swGT -= dt; if (this.swGT <= 0) { this.swGT = 0.04; const a = this.swLast || this.swHist[0] || this.pos; if (a.distanceTo(this.pos) > 0.6) { FX.bolt(chest(a), chest(this.pos), 0xffffff, 0.16 + 0.1 * s, 0.05); FX.bolt(chest(a).add(new V3(0, 0.25, 0)), chest(this.pos).add(new V3(0, 0.25, 0)), col, 0.22, 0.08); } this.swLast = this.pos.clone(); if (!Game.perfLight && Math.random() < 0.6) this.addGhost(col, 0.32 * s); } } else this.swLast = null;
   },
   updateEffects(dt, st) {
     this.updateSwoosh(dt);
     const p = this.pos, hero = this.hero, col = new C3(G.prog.app.lightning).getHex();
     if (typeof Snd.step !== 'function' && this.speed > 3 && this.grounded && !this.sliding && !this.swim) { this.stepT -= dt * Math.max(1, this.speed * 0.12); if (this.stepT <= 0) { this.stepT = 0.34; Snd.sfx('step', clamp(this.speed / 20, 0.3, 0.8)); } }
     if (hero) {
-      const sN = this.speedN; if (sN > 0.2) { this.trailT -= dt; const rate = 0.02; while (this.trailT <= 0) { this.trailT += rate; const tr = G.prog.app.trail; FX.trail(p, this.vel, col, 0.18 + sN * 0.25, 0.3 + sN * 0.3); if (tr === 2 || tr === 3) FX.trail(p, this.vel, tr === 3 ? 0xff66ff : col, 0.2, 0.5); if (tr === 4) FX.trail(p, this.vel, 0xff8833, 0.25, 0.5); } if (sN > 0.4 && Math.random() < dt * 14 * sN) { const a = p.clone().add(new V3(rnd(-0.5, 0.5), rnd(0.2, 1.6), rnd(-0.5, 0.5))), b = a.clone().add(new V3(rnd(-1.5, 1.5), rnd(-0.8, 0.8), rnd(-1.5, 1.5))); FX.bolt(a, b, col, 0.1, 0.2); } if (G.prog.app.trail === 1 && sN > 0.35 && (this.afterT -= dt) <= 0) { this.afterT = 0.07; this.addGhost(col, 0.35); } if (this.grounded && sN > 0.3) { const fx = G.prog.app.runfx; if (fx === 0 && Math.random() < dt * 20) FX.spark(p, col, 1, 3, 0.1, 0.3); if (fx === 1 && Math.random() < dt * 4) FX.ring(p, col, 2.2, 0.35, 0.05); if (fx === 2 && Math.random() < dt * 30) FX.burst(p, 0xff7722, 1, 1, 0.25, 0.4, 1); if (fx === 3 && Math.random() < dt * 20) FX.smoke(p, 1, 0.8, 0x998866, 0.8); } }
-      this.playerLight = World.playerLight; World.playerLight.color.set(col); World.playerLight.intensity = lerp(World.playerLight.intensity, sN * 120 + (this.castT > 0 ? 200 : 0), 10 * dt);
+      const sN = this.speedN; if (sN > 0.2 && !Settings.reduceFx && Settings.motion) { this.trailT -= dt; const rate = 0.02; while (this.trailT <= 0) { this.trailT += rate; const tr = G.prog.app.trail; FX.trail(p, this.vel, col, 0.18 + sN * 0.25, 0.3 + sN * 0.3); if (tr === 2 || tr === 3) FX.trail(p, this.vel, tr === 3 ? 0xff66ff : col, 0.2, 0.5); if (tr === 4) FX.trail(p, this.vel, 0xff8833, 0.25, 0.5); } if (sN > 0.4 && Math.random() < dt * 14 * sN) { const a = p.clone().add(new V3(rnd(-0.5, 0.5), rnd(0.2, 1.6), rnd(-0.5, 0.5))), b = a.clone().add(new V3(rnd(-1.5, 1.5), rnd(-0.8, 0.8), rnd(-1.5, 1.5))); FX.bolt(a, b, col, 0.1, 0.2); } if (!StrikeFX.low() && G.prog.app.trail === 1 && sN > 0.35 && (this.afterT -= dt) <= 0) { this.afterT = 0.07; this.addGhost(col, 0.35); } if (this.grounded && sN > 0.3) { const fx = G.prog.app.runfx; if (fx === 0 && Math.random() < dt * 20) FX.spark(p, col, 1, 3, 0.1, 0.3); if (fx === 1 && Math.random() < dt * 4) FX.ring(p, col, 2.2, 0.35, 0.05); if (fx === 2 && Math.random() < dt * 30) FX.burst(p, 0xff7722, 1, 1, 0.25, 0.4, 1); if (fx === 3 && Math.random() < dt * 20) FX.smoke(p, 1, 0.8, 0x998866, 0.8); } }
+      this.playerLight = World.playerLight; World.playerLight.color.set(col); World.playerLight.intensity = lerp(World.playerLight.intensity, (Settings.reduceFx ? 0 : sN * 13) + (this.castT > 0 ? 200 : 0), 10 * dt);
     }
     for (let i = this.ghosts.length - 1; i >= 0; i--) { const o = this.ghosts[i]; o.t -= dt; o.g.traverse((m) => { if (m.isMesh) m.visible = o.t > 0; }); if (o.t <= 0) { G.scene.remove(o.g); Char.freeGhost(o.g); this.ghosts.splice(i, 1); } }
     this.tickExtras(dt);

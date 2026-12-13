@@ -1,0 +1,17 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+combat — fight against five enemies
+destruction — brick destruction of street props
+ws5_menu — WS5 / menu
+ws5_pause — WS5 / pause
+ws5_settings — WS5 / settings
+ws5_minimap — WS5 / minimap
+ws5_park — WS5 / park
+ws5_prop — WS5 / prop
+ws5_impact — WS5 / impact
+ws5_settle — WS5 / settle
+ws5_windup — WS5 / windup
+ws5_hit — WS5 / hit
+ws5_day_hit — WS5 / day_hit
+ws5_swoosh — WS5 / swoosh
+ws5_creator — WS5 / creator
