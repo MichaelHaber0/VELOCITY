@@ -153,7 +153,9 @@ const StrikeFX = {
       const e = G.enemies[i], scale = e.def.scale || 1;
       const hit = e.flash > 0 && e.hp < (e._fxHp ?? e.maxHp);
       e._fxHp = e.hp;
-      if (Settings.reduceFx || e.removed || e.pos.distanceToSquared(Player.pos) > 45*45) continue;
+      if (Settings.reduceFx || e.removed || e.pos.distanceToSquared(Player.pos) > 45*45) {
+        e._wake = 0; continue;
+      }
       if (hit) {
         this.center.copy(e.pos); this.center.y += 1.17*scale;
         this.impact(this.center,clamp(scale,.85,1.4),false);
@@ -190,7 +192,8 @@ const StrikeFX = {
     let n = 0;
     for (let i=0;i<this.live;i++) {
       const o = this.pool[i], kind = o.kind;
-      if (o.t <= 0 || (kind === this.FLASH && !Settings.flashing)) continue;
+      if (o.t <= 0) continue;
+      if (kind === this.FLASH && !Settings.flashing) { o.t = 0; continue; }
       const f = 1-o.t/o.life; o.t -= dt;
       let a = 1-f, size = 1;
       if (kind === this.SHARD) { o.v.y -= dt*7; size = 1-f*f; a = Math.min(1,a*2); }

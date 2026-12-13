@@ -49,7 +49,7 @@ Cinema.define({
     c.span(13.1, 15.4, () => { c.speed(0.13); c.key('forward'); Cam.yaw = 0; });
     c.at(14.55, () => c.tap('jump')); c.at(15.0, () => c.tap('jump'));
     c.span(15.0, 22, () => { Cam.yaw = 0; c.key('forward'); c.key('sprint'); c.speed(0.16); });
-    c.shot(16.2, 21.5, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 14, dt); return { pos: new V3(p.x - 11 + u * 7, st.y + 4, p.z + 22 - u * 6), look: new V3(p.x, p.y - 1, p.z), fov: 62 + u * 14, shake: 0.05 }; });
+    c.shot(16.2, 21.5, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 14, dt); return { pos: new V3(p.x - 11 + u * 7, st.y + 4, p.z + 22 - u * 6), look: new V3(p.x, Math.max(p.y-1,groundHeight(p.x,p.z)+1.14), p.z), follow: true, fov: 62 + u * 14, shake: 0.05 }; });
     c.cap(17.3, 'Fall. Don’t think. Run.', 2.8, 'YOU', '#fff');
     c.shot(21.5, 28, Cn.rel(8, 2.4, 1.8, { fov: 66, lag: 11 }));
     const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
@@ -99,7 +99,7 @@ Cinema.define({
     c.cap(3.4, 'Every window is a handhold at this speed.', 3.2, 'YOU', '#fff');
     c.cap(7, 'Higher.', 1.6, 'YOU', '#fff');
     c.shot(9.5, 11.6, Cn.rel(9, 4, 2.4, { fov: 62, lag: 7, ahead: 5 }));
-    c.shot(11.6, 18, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 14, dt); return { pos: new V3(p.x - 10 + u * 6, st.y + 5, p.z + 26), look: new V3(p.x, p.y - 1, p.z), fov: 66 + u * 10, shake: 0.05 }; });
+    c.shot(11.6, 18, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 14, dt); return { pos: new V3(p.x - 10 + u * 6, st.y + 5, p.z + 26), look: new V3(p.x, Math.max(p.y-1,groundHeight(p.x,p.z)+1.14), p.z), follow: true, fov: 66 + u * 10, shake: 0.05 }; });
     c.cap(12.4, 'And down is just another direction.', 3.2, 'YOU', '#fff');
     c.shot(18, 27, Cn.rel(8, 2.5, 1.6, { fov: 68, lag: 12 }));
     c.shot(27, 33, Cn.rel(-12, 2.4, 1.3, { fov: 74, lag: 14 }));
@@ -375,7 +375,7 @@ Cinema.define({
     c.shot(0, 2.6, Cn.dolly(() => P.pos.clone().add(new V3(2.3,.95,5.3)), () => P.pos.clone().add(new V3(1.4,1.3,3.7)), () => Cn.hp(1.18), { fov: 40 }));
     c.shot(2.6, 6, Cn.rel(9, 2, 2.2, { fov0: 60, fov1: 80, lag: 8, shake: 0.03 }));
     c.shot(6, 11, cineClimb(k));
-    c.shot(11, 19, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 14, dt); return { pos: new V3(p.x - 12 + u * 8, st.y + 6, p.z + 28), look: new V3(p.x, p.y - 1, p.z), fov: 64 + u * 10, shake: 0.05 }; });
+    c.shot(11, 19, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 14, dt); return { pos: new V3(p.x - 12 + u * 8, st.y + 6, p.z + 28), look: new V3(p.x, Math.max(p.y-1,groundHeight(p.x,p.z)+1.14), p.z), follow: true, fov: 64 + u * 10, shake: 0.05 }; });
     c.shot(19, 28, Cn.rel(8, 2.5, 1.6, { fov: 70, lag: 12 }));
     c.shot(28, 34, Cn.rel(-12, 2.4, 1.3, { fov: 76, lag: 14 }));
     c.shot(34, 40, Cn.orbit(() => Cn.hp(0), 9, 14, 1.2, 5, 2.2, 4.6, { fov: 48 }));

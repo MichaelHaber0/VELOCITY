@@ -104,7 +104,11 @@ const Cinema = {
   },
   // ---------------------------------------------------------------- per-frame
   lift: 0, ray: new V3(), eye: new V3(), key: new V3(),
-  blocksLens(box) { return box.kind === 'bld' || box.kind === 'prop' || box.kind === 'rail'; },
+  // Col.ray calls this to *exclude* a box. Keep walls and tall props in the
+  // test, while letting the lens pass low street furniture without a jump.
+  ignoreLens(box) {
+    return box.kind !== 'bld' && box.kind !== 'rail' && !(box.kind === 'prop' && box.y1-box.y0 > 2);
+  },
   frame(sp,shot,time) {
     const pos = sp.pos, look = sp.look, cam = Cam, dt = this.c.rdt;
     if (this.lift) { pos.y += this.lift; look.y += this.lift; }
@@ -112,17 +116,7 @@ const Cinema = {
     if (cut) { this.lastShot = shot; Game._pvOK = false; }
     if (!sp.free) {
       pos.y = Math.max(groundHeight(pos.x,pos.z)+.37,pos.y);
-      // Pull the lens in along the viewing axis before a wall crosses it.
-      // Phasing intentionally carries the subject through an opaque building.
-      const dir = this.ray.subVectors(pos,look), len = dir.length();
-      if (len > .1 && Player.phaseT <= 0) {
-        dir.divideScalar(len);
-        const hit = Col.ray(look.x,look.y,look.z,dir.x,dir.y,dir.z,len+.24,this.blocksLens);
-        const safe = hit > .42 ? Math.min(len,hit-.24) : len;
-        const st = shot.st;
-        st.arm = cut || st.arm == null || safe < st.arm ? safe : damp(st.arm,safe,10,dt);
-        if (st.arm < len) pos.copy(look).addScaledVector(dir,st.arm);
-      }
+      const dir = this.ray;
       if (sp.follow) {
         // A fast runner can overtake a lagged dolly within one frame.
         const eye = this.eye.copy(Player.pos);
@@ -137,6 +131,22 @@ const Cinema = {
         const miss = look.distanceTo(eye), max = .31*Math.max(2.7,distance);
         if (miss > max) look.lerp(eye,1-max/miss);
       }
+      // Resolve walls last so a minimum following distance cannot put the
+      // camera back through one. The phase scene crosses the wall by design.
+      const anchor = sp.follow ? this.eye : look;
+      const len = dir.subVectors(pos,anchor).length();
+      if (len > .1 && Player.phaseT <= 0) {
+        dir.divideScalar(len);
+        const hit = Col.ray(anchor.x,anchor.y,anchor.z,dir.x,dir.y,dir.z,len+.24,this.ignoreLens);
+        const safe = hit > .42 ? Math.min(len,hit-.24) : len;
+        const st = shot.st;
+        st.arm = cut || st.arm == null || safe < st.arm ? safe : damp(st.arm,safe,10,dt);
+        if (st.arm < len) {
+          pos.copy(anchor).addScaledVector(dir,st.arm);
+          if (sp.follow) look.lerp(anchor,1-st.arm/len);
+        }
+      }
+      pos.y = Math.max(groundHeight(pos.x,pos.z)+.37,pos.y);
     }
     if (sp.shake && Settings.shake && !Settings.reduceFx) {
       const k = sp.shake * Settings.shake * .58;
