@@ -27,13 +27,15 @@ const SCENES = [
   { id: 'combat', x: 60, z: 112, yaw: Math.PI, hour: 13, w: 0, hud: true, combat: true, settle: 70, note: 'fight against five enemies' },
   { id: 'interior_apartment', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'apartment', note: 'player apartment interior' },
   { id: 'interior_base', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'nexus', note: 'warehouse HQ interior' },
-  { id: 'destruction', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, smash: true, settle: 20, note: 'fixed synthetic brick burst (see ws5_prop, ws5_impact and ws5_settle for a real break)' },
+  { id: 'destruction', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, smash: true, settle: 20, note: 'brick destruction of street props' },
   // WS5 · additional gameplay, menu and director shots. Use --only <id>, e.g. ws5_prop,ws5_impact.
   ...['boot', 'menu', 'pause', 'settings', 'minimap', 'park', 'gallery', 'skills', 'journal', 'costumes',
-    'prop', 'impact', 'settle', 'windup', 'hit', 'day_hit', 'swoosh', 'creator'].map(job => ({ id: 'ws5_' + job, job, note: 'WS5 / ' + job })),
+    'prop', 'impact', 'settle', 'debris', 'windup', 'hit', 'day_hit', 'swoosh', 'creator'].map(job => ({ id: 'ws5_' + job, job, note: 'WS5 / ' + job })),
   ...Object.entries({ awakening: 10, rush: 2, wallrun: 4.6, waterrun: 5.5, phase: 4.9, lightning: 7,
     tornado: 3, clones: 3, rewind: 5.5, vision: 3, brawl: 5.4, boss_overload: 2.5, boss_frostbite: 4.5,
     rescue: 4.4, drift: 1.8, finale: 2 }).map(([cine, sec]) => ({ id: 'ws5_' + cine, job: 'cine', cine, sec, note: cine + ' at ' + sec + ' s' })),
+  { id: 'ws5_wallrun_roof', job: 'cine', cine: 'wallrun', sec: 10.15, note: 'wallrun rooftop crossing at 10.15 s' },
+  { id: 'ws5_finale_roof', job: 'cine', cine: 'finale', sec: 7.75, note: 'finale rooftop crossing at 7.75 s' },
 ];
 
 // WS5 shots use real menus, camera paths, collisions and damage events. No overlays added for review.
@@ -71,7 +73,7 @@ async function ws5Shot(p, sc, file) {
         GAME.Settings.uiScale = 1.6; GAME.Access.apply();
       }
       tick(40);
-      if (['prop', 'impact', 'settle'].includes(job)) {
+      if (['prop', 'impact', 'settle', 'debris'].includes(job)) {
         const prop = City.props.filter(b => b.kind === 'news' && b.y < 1).sort((a,b) => Math.hypot(a.x,a.z) - Math.hypot(b.x,b.z))[0];
         const { x, y, z } = prop;
         // Reset the selected prop between samples, just as its respawn timer does.
@@ -81,6 +83,20 @@ async function ws5Shot(p, sc, file) {
         P.teleport(at(0.55, 0, -1.35), Math.atan2(dir.x + 2 * across.x, dir.z + 2 * across.z));
         Cam.override = { pos: at(3.55, 1.32, 0.92), look: at(0, 0.93, -0.46) }; tick(8);
         if (job !== 'prop') { World.breakProp(prop, P.pos); tick(job === 'impact' ? 9 : 104); }
+        if (job === 'debris') {
+          // Frame an actual resting piece near the news box. No rescaling,
+          // re-lighting or repositioning of the randomly scattered pieces.
+          const matrix = new T.Matrix4(), piece = new V(), look = new V();
+          let closest = Infinity;
+          for (let i = 0; i < Bricks.mesh.count; i++) {
+            Bricks.mesh.getMatrixAt(i,matrix); piece.setFromMatrixPosition(matrix);
+            const distance = Math.hypot(piece.x - x, piece.y - y, piece.z - z);
+            if (distance < closest) { closest = distance; look.copy(piece); }
+          }
+          if (!Number.isFinite(closest)) throw Error('Missing resting debris');
+          const pos = look.clone().addScaledVector(dir,.7).addScaledVector(across,.29); pos.y += .39;
+          Cam.override = { pos, look }; Cam.update(1/60,P);
+        }
       } else if (job === 'windup' || job === 'hit' || job === 'day_hit') {
         const day = job === 'day_hit'; World.setTime(day ? 13 : 19.5);
         const z = day ? 87 : 119; P.teleport(new V(60, 0, z), 0); Cam.yaw = 0;

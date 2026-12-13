@@ -18,6 +18,16 @@ const cineRoof = c => {
   }
   return k;
 };
+// Crane above the lip before the runner reaches the top, then track across
+// the clear strip beside the penthouse. Key this to height, not frame rate.
+const cineClimb = roof => (u, st, c, dt) => {
+  const p = Player.pos;
+  st.y = st.y == null ? p.y : damp(st.y,p.y,12,dt);
+  const rise = Cn.ease(clamp((p.y-roof.y1+26)/26,0,1));
+  const pos = new V3(p.x+3+rise*1.8,lerp(st.y-3+u*4,p.y+6,rise),p.z+14-rise*7);
+  const look = new V3(p.x,p.y+4-rise*2.8,p.z-1.2);
+  return { pos, look, fov: 62-rise*13, shake: .03, follow: true };
+};
 const flashStrike = (pos, col = 0xbfe6ff) => { const top = pos.clone().add(new V3(rnd(-3, 3), 90, rnd(-3, 3))); FX.bolt(top, pos.clone().add(new V3(0, 0.2, 0)), col, 0.5, 4); FX.bolt(top, pos.clone().add(new V3(0, 0.2, 0)), 0xffffff, 0.3, 2); FX.flashScreen(0.9); FX.addShake(1.2); Snd.sfx('thunder', 1); Snd.sfx('zap'); FX.ring(pos, col, 14, 0.9, 0.2); FX.spark(pos.clone().add(new V3(0, 1, 0)), col, 40, 14, 0.25, 0.9); };
 const crackle = (n = 2, col = 0x66ddff) => { const p = Player.pos; for (let i = 0; i < n; i++) { const a = new V3(p.x + rnd(-0.4, 0.4), p.y + Cinema.lift + rnd(0.2, 1.8), p.z + rnd(-0.4, 0.4)); const b = a.clone().add(new V3(rnd(-1.6, 1.6), rnd(-0.6, 1.2), rnd(-1.6, 1.6))); FX.bolt(a, b, col, 0.1, 0.5); } };
 
@@ -73,7 +83,7 @@ Cinema.define({
 // ---------------------------------------------------------------------------
 Cinema.define({
   id: 'wallrun', title: 'Vertical', desc: 'Run at a two-hundred-and-eighty-metre tower. Don’t stop.', len: 38, hour: 18.2, weather: 0, music: 'action', tier: 4, clearTraffic: 100,
-  stage() { const t = CINE_TOWER(); return { x: t.x, z: t.z + t.d / 2 + 62, yaw: 0 }; },
+  stage() { const t = CINE_TOWER(); return { x: CINE_CROWN().x1 - 5.8, z: t.z + t.d / 2 + 62, yaw: 0 }; },
   script(c) {
     const P = Player, t = CINE_TOWER(), k = cineRoof(c), topY = k.y1;
     c.cap(0.6, 'Gravity is a suggestion. Momentum is the rule.', 3.2);
@@ -85,7 +95,7 @@ Cinema.define({
       c.speed(0.3); if (Cinema.T > 1.2) { c.key('forward'); c.key('sprint'); } });
     c.shot(0, 2.1, Cn.dolly(() => P.pos.clone().add(new V3(-2.4, .62, 5)), () => P.pos.clone().add(new V3(-1.5, .94, 3.6)), () => Cn.hp(1.15), { fov: 42 }));
     c.shot(2.1, 6.3, (u) => { const p = P.pos; return { pos: new V3(p.x-4.3-u*1.2, p.y+.9+u*1.4, p.z+5.3), look: new V3(p.x,p.y+1.75,p.z+.68), fov: 41+u*6, roll: -.08, shake: .025 }; });
-    c.shot(6.3, 9.5, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 10, dt); return { pos: new V3(p.x + 3, st.y - 4 + u * 5, p.z + 15), look: new V3(p.x, p.y + 5, p.z - 2), fov: 66, shake: 0.05 }; });
+    c.shot(6.3, 9.5, cineClimb(k));
     c.cap(3.4, 'Every window is a handhold at this speed.', 3.2, 'YOU', '#fff');
     c.cap(7, 'Higher.', 1.6, 'YOU', '#fff');
     c.shot(9.5, 11.6, Cn.rel(9, 4, 2.4, { fov: 62, lag: 7, ahead: 5 }));
@@ -351,7 +361,7 @@ Cinema.define({
 // ---------------------------------------------------------------------------
 Cinema.define({
   id: 'finale', title: 'Velocity Master', desc: 'Dawn over Meridian. Sprint, climb, leap, and run on.', len: 40, hour: 5.9, weather: 0, music: 'epic', tier: 7, clearTraffic: 140,
-  stage() { const t = CINE_TOWER(); return { x: t.x, z: t.z + t.d / 2 + 170, yaw: 0 }; },
+  stage() { const t = CINE_TOWER(); return { x: CINE_CROWN().x1 - 5.8, z: t.z + t.d / 2 + 170, yaw: 0 }; },
   script(c) {
     const P = Player, t = CINE_TOWER(), k = cineRoof(c), topY = k.y1, js = {};
     const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
@@ -364,7 +374,7 @@ Cinema.define({
       c.speed(0.3); if (Cinema.T > 1.2) { c.key('forward'); c.key('sprint'); } });
     c.shot(0, 2.6, Cn.dolly(() => P.pos.clone().add(new V3(2.3,.95,5.3)), () => P.pos.clone().add(new V3(1.4,1.3,3.7)), () => Cn.hp(1.18), { fov: 40 }));
     c.shot(2.6, 6, Cn.rel(9, 2, 2.2, { fov0: 60, fov1: 80, lag: 8, shake: 0.03 }));
-    c.shot(6, 11, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 10, dt); return { pos: new V3(p.x + 5, st.y - 3 + u * 4, p.z + 16), look: new V3(p.x, p.y + 5, p.z - 2), fov: 68, shake: 0.05 }; });
+    c.shot(6, 11, cineClimb(k));
     c.shot(11, 19, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 14, dt); return { pos: new V3(p.x - 12 + u * 8, st.y + 6, p.z + 28), look: new V3(p.x, p.y - 1, p.z), fov: 64 + u * 10, shake: 0.05 }; });
     c.shot(19, 28, Cn.rel(8, 2.5, 1.6, { fov: 70, lag: 12 }));
     c.shot(28, 34, Cn.rel(-12, 2.4, 1.3, { fov: 76, lag: 14 }));

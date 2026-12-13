@@ -60,7 +60,10 @@ const StrikeFX = {
           }
         }
         if (cell === this.WARN) {
-          disc(0,0,103,'#ff330000','#ff502060');
+          // A transparent outer stop keeps the texture corners off the street.
+          const glow = g.createRadialGradient(0,0,0,0,0,112);
+          glow.addColorStop(0,'#ff330000'); glow.addColorStop(.78,'#ff502060'); glow.addColorStop(1,'#ff521000');
+          g.fillStyle = glow; g.fillRect(-112,-112,224,224);
           for (let i=0;i<4;i++) {
             g.rotate(Math.PI/2); g.fillStyle = '#ff6531';
             g.beginPath(); g.moveTo(88,-18); g.lineTo(61,0); g.lineTo(88,18); g.fill(); stroke('#fff',3);
