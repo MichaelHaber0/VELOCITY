@@ -98,14 +98,14 @@ const UI = {
         this.cueTimer = .06;
       }
       const f = this.focusFoe;
-      if (f && f.aware && !f.ko && !f.removed && this.projectCue(f,1.18,this.target)) {
+      if (f && f.aware && !f.ko && !f.removed && f.mesh.visible && this.projectCue(f,1.18,this.target)) {
         target = true;
         this.target.style.setProperty('--health',clamp(f.hp/f.maxHp,0,1));
         this.target.classList.toggle('hit',!!(Settings.flashing && !Settings.reduceFx && f.flash > 0));
       }
       for (let i=0;i<G.enemies.length && count<this.alerts.length;i++) {
         const e = G.enemies[i];
-        if (e.ko || e.removed || e.state !== 'windup' || e.stun > 0) continue;
+        if (e.ko || e.removed || !e.mesh.visible || e.state !== 'windup' || e.stun > 0) continue;
         const a = this.alerts[count];
         if (!this.projectCue(e,2.22,a)) continue;
         const phase = Settings.reduceFx ? 1 : clamp(e.t/(e.windT || .5),0,1);
@@ -332,7 +332,35 @@ const UI = {
     else body = `<div class="stats">${[['Play time', Math.floor(p.playtime / 60) + ' min'], ['Level', p.level], ['Speed tier', TIERS[p.tier].name], ['Reputation', Rep.tierName() + ' (' + Math.round(p.rep) + ')'], ['City trust', Math.round(p.trust) + '%'], ['Enemies defeated', S.kos || 0], ['Takedowns', S.takedowns || 0], ['Perfect dodges', S.perfect || 0], ['Crimes stopped', p.crimesDone], ['Civilians saved', S.saved || 0], ['Cars wrecked', S.cars || 0], ['Props destroyed', S.props || 0], ['Distance run', Math.round(S.dist || 0) + ' m'], ['Top speed', Math.round(S.top || 0) + ' m/s'], ['Bosses defeated', Object.keys(p.bossesDown).length + ' / 8']].map((r) => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')}</div>`;
     const o = this.panelOpen('journal', `<div class="skillwrap"><div class="sk-head"><h2>JOURNAL</h2><div>${tabs.map((t) => `<button class="${t === tab ? 'sel' : ''}" data-t="${t}">${t.toUpperCase()}</button>`).join('')} <button data-a="close">Close</button></div></div><div class="jbody">${body}</div></div>`, 'dark'); o.onclick = (e) => { if (e.target.dataset.t) this.openJournal(e.target.dataset.t); else if (e.target.dataset.a === 'close') this.closePanels(true); else if (e.target.dataset.w) { Missions.trackActivity && Missions.trackActivity(e.target.dataset.w); this.closePanels(true); } };
   },
-  openCostumes() { const p = G.prog; const rows = (p.costumes || []).map((c, i) => `<div class="slot" data-i="${i}"><b>${c.name}</b><span>${c.app.c1} / ${c.app.c2}</span></div>`).join('') || '<p>No saved costumes. Design one in the Warehouse Suit Lab.</p>'; const o = this.panelOpen(G.state === 'menu' ? 'menu' : 'paused', `<div class="pbox"><h2>COSTUMES</h2>${rows}<button data-a="back">Back</button></div>`, 'dark'); o.onclick = (e) => { const s = e.target.closest('.slot'); if (s) { Object.assign(p.app, p.costumes[+s.dataset.i].app); Player.rebuild(); this.toast('COSTUME APPLIED', '', 'good'); } else if (e.target.dataset.a === 'back') this.showPause(true); }; },
+  openCostumes() {
+    const p = G.prog;
+    const o = this.panelOpen(G.state === 'menu' ? 'menu' : 'paused',
+      '<div class="pbox wardrobe"><h2>COSTUMES</h2><div class="suits"></div><button data-a="back">Back</button></div>', 'dark');
+    const list = o.querySelector('.suits'), saved = p.costumes || [];
+    const preview = (app, name, index) => {
+      const slot = el('div',index < 0 ? 'worn' : 'slot',`
+        <svg viewBox="0 0 72 78" aria-hidden="true">
+          <rect x="24" y="2" width="24" height="13" rx="3" fill="var(--trim)"/>
+          <path fill="var(--cloth)" stroke="#071428" stroke-width="2" d="M16 11H56L70 20V57H57L55 65H17L15 57H2V20Z"/>
+          <path fill="#091834" opacity=".46" d="M16 11L17 65H9ZM56 11L55 65H63Z"/>
+          <path fill="var(--trim)" d="M3 43H14V52H3ZM58 43H69V52H58ZM17 55H55V65H17ZM16 12L29 12 36 19 43 12H56L36 29Z"/>
+          <path fill="var(--badge)" d="M39 21L26 39H34L31 52 46 32H38Z"/>
+          <path fill="#fff" opacity=".3" d="M3 22L17 12H55L69 22 55 17H17Z"/>
+        </svg><div><b></b><small></small></div>`,list);
+      if (index >= 0) slot.dataset.i = index;
+      slot.style.setProperty('--cloth',app.c1); slot.style.setProperty('--trim',app.c2); slot.style.setProperty('--badge',app.emblemCol || '#fff');
+      slot.querySelector('b').textContent = name;
+      slot.querySelector('small').textContent = SUIT_NAMES[app.suit] || SUIT_NAMES[0];
+    };
+    preview(p.app,'Current design',-1);
+    for (let i=0;i<saved.length;i++) preview(saved[i].app,saved[i].name,i);
+    if (!saved.length) el('p','', 'Save a design in the Warehouse Suit Lab to add it here.',list);
+    o.onclick = e => {
+      const s = e.target.closest('.slot');
+      if (s) { Object.assign(p.app,saved[+s.dataset.i].app); Player.rebuild(); this.openCostumes(); this.toast('COSTUME APPLIED','','good'); }
+      else if (e.target.dataset.a === 'back') this.showPause(true);
+    };
+  },
   // ---------------- dialogue ----------------
   dialogue(lines, cb, opt = {}) { this.dlgLines = lines.slice(); this.dlgCb = cb; this.dlgOn = true; this.dlgAuto = !!opt.auto; this.dlgBox.classList.remove('hidden'); this.dlgNext(true); },
   dlgNext(first) { if (this.dlgTyping && !first) { this.dlgTyping.skip(); return; } const l = this.dlgLines.shift(); clearTimeout(this.dlgAT); if (!l) { this.dlgOn = false; this.dlgBox.classList.add('hidden'); const cb = this.dlgCb; this.dlgCb = null; cb && cb(); return; } if (l.fn) l.fn(); const who = l.who ? `<b style="color:${l.c || '#7df'}">${l.who}</b>` : ''; this.dlgBox.innerHTML = `${who}<p></p><small>[E / click] continue</small>`; const p = this.dlgBox.querySelector('p'); const txt = l.text; let i = 0; const total = txt.length; const spd = 28; const tick = () => { i = Math.min(total, i + 1); p.textContent = txt.slice(0, i); if (i < total) { this.dlgTyping.t = setTimeout(tick, 1000 / spd); } else { this.dlgTyping = null; if (this.dlgAuto || l.auto) this.dlgAT = setTimeout(() => this.dlgNext(), l.dur || 1600 + total * 28); } }; this.dlgTyping = { t: 0, skip: () => { clearTimeout(this.dlgTyping.t); i = total; p.textContent = txt; this.dlgTyping = null; if (this.dlgAuto || l.auto) this.dlgAT = setTimeout(() => this.dlgNext(), l.dur || 1200); } }; tick(); if (l.voice !== false) Snd.blip && Snd.blip(l.voice || 0); },
