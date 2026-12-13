@@ -208,8 +208,40 @@ const City = {
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; const geo = new T.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
     const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const m = new T.InstancedMesh(geo, mat, n), M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(15, 1, 15), Pp = new T.Vector3();
-    for (let i = 0; i < n; i++) { Pp.set(P[i * 3], P[i * 3 + 1] + 0.07, P[i * 3 + 2]); M.compose(Pp, Q, S); m.setMatrixAt(i, M); }
+    for (let i = 0; i < n; i++) { Pp.set(P[i * 3], P[i * 3 + 1] + 0.11, P[i * 3 + 2]); M.compose(Pp, Q, S); m.setMatrixAt(i, M); }
     m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.renderOrder = 2; this.lampPool = m; this.group.add(m);
+    // A single instanced billboard draw shares the lamp placement. Throw distant
+    // instances out before rasterization, and let actual geometry occlude the haze.
+    const halo = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uNight: UNI.uNight, uWet: UNI.uWet, uRuin: UNI.uRuin, uBulb: { value: this.lampF ? 6.14 : 8.1 } },
+      vertexShader: `
+        varying vec2 vLamp; varying float vFade; uniform float uBulb;
+        void main(){
+          vec4 center=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+          vFade=1.-smoothstep(48.,138.,-center.z);
+          if(vFade<=0.){ gl_Position=vec4(2.,2.,2.,1.); return; }
+          vLamp=vec2(position.x*8.,(uv.y-.5)*10.-2.);
+          center.xyz+=mat3(modelViewMatrix)*vec3(0.,uBulb+vLamp.y,0.);
+          center.x+=vLamp.x;
+          gl_Position=projectionMatrix*center;
+        }`,
+      fragmentShader: `
+        varying vec2 vLamp; varying float vFade;
+        uniform float uNight,uWet,uRuin;
+        void main(){
+          float q=dot(vLamp,vLamp);
+          float glow=exp(-q*.72)*.19+exp(-q*4.)*.45;
+          float down=clamp(-vLamp.y/6.1,0.,1.);
+          float cone=1.-smoothstep(.03,.58+down*3.2,abs(vLamp.x));
+          cone*=smoothstep(.0,.11,down)*(1.-smoothstep(.16,1.,down));
+          float a=(glow+.082*cone)*uNight*(.58+uWet*.72)*vFade*(1.-uRuin*.8);
+          gl_FragColor=vec4(vec3(1.,.55,.19),a);
+        }`,
+    });
+    this.lampHaze = new T.InstancedMesh(geo, halo, n);
+    this.lampHaze.instanceMatrix = m.instanceMatrix; this.lampHaze.frustumCulled = false;
+    this.lampHaze.renderOrder = 3; this.lampHaze.visible = false; this.group.add(this.lampHaze);
   },
   lamp(x, gy, z, head) {
     (this.lampPts = this.lampPts || []).push(x, gy, z);

@@ -3,55 +3,167 @@
 // GAME: bootstrap, post-processing, main loop, state machine
 // ============================================================================
 const POST_SHADER = {
-  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvVP: { value: new T.Matrix4() }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uAO: { value: 0 }, uTanH: { value: 0.7 }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
+  uniforms: {
+    uFocus: { value: 0 }, uUp: { value: new T.Vector4() }, uEye: { value: new V3() }, uReflection: { value: new V3() },
+    uLake: UNI.uLake, uPark: UNI.uParkRect,
+    tDiffuse: { value: null }, tDepth: { value: null }, uInvVP: { value: new T.Matrix4() }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uAO: { value: 0 }, uTanH: { value: 0.7 }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `
     uniform sampler2D tDiffuse, tDepth; uniform mat4 uInvVP, uPrevVP; uniform float uMB, uAO, uTanH; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-    float lz(vec2 q){ float d=texture2D(tDepth,q).r; return 2.*0.1*5000./(5000.1-(d*2.-1.)*4999.9); }
+    // A projected reflection ray above the receiver plane. Once it crosses a depth sample,
+    // solve again for that surface's distance, then soften along the direction of the ripple.
+    // Only visible, wet, level streets and the lake use this path. No auxiliary scene render.
+    uniform vec4 uUp; uniform float uFocus;
+    uniform vec3 uEye, uReflection;
+    uniform vec4 uLake, uPark;
+    float luma(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
+    float depthZ(float d){ return .1/(1.-d*.99998); }
+    float lz(vec2 q){ return depthZ(texture2D(tDepth,q).r); }
+    float hash2(vec2 p){
+      vec3 q=fract(p.xyx*vec3(.1031,.103,.0973)); q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    float ripple(vec2 p){
+      vec2 q=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash2(q),hash2(q+vec2(1.,0.)),f.x),mix(hash2(q+vec2(0.,1.)),hash2(q+1.),f.x),f.y);
+    }
+    vec3 reflectCity(vec3 col,vec2 uv,float depth,float z){
+      vec4 wp=uInvVP*vec4(uv*2.-1.,depth*2.-1.,1.);
+      vec3 p=wp.xyz/wp.w;
+      if(abs(p.y-.05)>.075+z*z*.000002 || uEye.y<.18) return col;
+      bool lake=length((p.xz-uLake.xy)/uLake.zw)<1.;
+      bool park=all(greaterThan(p.xz,uPark.xy))&&all(lessThan(p.xz,uPark.zw));
+      float wet=lake ? .90 : uReflection.x;
+      if(wet<.02 || (park&&!lake)) return col;
+      float height=uEye.y-p.y;
+      float graze=1.-clamp(height/length(p-uEye),0.,1.);
+      float pool=ripple(p.xz*.51);
+      float fresnel=.085+.59*graze*graze;
+      float weight=wet*fresnel*(1.-smoothstep(42.,96.,z));
+      if(!lake) weight*=mix(.28,1.,smoothstep(.16,.74,pool));
+      if(weight<.018) return col;
+      vec2 stepUV=(uUp.xy-(2.*uv-1.)*uUp.w)*height;
+      float slope=2.*height*uUp.w;
+      vec2 hit=uv; float confidence=0.;
+      // The march is linear in projected distance, not world distance.
+      for(int i=1;i<=7;i++){
+        float f=float(i)*.136;
+        vec2 tc=uv+stepUV*f/(z+slope*f);
+        // March to the screen boundary as well as the regular sample positions.
+        tc=clamp(tc,vec2(.001),vec2(.999));
+        float scene=lz(tc), d=(z+slope*f)/(1.-f);
+        if(scene<d && scene>z+.12){
+          float k=(scene-z)/max(.1,scene+slope);
+          hit=uv+stepUV*k/(z+slope*k);
+          confidence=(1.-smoothstep(.14,.26,abs(k-f)))*(1.-smoothstep(.81,.96,k));
+          break;
+        }
+      }
+      if(confidence<=0.) return col;
+      float wave=ripple(p.xz*vec2(4.,16.)+vec2(.17,.48)*uTime)-.5;
+      float grain=hash2(floor(p.xz*54.))-.5;
+      vec2 smear=vec2(.003,.019)*(lake?1.5:1.);
+      hit+=smear*vec2(wave,2.*wave+grain);
+      vec2 edge=min(hit,1.-hit);
+      confidence*=smoothstep(0.,.065,min(edge.x,edge.y));
+      vec3 refl=texture2D(tDiffuse,hit).rgb*.5+
+        (texture2D(tDiffuse,hit+smear*.46).rgb+texture2D(tDiffuse,hit-smear*.46).rgb)*.25;
+      refl=min(refl,vec3(1.85));
+      if(lake) return mix(col,refl*vec3(.39,.67,.74),.83*weight*confidence);
+      return col*(1.-.36*weight*confidence)+refl*weight*confidence*(.78+.55*uReflection.y);
+    }
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
       if(uGlitch>0.01){ float g=step(0.985,h(vec2(floor(uv.y*40.),floor(uTime*8.)))); uv.x+=g*0.03*uGlitch; }
-      float ca=0.00025+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
+      float ca=uSpeed*.003+uVision*.0015+uDamage*.002; vec3 col;
       // radial speed blur
       float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
-      if(bl<0.002){ vec2 q0=c; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
+      if(ca<.00001) col=texture2D(tDiffuse,uv).rgb;
+      else if(bl<0.002){ vec2 q0=uv-.5; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
       else {
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
       col=acc/tw; }
-      float vmz=lz(vUv); bool vm=vmz<1.1; // first-person arms live in the depth buffer; keep blur / AO off them
+      float depth=texture2D(tDepth,uv).r, vmz=depthZ(depth);
+      bool vm=vmz<1.1;
+      if(uQ>.5 && bl<.002){
+        // Never add an unbounded sharpen residual across a silhouette. Measure contrast
+        // in compressed light so a single HDR window cannot wash out its neighbours.
+        vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb;
+        vec3 e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
+        vec3 lo=min(min(n,s),min(e,w)), hi=max(max(n,s),max(e,w));
+        float mn=luma(min(lo,col)), mx=luma(max(hi,col));
+        float edge=smoothstep(.045,.28,(mx-mn)/(mx+.12));
+        vec3 avg=.25*(n+s+e+w);
+        vec3 sharp=clamp(col+.16*(col-avg),min(lo,col),max(hi,col));
+        vec3 along=abs(luma(n-s))<abs(luma(e-w))?(n+s)*.5:(e+w)*.5;
+        col=mix(sharp,mix(col,min(along,col*1.8+.026),.27),edge);
+      }
+      if(uReflection.z>.5 && vmz>1.1 && vmz<96.) col=reflectCity(col,uv,depth,vmz);
+      if(uAO>.001 && !vm && vmz<110.){
+        // Inverse depth is affine on planar faces. Extrapolate the quieter neighbour on
+        // each axis to avoid reading a foreground silhouette as a giant occluder.
+        vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
+        float dl=depth-texture2D(tDepth,uv-dx).r, dr=texture2D(tDepth,uv+dx).r-depth;
+        float dd=depth-texture2D(tDepth,uv-dy).r, du=texture2D(tDepth,uv+dy).r-depth;
+        vec2 grad=vec2(abs(dr)<abs(dl)?dr:dl,abs(du)<abs(dd)?du:dd);
+        float radius=clamp(.38/(vmz*uTanH*uTexel.y),3.,.068/uTexel.y);
+        float angle=6.283185*fract(.75487766*gl_FragCoord.x+.56984029*gl_FragCoord.y);
+        vec2 dir=vec2(cos(angle),sin(angle));
+        float occ=0.;
+        for(int i=0;i<12;i++){
+          float f=(float(i)+.7)/12.;
+          vec2 px=floor(dir*(1.+radius*f*f)+.5);
+          float zs=lz(uv+px*uTexel);
+          float expected=depthZ(min(.999999,depth+dot(grad,px)));
+          float dz=expected-zs;
+          float blocked=smoothstep(.009+.019*f,.046+.072*f,dz);
+          occ+=blocked*(1.-smoothstep(.24,.96,abs(zs-vmz)))*(1.-.35*f);
+          dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
+        }
+        col*=1.-min(.58,occ*.158)*uAO*(1.-smoothstep(36.,110.,vmz));
+      }
+      // Short focus for close third-person cameras, leaving the subject and HUD crisp.
+      // Reject foreground neighbours before blurring distant scenery into the background.
+      if(uFocus>0. && vmz>uFocus+1.){
+        float coc=smoothstep(1.,7.,vmz-uFocus)*(1.-smoothstep(1.1,3.6,uFocus));
+        vec2 radius=vec2(1./uAsp,1.)*.00245*coc;
+        vec2 dir=vec2(1.,0.);
+        vec3 sum=col*1.6; float weight=1.6;
+        for(int i=0;i<6;i++){
+          vec2 tap=uv+dir*radius;
+          float valid=smoothstep(uFocus+.5,uFocus+2.,lz(tap));
+          sum+=texture2D(tDiffuse,tap).rgb*valid; weight+=valid;
+          dir=mat2(.5,.866025,-.866025,.5)*dir;
+        }
+        col=sum/weight;
+      }
       if(uMB>0.001&&!vm){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
-        float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
+        vec4 wp=uInvVP*vec4(uv*2.-1.,depth*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
         if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
       }
-      if(uAO>0.001&&!vm){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
-        float d0=texture2D(tDepth,vUv).r;
-        if(d0<0.99995){ float z0=2.*0.1*5000./(5000.1-(d0*2.-1.)*4999.9);
-          float zl=lz(vUv-vec2(uTexel.x,0.)), zr=lz(vUv+vec2(uTexel.x,0.)), zu=lz(vUv+vec2(0.,uTexel.y)), zd=lz(vUv-vec2(0.,uTexel.y));
-          float gx=abs(zr-z0)<abs(z0-zl)?zr-z0:z0-zl; float gy=abs(zu-z0)<abs(z0-zd)?zu-z0:z0-zd;
-          float rw=1.1; vec2 ru=vec2(rw/(2.*z0*uTanH)/uAsp, rw/(2.*z0*uTanH)); ru=clamp(ru,uTexel*3.,vec2(0.07/uAsp,0.07));
-          vec2 px=gl_FragCoord.xy; float dith=mod(floor(px.x),4.)*4.+mod(floor(px.y),4.); dith=fract(dith*0.382+mod(floor(px.x)+floor(px.y)*2.,4.)*0.25); float ang=dith*6.2832; float cs=cos(ang), sn=sin(ang); float occ=0.;
-          for(int i=0;i<16;i++){ float fi=float(i); float rr=sqrt((fi+0.5)/16.); float a=fi*2.39996; vec2 o=vec2(cos(a),sin(a))*rr; o=vec2(o.x*cs-o.y*sn,o.x*sn+o.y*cs); vec2 t=o*ru/uTexel;
-            float zs=lz(vUv+o*ru); float ex=z0+gx*t.x+gy*t.y; float df=ex-zs; occ+=smoothstep(0.08,0.25,df)*(1.-smoothstep(0.7,2.4,df)); }
-          float ao=1.-occ/16.*1.2; col*=mix(1.,clamp(ao,0.4,1.),uAO*smoothstep(700.,150.,z0)); }
+      if(uSunS.z>.01){
+        vec2 d=(uSunS.xy-uv)/8., q=uv;
+        float sh=0.;
+        for(int i=0;i<8;i++){
+          q+=d;
+          float sky=step(.99997,texture2D(tDepth,q).r);
+          sh+=sky*(1.-float(i)*.125);
+        }
+        col+=vec3(1.,.68,.34)*sh*.022*uSunS.z*(1.-smoothstep(.05,.85,length((uSunS.xy-uv)*vec2(uAsp,1.))));
       }
-      if(uQ>0.5){ // edge-aware AA + sharpen
-        vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb, e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
-        float ln=dot(n,vec3(0.299,0.587,0.114)), ls=dot(s,vec3(0.299,0.587,0.114)), le=dot(e,vec3(0.299,0.587,0.114)), lw=dot(w,vec3(0.299,0.587,0.114)), lc=dot(col,vec3(0.299,0.587,0.114));
-        float cn=max(max(ln,ls),max(le,lw))-min(min(ln,ls),min(le,lw)); vec3 av=(n+s+e+w)*0.25;
-        col=mix(col+(col-av)*0.28*(1.-uSpeed), mix(col,(n+s+e+w+col)*0.2,0.55), smoothstep(0.1,0.35,cn)*(1.-uSpeed*0.5));
-      }
-      if(uSunS.z>0.01){ // sun shafts: radial march toward the sun on bright pixels
-        vec2 d=(uSunS.xy-uv)/10.; vec2 q=uv; float sh=0.; for(int i=0;i<10;i++){ q+=d; vec3 t=texture2D(tDiffuse,q).rgb; sh+=smoothstep(1.1,2.2,dot(t,vec3(0.3,0.5,0.2)))*(1.-float(i)/10.); }
-        col+=vec3(1.,0.82,0.55)*sh*0.022*uSunS.z*smoothstep(1.4,0.1,length((uSunS.xy-uv)*vec2(uAsp,1.)));
-      }
-      // grade
-      float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.1+uVision*0.0); col=pow(max(col,0.),vec3(0.98)); col=max((col-0.16)*1.07+0.16,0.); col*=mix(vec3(0.95,0.985,1.05),vec3(1.05,1.0,0.94),smoothstep(0.05,1.1,l));
+      // Keep the low end continuous down to zero before OutputPass applies ACES.
+      float l=luma(col);
+      float bright=smoothstep(.085,.88,l);
+      col=max(mix(vec3(l),col,1.075),vec3(0.));
+      col*=mix(vec3(.91,1.,1.095),vec3(1.085,1.014,.923),bright);
+      col*=mix(vec3(1.),mix(vec3(.88,1.,1.08),vec3(1.09,.995,.87),bright),uReflection.y);
+      col*=1.+.16*bright+.21*(1.-smoothstep(.015,.16,l));
       col=mix(col,vec3(l)*vec3(0.55,0.75,1.1),uVision*0.55); col*=1.-uVision*0.12;
       col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
       col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));
-      float vig=smoothstep(0.95,0.25,r); col*=mix(0.62,1.,vig);
+      float vig=smoothstep(.31,1.08,r); col*=1.-.23*vig;
       gl_FragColor=vec4(col,1.);
     }`,
 };
@@ -72,7 +184,7 @@ const Game = {
     // post
     const w = innerWidth * r.getPixelRatio(), h = innerHeight * r.getPixelRatio();
     this._msaa = this.msaaFor(); const rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: this._msaa }); rt.depthTexture = new T.DepthTexture(w, h); const comp = this.composer = new PP.EffectComposer(r, rt);
-    this.renderPass = new PP.RenderPass(scene, cam); comp.addPass(this.renderPass); this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.95); comp.addPass(this.bloom);
+    this.renderPass = new PP.RenderPass(scene, cam); comp.addPass(this.renderPass); this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.28, 0.32, 1.05); comp.addPass(this.bloom);
     this.post = new PP.ShaderPass(POST_SHADER); comp.addPass(this.post); comp.addPass(new PP.OutputPass());
     // preview scene (character creator)
     const ps = new T.Scene(); ps.background = new T.Color(0x07090f); const pc = new T.PerspectiveCamera(32, 1, 0.1, 50); pc.position.set(-1.0, 1.3, 4.1); pc.lookAt(-1.0, 1.0, 0);
@@ -83,9 +195,16 @@ const Game = {
     window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav, Nav, groundHeight };
     this.menu(); requestAnimationFrame((t) => this.frame(t));
   },
-  applyQuality() { const q = Settings.quality; const r = this.renderer; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1)); this.bloom.enabled = Settings.bloom && q !== 'low'; World.setQuality && World.setQuality(q); r.shadowMap.enabled = Settings.shadows; if (World.sun) World.sun.castShadow = Settings.shadows; this.perfLight = !!Settings.perfLight;
-    if (this.perfLight) { r.shadowMap.enabled = false; if (World.sun) World.sun.castShadow = false; this.bloom.enabled = false; }
-    BlobShadow.sync(r, World.sun); this.setMSAA(this.msaaFor()); this.applyTexQuality(); World.updateEnv && World.pmrem && World.updateEnv(true); this.resize(); if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active); },
+  applyQuality() {
+    const q = Settings.quality, r = this.renderer;
+    this.perfLight = !!Settings.perfLight;
+    this.bloom.enabled = Settings.bloom && q !== 'low' && !this.perfLight;
+    World.setQuality(q);
+    BlobShadow.sync(r, World.sun); this.setMSAA(this.msaaFor()); this.applyTexQuality();
+    if (World.envSize !== World.reflCfg().size) World.updateEnv(true);
+    this.resize();
+    if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active);
+  },
   // Light mode: scene -> one half-float target (no MSAA/depth texture/bloom/AO) -> ONE cheap pass: edge anti-aliasing + tone mapping + soft vignette. Far cheaper than the full chain, much cleaner than raw output.
   liteRender() {
     const r = this.renderer, v = this._lv2 || (this._lv2 = new T.Vector2()); r.getDrawingBufferSize(v);
@@ -185,7 +304,18 @@ const Game = {
     const u = this.post.uniforms; const P = Player; const st = G.state; const cr = st === 'creator';
     const sp = (st === 'play' || st === 'cutscene') && P.hero ? P.speedN : 0; u.uSpeed.value = damp(u.uSpeed.value, clamp((sp - 0.35) / 0.65, 0, 1) * (Settings.motion ? 1 : 0.3), 8, raw); u.uVision.value = damp(u.uVision.value, P.vision ? 1 : 0, 10, raw);
     G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6); u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === 'play' ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
-    u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6); u.uQ.value = Settings.quality === 'low' || this.perfLight ? 0 : 1; { const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2())); u.uTexel.value.set(1 / rr.x, 1 / rr.y); const sv = this._sv || (this._sv = new T.Vector3()); sv.copy(this.camera.position).addScaledVector(World.sunDir, 800); const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3())); sv.project(this.camera); const vis = fwd > 0 && !G.interior && Settings.quality !== 'low' && !this.perfLight && st !== 'menu' ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0; u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw)); } u.uTime.value = performance.now() / 1000; u.uGlitch.value = World.dimension === 'alt' ? 1 : 0;
+    u.uFlash.value = Math.min(1, FX.flash + World.flash * .6);
+    const high = Settings.quality === 'high' || Settings.quality === 'ultra';
+    const cheap = Settings.quality === 'low' || this.perfLight;
+    const outside = !cr && !G.interior;
+    u.uQ.value = cheap ? 0 : 1;
+    const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2()));
+    u.uTexel.value.set(1 / rr.x, 1 / rr.y);
+    const night = outside ? UNI.uNight.value : 0;
+    this.bloom.threshold = high ? 1.04 - night * .51 : 1.05;
+    this.bloom.strength = high ? .235 + night * .105 : .18;
+    this.bloom.radius = .28 + night * .12;
+    u.uTime.value = UNI.uTime.value; u.uGlitch.value = World.dimension === 'alt' ? 1 : 0;
     G.phaseTint = Math.max(0, (G.phaseTint || 0) - raw * 0.8); G.rewindFx = Math.max(0, (G.rewindFx || 0) - raw * 1.1); G.frozenFx = Math.max(0, (G.frozenFx || 0) - raw); G.stasisFx = Math.max(0, (G.stasisFx || 0) - raw);
     const fx = u.uFx.value; if (G.rewindFx > 0) fx.set(0.6, 0.35, 1, G.rewindFx * 0.45); else if (G.frozenFx > 0) fx.set(0.6, 0.9, 1, 0.5); else if (G.stasisFx > 0) fx.set(0.2, 1, 0.8, 0.4); else if (G.phaseTint > 0) fx.set(0.5, 0.7, 1, G.phaseTint * 0.35); else fx.w = 0;
     if (cr) { const pv = this.preview; this.renderPass.scene = pv.scene; this.renderPass.camera = pv.cam; } else { this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; }
@@ -193,10 +323,26 @@ const Game = {
       const cam = this.camera; cam.updateMatrixWorld(); const vp = this._vp || (this._vp = new T.Matrix4()), pv = this._pvp || (this._pvp = new T.Matrix4()), pp = this._pcp || (this._pcp = new T.Vector3()), pq = this._pcq || (this._pcq = new T.Quaternion());
       vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
       const sig2 = G.state + (Cam.override ? 'o' : '') + (Cam.lookOverride ? 'l' : ''); const cut = sig2 !== this._pvSig || !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || (G.state !== 'play' && G.state !== 'cutscene' && G.state !== 'menu');
-      u.uMB.value = cr || cut || !Settings.motion ? 0 : (Settings.mblur === undefined ? 0.6 : Settings.mblur);
+      const sun = this._sv || (this._sv = new V3());
+      sun.copy(World.sunDir).transformDirection(cam.matrixWorldInverse);
+      const shafts = outside && high && !cheap && st !== 'menu' && sun.z < -.25 && night < .4;
+      if (shafts) {
+        sun.applyMatrix4(cam.projectionMatrix);
+        const edge = smooth(sat((1.22 - Math.max(Math.abs(sun.x), Math.abs(sun.y))) * 4));
+        u.uSunS.value.set(.5 + sun.x * .5, .5 + sun.y * .5, edge * sat(1 - World.weather) * sat(1 - 2.5 * night));
+      } else u.uSunS.value.z = 0;
+      const close = high && !cheap && !cr && !Cam.fp && st !== 'menu' && !Settings.reduceFx && Settings.motion && P.hum.group.visible;
+      const focus = close ? Math.hypot(cam.position.x - P.pos.x, cam.position.y - P.pos.y - 1.25, cam.position.z - P.pos.z) : 0;
+      u.uFocus.value = focus > .65 && focus < 3.6 ? focus : 0;
+      u.uEye.value.copy(cam.position);
+      u.uUp.value.fromArray(vp.elements, 4);
+      const lake = Math.abs(cam.position.x - LAKE.x) < LAKE.rx + 100 && Math.abs(cam.position.z - LAKE.z) < LAKE.rz + 100;
+      const wet = UNI.uWet.value;
+      u.uReflection.value.set(wet, night, outside && high && !cheap && (wet > .02 || lake) ? 1 : 0);
+      u.uMB.value = cr || cheap || cut || !Settings.motion ? 0 : (Settings.mblur === undefined ? 0.6 : Settings.mblur);
       u.uPrevVP.value.copy(this._pvOK ? pv : vp); u.uInvVP.value.copy(vp).invert();
-      u.uAO.value = cr || Settings.quality === 'low' || this.perfLight || Settings.ao === false ? 0 : 0.7; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
-      const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else { u.uMB.value = 0; u.uAO.value = 0; }
+      u.uAO.value = cr || cheap || Settings.ao === false ? 0 : high ? 1 : .65; u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
+      const rbuf = this.composer.readBuffer; if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture; else { u.uMB.value = u.uAO.value = u.uFocus.value = u.uSunS.value.z = u.uReflection.value.z = 0; }
       pv.copy(vp); pp.copy(cam.position); pq.copy(cam.quaternion); this._pvOK = true; this._pvSig = sig2;
     }
     if (this.perfLight && !cr && !Settings.forcePost) this.liteRender(); else this.composer.render(raw); // light mode: skip the whole post chain (one pass straight to the screen)

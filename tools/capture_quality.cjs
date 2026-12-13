@@ -63,6 +63,13 @@ const SCENES = [
     rescue: 4.4, drift: 1.8, finale: 2 }).map(([cine, sec]) => ({ id: 'ws5_' + cine, job: 'cine', cine, sec, note: cine + ' at ' + sec + ' s' })),
   { id: 'ws5_wallrun_roof', job: 'cine', cine: 'wallrun', sec: 10.15, note: 'wallrun rooftop crossing at 10.15 s' },
   { id: 'ws5_finale_roof', job: 'cine', cine: 'finale', sec: 7.75, note: 'finale rooftop crossing at 7.75 s' },
+  // WS3 lighting — same street and exposure across all times and weather.
+  ...[7, 12, 17, 19, 22].flatMap(hour => ['clear', 'overcast', 'rain'].map((weather, w) => ({
+    id: 'lighting_' + String(hour).padStart(2, '0') + '_' + weather, x: 91, z: 116, yaw: -1.40,
+    hour, w, hud: false, note: 'Plaza crossing, ' + hour + ':00, ' + weather,
+  }))),
+  { id: 'lighting_shore', x: -60, z: -689, yaw: 0, hour: 9, w: 0, hud: false, note: 'Central Park lake from the south shore' },
+  { id: 'lighting_fountain', x: 60, z: 47.5, yaw: Math.PI, hour: 16, w: 0, hud: false, note: 'Founders Plaza fountain, near the basin' },
 ];
 
 // WS5 shots use real menus, camera paths, collisions and damage events. No overlays added for review.

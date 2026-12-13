@@ -1,0 +1,24 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+hero_closeup — benchmark: hero three-quarter close-up (head to hips), noon
+crowd_street — street with NPCs and traffic, mid-afternoon
+dusk_bank — bank exterior at dusk
+night_rain — plaza at night in rain
+park_lake — Central Park lake
+lighting_07_clear — Plaza crossing, 7:00, clear
+lighting_07_overcast — Plaza crossing, 7:00, overcast
+lighting_07_rain — Plaza crossing, 7:00, rain
+lighting_12_clear — Plaza crossing, 12:00, clear
+lighting_12_overcast — Plaza crossing, 12:00, overcast
+lighting_12_rain — Plaza crossing, 12:00, rain
+lighting_17_clear — Plaza crossing, 17:00, clear
+lighting_17_overcast — Plaza crossing, 17:00, overcast
+lighting_17_rain — Plaza crossing, 17:00, rain
+lighting_19_clear — Plaza crossing, 19:00, clear
+lighting_19_overcast — Plaza crossing, 19:00, overcast
+lighting_19_rain — Plaza crossing, 19:00, rain
+lighting_22_clear — Plaza crossing, 22:00, clear
+lighting_22_overcast — Plaza crossing, 22:00, overcast
+lighting_22_rain — Plaza crossing, 22:00, rain
+lighting_shore — Central Park lake from the south shore
+lighting_fountain — Founders Plaza fountain, near the basin
