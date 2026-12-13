@@ -1,0 +1,17 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+crowd_street — street with NPCs and traffic, mid-afternoon
+dusk_bank — bank exterior at dusk
+aerial_downtown — aerial over downtown
+park_lake — Central Park lake
+docks — Harbor Docks
+industrial — Foundry Row, overcast
+interior_apartment — player apartment interior
+interior_base — warehouse HQ interior
+ws4_living — Apartment, fixed view of the living area
+ws4_workshop — Warehouse, fixed view of the suit and workbench
+ws4_alley — Foundry Row, original alley
+ws4_clock — Old Meridian clock
+ws4_horizon — Horizon west entrance
+ws4_engine — Engine ruins
+ws4_lab — Sub-lab gates
