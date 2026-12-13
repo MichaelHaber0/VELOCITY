@@ -153,7 +153,185 @@ def metro_car():  # 3.4 wide x 3.1 tall x 14 long, origin at floor centre
         for s in (-1, 1):
             for dz in (-0.8, 0.8): R(p, (s * 1.0, 0.0, z + dz - 0.0), (s * 1.0 + s * 0.12, 0.0, z + dz), 0.42, 'rubber', 10)
     return p
+
+# The toy rig has a larger head and shorter torso than the sculpted-character fallback.
+# Emit unpainted, named pieces so Char.buildToy can colour and batch them per joint.
+def figure_gear():
+    from blender_toy import (build_all, export as export_parts, cap, arc, lock,
+                             prim_box as box, prim_cyl as cyl, prim_wedge as plate, prim_sph as bead)
+    parts = {}
+
+    def piece(fn):
+        parts['toy_' + fn.__name__] = (fn, 'white')
+        return fn
+
+    @piece
+    def hat_cop(m):
+        cap(m,.158,.341,.242,.199)
+        cyl(m,0,.309,-.011,.179,.163,.071,seg=24,bevel=.013)
+        box(m,0,.241,.131,.236,.021,.148,bevel=.008)
+
+    @piece
+    def band_cop(m):
+        cyl(m,0,.269,0,.163,.163,.019,seg=22,bevel=.004,bseg=1)
+        plate(m,[(-.028,.311),(0,.32),(.028,.311),(.027,.279),(0,.263),(-.027,.279)],.017,.17,.004)
+
+    @piece
+    def hat_builder(m):
+        cap(m,.165,.358,.246,.208)
+        cyl(m,0,.237,.021,.186,.185,.025,seg=28,bevel=.008)
+        for x in (-.063,0,.063):
+            box(m,x,.342,0,.036,.06,.242,bevel=.016)
+
+    @piece
+    def band_builder(m):
+        arc(m,.165,-2.5,2.5,.27,.024,.011,24)
+        box(m,0,.304,.16,.073,.039,.015,bevel=.006,seg=1)
+
+    @piece
+    def hat_chef(m):
+        cyl(m,0,.279,0,.152,.16,.104,seg=24,bevel=.012)
+        for i in range(7):
+            a=i*math.tau/7
+            bead(m,.096*math.sin(a),.364,.096*math.cos(a),.091,.093,.088,10,6)
+        bead(m,0,.406,0,.118,.112,.063,14,7)
+
+    @piece
+    def band_chef(m):
+        cyl(m,0,.256,0,.164,.164,.017,seg=22,bevel=.003,bseg=1)
+
+    @piece
+    def hat_courier(m):
+        cap(m,.157,.34,.257,.165)
+        box(m,0,.25,.148,.23,.026,.155,bevel=.011)
+        cyl(m,0,.344,0,.025,.025,.015,seg=14,bevel=.004,bseg=1)
+
+    @piece
+    def band_courier(m):
+        arc(m,.156,-1.88,1.88,.273,.018,.012,20)
+        box(m,0,.297,.154,.066,.049,.011,bevel=.004,seg=1)
+
+    @piece
+    def hat_guard(m):
+        cap(m,.168,.35,.223,.047)
+        arc(m,.169,-1.32,1.32,.236,.036,.041,18,.025)
+        box(m,0,.339,0,.08,.046,.26,bevel=.017)
+        for s in (-1,1):
+            cyl(m,.167*s,.137,0,.065,.065,.041,seg=14,axis='x',bevel=.007,bseg=1)
+
+    @piece
+    def band_guard(m):
+        arc(m,.17,1.22,math.tau-1.22,.189,.032,.014,19)
+        box(m,0,.27,.174,.108,.022,.016,bevel=.004,seg=1)
+        for s in (-1,1):
+            cyl(m,.189*s,.137,0,.037,.037,.012,seg=14,axis='x',bevel=.003,bseg=1)
+
+    @piece
+    def brow_guard(m):
+        arc(m,.176,-1.18,1.18,.218,.041,.018,16,.013)
+
+    @piece
+    def visor_guard(m):
+        arc(m,.187,-1.12,1.12,.218,.022,.009,16,.013)
+
+    @piece
+    def harness(m):
+        for s in (-1,1):
+            box(m,s*.154,.237,0,.085,.449,.353,bevel=.024,seg=2)
+            box(m,s*.104,.113,.19,.132,.126,.062,bevel=.016,seg=1)
+        box(m,0,.238,-.173,.341,.319,.047,bevel=.018)
+
+    @piece
+    def cuirass(m):
+        plate(m,[(-.203,.365),(-.144,.428),(-.071,.396),(.071,.396),(.144,.428),(.203,.365),
+                 (.179,.238),(.068,.175),(-.068,.175),(-.179,.238)],.066,.183,.014)
+        box(m,0,.249,-.198,.275,.216,.043,bevel=.018)
+        for s in (-1,1):
+            box(m,s*.101,.135,.218,.123,.052,.017,bevel=.007,seg=1)
+
+    @piece
+    def reflectors(m):
+        for s in (-1,1):
+            plate(m,[(s*.02,.29),(s*.159,.355),(s*.159,.31),(s*.02,.247)],.013,.218,.003)
+            box(m,s*.101,.136,.228,.058,.02,.009,bevel=.003,seg=1)
+        for y in (.194,.251,.308):
+            box(m,0,y,-.221,.198,.023,.012,bevel=.005,seg=1)
+
+    @piece
+    def goggles(m):
+        arc(m,.15,1.04,math.tau-1.04,.165,.036,.013,22)
+        box(m,0,.166,.142,.254,.028,.044,bevel=.01,seg=1)
+        for s in (-1,1):
+            cyl(m,s*.064,.165,.153,.06,.06,.051,seg=18,axis='z',bevel=.009,bseg=1)
+
+    @piece
+    def optics(m):
+        for s in (-1,1):
+            cyl(m,s*.064,.165,.18,.044,.044,.012,seg=18,axis='z',bevel=.003,bseg=1)
+
+    @piece
+    def shades(m):
+        arc(m,.15,-1.36,1.36,.167,.067,.016,18,.012)
+
+    @piece
+    def bandana(m):
+        arc(m,.164,-1.78,1.78,.222,.043,.016,22,.005)
+        for x in (-.141,-.095):
+            lock(m,[(x,.217,-.071,.02,.017),(x-.031,.212,-.141,.023,.018),
+                    (x-.065,.175,-.205,.011,.006)])
+
+    @piece
+    def charge(m):
+        for s in (-1,1):
+            plate(m,[(s*.19,.39),(s*.118,.382),(s*.043,.262),(s*.115,.193),
+                     (s*.092,.085),(s*.169,.217),(s*.11,.284)],.024,.16,.005)
+        cyl(m,0,.264,.172,.054,.054,.047,seg=16,axis='z',bevel=.007,bseg=1)
+
+    # The shield's origin is the hand socket. The upper opening remains see-through.
+    @piece
+    def guard_rim(m):
+        plate(m,[(-.195,.235),(.524,.235),(.524,-.342),(.398,-.545),(-.075,-.545),(-.195,-.342)],.073,.168,.017)
+        plate(m,[(-.195,.484),(.524,.484),(.524,.529),(.44,.594),(-.109,.594),(-.195,.529)],.077,.168,.014)
+        for x in (-.156,.485):
+            box(m,x,.357,.167,.083,.298,.071,bevel=.012)
+        for x, k in ((-.21,-1),(.54,1)):
+            box(m,x,.055,.132,.079,.856,.136,bevel=.021,ry=k*.39)
+        # Grip sits through the C-clip. Two mounting blocks connect it to the face.
+        cyl(m,0,0,0,.031,.031,.247,seg=14,axis='x',bevel=.005,bseg=1)
+        for x in (-.105,.105):
+            box(m,x,0,.07,.038,.102,.183,bevel=.013,seg=1)
+
+    @piece
+    def guard_shell(m):
+        plate(m,[(-.151,.176),(.48,.176),(.48,-.304),(.361,-.486),(-.037,-.486),(-.151,-.304)],.049,.211,.012)
+        for x in (-.149,.48):
+            box(m,x,.36,.21,.037,.27,.028,bevel=.006,seg=1)
+        for y in (.227,.485):
+            box(m,.164,y,.21,.658,.037,.028,bevel=.007,seg=1)
+        for x in (-.115,.442):
+            for y in (.156,-.288):
+                cyl(m,x,y,.238,.023,.023,.012,seg=10,axis='z',bevel=.003,bseg=1)
+
+    @piece
+    def guard_signal(m):
+        for y in (.016,-.137):
+            plate(m,[(-.055,y+.057),(.162,y-.029),(.38,y+.057),(.38,y-.017),(.162,y-.11),(-.055,y-.017)],.014,.24,.004)
+        box(m,.164,.544,.209,.344,.032,.014,bevel=.005,seg=1)
+        for x in (-.215,.545):
+            for y in (.279,-.19):
+                box(m,x,y,.211,.052,.122,.014,bevel=.005,seg=1)
+
+    @piece
+    def guard_window(m):
+        box(m,.164,.359,.175,.573,.258,.018,bevel=.007,seg=1)
+
+    objects, _ = build_all(parts)
+    export_parts(objects, 'figure_gear')
+
+
 def run():
+    figure_gear()
+    if '--figures-only' in sys.argv: return
     for n, f in MODELS.items():
         clear(); p = f(); export([p.done()], os.path.join(OUT, n + '.glb'))
     print('done', len(MODELS))

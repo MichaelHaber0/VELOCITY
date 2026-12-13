@@ -9,7 +9,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const OUT = path.resolve(arg('out', 'quality-review/iterations/tmp')); const W = +arg('w', 1920), H = +arg('h', 1080); const ONLY = arg('only', '').split(',').filter(Boolean);
 fs.mkdirSync(OUT, { recursive: true });
 
-// each scene: where (x,z), facing yaw (rad; forward = (sin yaw, cos yaw)), hour, weather (0 clear 1 overcast 2 rain ...), hud on/off, extra setup run in the page, optional camera
+// each scene: where (x,z), facing yaw (rad; world forward = (-sin yaw, -cos yaw)), hour, weather (0 clear 1 overcast 2 rain ...), hud on/off, extra setup run in the page, optional camera
 const SCENES = [
   { id: 'street_day', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, note: 'Founders Plaza, hero, default third-person camera, noon' },
   { id: 'hero_front', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: false, cam: 'front', note: 'hero close-up, front' },
@@ -28,6 +28,24 @@ const SCENES = [
   { id: 'interior_apartment', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'apartment', note: 'player apartment interior' },
   { id: 'interior_base', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'nexus', note: 'warehouse HQ interior' },
   { id: 'destruction', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, smash: true, settle: 20, note: 'brick destruction of street props' },
+  // WS1 — figures. Force only the test fixture's unlock flag, never the story progression.
+  ...['front','side','back','close'].map(cam => ({
+    id: 'hero_suit_' + (cam === 'close' ? 'closeup' : cam), x: 60, z: 112, yaw: Math.PI,
+    hour: 12, w: 0, hud: false, suit: true, cam, note: 'Unlocked default suit, ' + cam,
+  })),
+  { id: 'hero_guard', x: 60, z: 112, yaw: Math.PI, hour: 14, w: 0, hud: false, cam: 'front', suit: true, guard: true, note: 'Idle guard with an aware enemy nearby' },
+  { id: 'hero_distance', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: false, cam: 'distance', suit: true, note: 'Suit silhouette from eight metres away' },
+  ...['street_a','street_b','uniforms','foes','stride','accessories'].map((lineup,i) => ({
+    id: 'ws1_' + lineup, x: 60, z: 112, yaw: Math.PI, hour: 13, w: 0, hud: false, lineup, start: i*6,
+    note: ['Street looks 1–6','Street looks 7–12','Police, medic, builder, chef, courier, business',
+      'Enemy gear and shield','Walk, run and sprint at fixed points in the stride',
+      'Courier pack, Retro Band cape, armored suit and watch'][i],
+  })),
+  ...['hair','masks','faces'].map((inspect,i) => ({
+    id: 'ws1_' + inspect, x: 60, z: 112, yaw: 0, hour: 12, w: 0, hud: false, inspect, settle: 1,
+    note: ['Creator heads, 8 styles front/back/top','Creator masks, 6 options front/side/back/top',
+      'Creator faces, 5 expressions by 7 skin tones'][i],
+  })),
 ];
 
 (async () => {
@@ -36,25 +54,128 @@ const SCENES = [
   if (!toy) await p.evaluate(() => { GAME.Settings.toy = false; });
   if (arg('pre', '')) await p.evaluate(arg('pre', ''));
   const log = [];
+  const originalSuit = await p.evaluate(() => GAME.G.prog.flags.suit);
   for (const sc of SCENES) {
     if (ONLY.length && !ONLY.includes(sc.id)) continue;
     await p.evaluate((sc) => {
       const g = GAME, V = g.T.Vector3, P = g.Player; const $ = (id) => document.getElementById(id);
       if (g.Cinema && g.Cinema.active) g.Cinema.stop(true); g.UI.banner && g.UI.banner.classList.add('hidden'); g.UI.cinema && g.UI.cinema(false); if (g.UI.bars) g.UI.bars.style.display = 'none'; /* story letterbox can start after the first ticks */ g.G.state = 'play'; g.UI.closePanels && g.UI.closePanels(false); if (g.G.interior) g.World.exitInterior(); g.Cam.override = null; g.Cam.lookOverride = null; g.Foes.clear(); g.Bricks.clear && g.Bricks.clear();
-      P.setHero(!sc.civ, true); g.World.setTime(sc.hour); g.World.setWeather(sc.w, true); g.Settings.view = 'third';
-      if (sc.interior) g.World.enterInterior(sc.interior); else P.teleport(new V(sc.x, 0, sc.z), sc.yaw); g.Cam.yaw = P.yaw; g.Game._pvOK = false; /* camera cut: no motion-blur smear between unrelated scenes */
+      if (sc.suit) g.G.prog.flags.suit = 1;
+      P.setHero(!sc.civ, true);
+      if (sc.suit && !P.hum.hero) P.rebuild();
+      if (P.hum.toy) P.hum.a.phase = 0;
+      g.World.setTime(sc.hour); g.World.setWeather(sc.w, true); g.Settings.view = 'third';
+      if (sc.interior) g.World.enterInterior(sc.interior); else {
+        // Keep portrait backgrounds constant after correcting the toy rig's world-facing axis.
+        const portrait = sc.cam && sc.cam !== 'aerial' && P.hum.toy;
+        P.teleport(new V(sc.x, 0, sc.z), sc.yaw + (portrait ? Math.PI : 0));
+      } g.Cam.yaw = P.yaw; g.Game._pvOK = false; /* camera cut: no motion-blur smear between unrelated scenes */
       document.getElementById('ui').style.display = sc.hud ? '' : 'none'; if (sc.hud) g.UI.showHud(true);
       if (g.UI.click) g.UI.click.classList.add('hidden'); /* the pointer-lock prompt is a headless artefact here; a real player sees it only until the first click */
     }, sc);
     await p.evaluate((n) => { for (let i = 0; i < n; i++) GAME.Game.tick(1 / 60); }, sc.settle || 90);
-    if (sc.combat) await p.evaluate(() => { const g = GAME, V = g.T.Vector3, P = g.Player; const ty = ['merc', 'merc', 'shield', 'thug', 'enhanced']; ty.forEach((t, i) => { const a = P.yaw + (i - 2) * 0.55; g.Foes.spawn(t, new V(P.pos.x + Math.sin(a) * 6, P.pos.y, P.pos.z + Math.cos(a) * 6), {}); }); for (let i = 0; i < 70; i++) { if (i === 30) g.Input && (g.Input.pressedKeys = g.Input.pressedKeys || {}); g.Game.tick(1 / 60); } });
+    if (sc.guard) await p.evaluate(() => {
+      const {Player:P, Foes, T} = GAME;
+      const e = Foes.spawn('thug', P.pos.clone().add(new T.Vector3(5,0,2)), {aware:true});
+      e.still = true;
+    });
+    if (sc.combat) await p.evaluate(() => {
+      // Set up the encounter in front of the player. Stagger the distances so the
+      // shield and the second row are visible beyond the player's shoulder.
+      const { Player:P, Foes, Game, T } = GAME;
+      const formation = [['merc',-.94,6], ['shield',-.71,7.4], ['merc',-.04,8], ['thug',.44,6.5], ['enhanced',1.09,7.5]];
+      for (const [type, offset, distance] of formation) {
+        const a = P.yaw + Math.PI + offset;
+        Foes.spawn(type, P.pos.clone().add(new T.Vector3(Math.sin(a)*distance,0,Math.cos(a)*distance)),{});
+      }
+      for (let i=0; i<70; i++) Game.tick(1/60);
+    });
     if (sc.smash) await p.evaluate(() => { const g = GAME, P = g.Player; if (g.Bricks.burst) g.Bricks.burst(P.pos.clone().add(new g.T.Vector3(Math.sin(P.yaw) * 4, 1, Math.cos(P.yaw) * 4)), 1.4, 0xd0302a); else if (g.Bricks.spawn) g.Bricks.spawn(P.pos.clone(), 40); for (let i = 0; i < 20; i++) g.Game.tick(1 / 60); });
-    if (sc.cam) await p.evaluate((cam) => { const g = GAME, V = g.T.Vector3, P = g.Player; const f = new V(Math.sin(P.yaw), 0, Math.cos(P.yaw)), s = new V(f.z, 0, -f.x); const c = P.pos.clone(); const look = c.clone().add(new V(0, 1.05, 0)); let pos;
-      if (cam === 'front') pos = c.clone().add(f.clone().multiplyScalar(2.3)).add(new V(0, 1.25, 0)); else if (cam === 'side') pos = c.clone().add(s.clone().multiplyScalar(2.3)).add(new V(0, 1.2, 0)); else if (cam === 'close') { pos = c.clone().add(f.clone().multiplyScalar(1.15)).add(s.clone().multiplyScalar(0.55)).add(new V(0, 1.45, 0)); look.copy(c).add(new V(0, 1.3, 0)); } else if (cam === 'back') pos = c.clone().add(f.clone().multiplyScalar(-2.3)).add(new V(0, 1.3, 0));
+    // WS1 — controlled lineup using the production rig, materials, poses and city renderer.
+    if (sc.lineup) await p.evaluate(({lineup,start}) => {
+      const {G, T, Cam, Player:P, NPCs, Foes, Char, Game} = GAME;
+      const foes = ['shield','thug','merc','scientist','enhanced'];
+      const props = lineup === 'accessories';
+      const count = lineup === 'foes' ? foes.length : lineup === 'stride' ? 3 : props ? 4 : 6;
+      const centre = P.pos.clone(), spacing = lineup === 'stride' ? 1.52 : lineup === 'foes' ? 1.36 : 1.22;
+      centre.z -= 5; // Stay off the traffic lane.
+      const cast = [];
+      P.hum.group.visible = false;
+      for (let i = 0; i < count; i++) {
+        const pos = centre.clone(); pos.x += (i - (count-1)/2)*spacing;
+        const skin = (i*3+start+1)%7;
+        let h;
+        if (lineup === 'foes') {
+          if (i===0) pos.x += .24;
+          h = Foes.spawn(foes[i],pos,{}).hum; h.a.fight = true;
+        } else if (props) {
+          const app = [{...NPCs.streetLook(16),height:.5,body:1}, {suit:3,mask:1},
+            {suit:2,mask:3,boots:2,gloves:1}, {}][i];
+          h = Char.build(app,{hero:i===1 || i===2,detail:true}); G.scene.add(h.group);
+        } else if (lineup === 'stride') {
+          h = Char.build(G.prog.app,{hero:true}); G.scene.add(h.group);
+          h.a.mode = i ? 'run' : 'walk'; h.a.spd = [2,7,21][i]; h.a.spdN = [.08,.37,.78][i];
+        } else {
+          const look = NPCs.streetLook(start+i);
+          Object.assign(look,{skin,face:i%5,gender:i%2?'f':'m',height:.5,body:i%3,facial:i===2?1:0,
+            hairColor:['#3e2116','#a04722','#211521','#38231d','#865439','#2b1a10'][i]});
+          h = NPCs.make(look).hum;
+        }
+        h.group.position.copy(pos); h.group.rotation.y = Math.PI + (lineup==='stride' ? -1.03 : (2-i)*.113);
+        if (props) h.group.rotation.y = [-.58,.55,Math.PI-.57,Math.PI+.87][i];
+        h.a.phase = i*.7;
+        const speed = i ? Math.min(15,2.2 + h.a.spd*.55) : 1.2 + h.a.spd*.7;
+        h.a.runPh = Math.PI * (1 - speed/3);
+        for (let n=0; n<20; n++) Char.animate(h,1/60);
+        cast.push(h);
+      }
+      const look = centre.clone().add(new T.Vector3(0,1,0));
+      Cam.override = {pos: centre.clone().add(new T.Vector3(0,1.33,spacing*count*(lineup==='stride' ? .49 : .474))), look};
+      Cam.update(0,P); Game._pvOK = false; Game.render(1/60);
+      // Rendering is synchronous and the next scene must not inherit the lineup.
+      if (lineup==='foes') Foes.clear();
+      else for (const h of cast) { G.scene.remove(h.group); Char.disposeFigure(h.group); }
+      P.hum.group.visible = true;
+    }, sc);
+    else if (sc.inspect) await p.evaluate((test) => {
+      // Reuse the character creator's actual lights and head joints. This orthographic view
+      // exposes every crown and seam without adding a test room or spawning extra NPCs.
+      const {Game, G, T, Char} = GAME;
+      const s = new T.Scene(), rows = test === 'faces' ? 5 : test === 'masks' ? 4 : 3;
+      const cols = test === 'faces' ? 7 : test === 'masks' ? 6 : 8;
+      s.background = new T.Color(0x354759);
+      for (const c of Game.preview.scene.children) if (c.isLight) s.add(c.clone());
+      const aspect = innerWidth / innerHeight, width = Math.max(cols*.68, rows*.69*aspect);
+      const cam = new T.OrthographicCamera(-width/2,width/2,width/aspect/2,-width/aspect/2,.1,20);
+      cam.position.z = 6;
+      const figures = [];
+      for (let row=0; row<rows; row++) for (let col=0; col<cols; col++) {
+        const opts = test === 'faces' ? {face:row,skin:col,gender:col%2?'f':'m',hair:1}
+          : test === 'hair' ? {hair:col,hairColor:'#6f412c',outfit:1} : {mask:col};
+        const h = Char.build(opts,{hero:test==='masks',detail:true});
+        const pivot = new T.Group(); pivot.add(h.head); h.head.position.set(0,-.21,0);
+        const top = row===rows-1 && test!=='faces';
+        pivot.position.set((col-(cols-1)/2)*width/cols, ((rows-1)/2-row)*width/aspect/rows, 0);
+        pivot.rotation.set(top ? Math.PI/2 : .055, top || test==='faces' ? 0 : row===0 ? 0 :
+          (row===1 && test==='masks' ? Math.PI/2 : Math.PI), 0);
+        s.add(pivot); figures.push(h);
+      }
+      G.renderer.render(s,cam);
+      for (const h of figures) { Char.disposeFigure(h.head); Char.disposeFigure(h.group); }
+    }, sc.inspect);
+    else if (sc.cam) await p.evaluate((cam) => { const g = GAME, V = g.T.Vector3, P = g.Player; const yaw = P.yaw + (P.hum.toy && cam !== 'aerial' ? P.hum.pelvis.rotation.y : 0);
+      const f = new V(Math.sin(yaw), 0, Math.cos(yaw)), s = new V(f.z, 0, -f.x); const c = P.pos.clone(); const look = c.clone().add(new V(0, 1.05, 0)); let pos;
+      if (cam === 'distance') pos = look.clone().addScaledVector(f,8);
+      else if (cam === 'front') pos = c.clone().add(f.clone().multiplyScalar(2.3)).add(new V(0, 1.25, 0)); else if (cam === 'side') pos = c.clone().add(s.clone().multiplyScalar(2.3)).add(new V(0, 1.2, 0)); else if (cam === 'close') { pos = c.clone().add(f.clone().multiplyScalar(1.15)).add(s.clone().multiplyScalar(0.55)).add(new V(0, 1.45, 0)); look.copy(c).add(new V(0, 1.3, 0)); } else if (cam === 'back') pos = c.clone().add(f.clone().multiplyScalar(-2.3)).add(new V(0, 1.3, 0));
       else { pos = c.clone().add(new V(0, 70, 0)).add(f.clone().multiplyScalar(-90)); look.copy(c).add(f.clone().multiplyScalar(60)); }
       g.Cam.override = { pos, look }; for (let i = 0; i < 8; i++) g.Game.tick(1 / 60); P.hum.group.visible = true; g.Game.render(1 / 60); }, sc.cam);
     else await p.evaluate(() => GAME.Game.render(1 / 60));
     const f = path.join(OUT, sc.id + '.jpg'); await p.screenshot({ path: f, type: 'jpeg', quality: 90 }); log.push(sc.id + ' — ' + sc.note);
+    if (sc.suit && !originalSuit) await p.evaluate((value) => {
+      if (value === undefined) delete GAME.G.prog.flags.suit;
+      else GAME.G.prog.flags.suit = value;
+      GAME.Player.rebuild();
+    },originalSuit);
     console.log('captured', sc.id);
   }
   fs.writeFileSync(path.join(OUT, 'SCENES.txt'), `${W}x${H}, toy=${toy}\n` + log.join('\n') + '\n');

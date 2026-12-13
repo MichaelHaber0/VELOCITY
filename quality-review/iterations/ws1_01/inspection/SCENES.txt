@@ -1,0 +1,4 @@
+1920x1080, toy=true
+ws1_hair — Creator heads, 8 styles front/back/top
+ws1_masks — Creator masks, 6 options front/side/back/top
+ws1_faces — Creator faces, 5 expressions by 7 skin tones

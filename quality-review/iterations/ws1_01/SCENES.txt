@@ -1,0 +1,21 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+hero_front — hero close-up, front
+hero_side — hero close-up, side
+hero_back — hero close-up, back
+hero_closeup — benchmark: hero three-quarter close-up (head to hips), noon
+civilian_front — civilian outfit close-up
+crowd_street — street with NPCs and traffic, mid-afternoon
+combat — fight against five enemies
+hero_suit_front — Unlocked default suit, front
+hero_suit_side — Unlocked default suit, side
+hero_suit_back — Unlocked default suit, back
+hero_suit_closeup — Unlocked default suit, close
+hero_guard — Idle guard with an aware enemy nearby
+hero_distance — Suit silhouette from eight metres away
+ws1_street_a — Street looks 1–6
+ws1_street_b — Street looks 7–12
+ws1_uniforms — Police, medic, builder, chef, courier, business
+ws1_foes — Enemy gear and shield
+ws1_stride — Walk, run and sprint at fixed points in the stride
+ws1_accessories — Courier pack, Retro Band cape, armored suit and watch
