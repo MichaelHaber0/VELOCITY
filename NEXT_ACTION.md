@@ -31,3 +31,10 @@ Visual work is split across five ChatGPT accounts (prompts: `docs/chatgpt/ws1..w
 ## Recipes
 - Blender parts: `/tmp/bpyenv/bin/python tools/blender_toy.py <outdir>` → copy `toy_figure.glb` into the glb scratch dir → `sh tools/pack_default.sh <glb> <dl> "<extras> toy_figure"` (restore `ASSET_CREDITS.md` afterwards) → `python3 tools/gen_asset_manifest.py` → `node tools/build.mjs`.
 - Screenshots: `node tools/capture_quality.cjs --out quality-review/iterations/NN_name [--only a,b]`.
+
+
+## Animation / first-person / items round (unfinished, stopped on request)
+- Requested: six prompts for six ChatGPT accounts (animation, first-person POV, items and related work). **Not written.** Nothing in `docs/chatgpt/` changed for it.
+- Added instead, as groundwork: `tools/capture_filmstrip.cjs` (frame-stepped contact sheets with per-frame mode/speed labels; `--list` shows about 38 scenarios incl. a pose library `modes_row`). Checked by running run, idle, melee, pickups, fall_land, power_lightning, foes_row, npc_row, modes_row and reading some sheets; the other scenarios (walk, slide, dodge, hurt, fp_*, remaining powers) were run once but their sheets were not all looked at. Software GL, fixed-step, not real time; nobody has watched the motion on a real display.
+- `GAME` now also exports `Pickups` and `Proj` (test access only). `game/*` rebuilt (manifest `20261213-d2e020f7`). Only `anim.test.cjs` was re-run after this; the full `npm run test:browser` chain was NOT re-run for this change.
+- Seen on the sheets (by eye, stills only): the fall pose looks stiff (legs apart, one forward); this is a lead for a locomotion pass, not a measured defect.

@@ -9836,7 +9836,7 @@ const Game = {
     if (Assets.has('creator_stage')) ps.add(Assets.make('creator_stage', { shadow: false })); else { const floor = new T.Mesh(new T.CircleGeometry(1.6, 48), new T.MeshStandardMaterial({ color: 0x10141c, roughness: 0.4, metalness: 0.7 })); floor.rotation.x = -Math.PI / 2; ps.add(floor); const ring = new T.Mesh(new T.RingGeometry(1.5, 1.6, 64), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(2.5), toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ps.add(ring); }
     this.preview = { scene: ps, cam: pc, h: null, yaw: 0.4, drag: false };
     addEventListener('resize', () => { this.resize(); Access.fit(); }); this.resize(); UI.init(); this.applyQuality();
-    window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav, Nav, groundHeight };
+    window.GAME = { Access, BlobShadow, Pickups, Proj, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav, Nav, groundHeight };
     // Adaptive Performance Engine (third_party/adaptive-performance-engine): opt-in only, see PROVENANCE.md there. Off = none of this runs.
     if (Settings.ape === true || new URLSearchParams(location.search).get('ape') === '1') {
       try {
