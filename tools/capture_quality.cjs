@@ -27,10 +27,10 @@ const SCENES = [
   { id: 'combat', x: 60, z: 112, yaw: Math.PI, hour: 13, w: 0, hud: true, combat: true, settle: 70, note: 'fight against five enemies' },
   { id: 'interior_apartment', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'apartment', note: 'player apartment interior' },
   { id: 'interior_base', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'nexus', note: 'warehouse HQ interior' },
-  { id: 'destruction', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, smash: true, settle: 20, note: 'brick destruction of street props' },
+  { id: 'destruction', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: true, smash: true, settle: 20, note: 'fixed synthetic brick burst (see ws5_prop, ws5_impact and ws5_settle for a real break)' },
   // WS5 · additional gameplay, menu and director shots. Use --only <id>, e.g. ws5_prop,ws5_impact.
-  ...['menu', 'pause', 'settings', 'minimap', 'park', 'gallery', 'skills', 'journal', 'costumes',
-    'prop', 'impact', 'settle', 'hit', 'day_hit', 'swoosh'].map(job => ({ id: 'ws5_' + job, job, note: 'WS5 / ' + job })),
+  ...['boot', 'menu', 'pause', 'settings', 'minimap', 'park', 'gallery', 'skills', 'journal', 'costumes',
+    'prop', 'impact', 'settle', 'windup', 'hit', 'day_hit', 'swoosh', 'creator'].map(job => ({ id: 'ws5_' + job, job, note: 'WS5 / ' + job })),
   ...Object.entries({ awakening: 10, rush: 2, wallrun: 4.6, waterrun: 5.5, phase: 4.9, lightning: 7,
     tornado: 3, clones: 3, rewind: 5.5, vision: 3, brawl: 5.4, boss_overload: 2.5, boss_frostbite: 4.5,
     rescue: 4.4, drift: 1.8, finale: 2 }).map(([cine, sec]) => ({ id: 'ws5_' + cine, job: 'cine', cine, sec, note: cine + ' at ' + sec + ' s' })),
@@ -38,6 +38,16 @@ const SCENES = [
 
 // WS5 shots use real menus, camera paths, collisions and damage events. No overlays added for review.
 async function ws5Shot(p, sc, file) {
+  if (sc.job === 'boot') {
+    // Use the built page before any script runs. No recreated loading UI.
+    const loading = await p.context().browser().newPage({ viewport: p.viewportSize(), javaScriptEnabled: false });
+    try {
+      await loading.goto(p.url());
+      await loading.locator('#boot').waitFor({ state: 'visible', timeout: 5000 });
+      await loading.screenshot({ path: file, type: 'jpeg', quality: 90 });
+    } finally { await loading.close(); }
+    return;
+  }
   await p.evaluate(sc => {
     const { Game, G, UI, Player: P, World, Foes, City, Cinema, Cam, T, Bricks, FX } = GAME;
     const V = T.Vector3, tick = n => { for (let i = 0; i < n; i++) Game.tick(1 / 60); };
@@ -51,6 +61,7 @@ async function ws5Shot(p, sc, file) {
     const job = sc.job;
     if (job === 'menu') { Game.menu(); tick(2); }
     else if (job === 'cine') {
+      UI.bars.style.display = 'block'; void UI.bars.offsetHeight;
       if (!Cinema.play(sc.cine)) throw Error('Cannot stage ' + sc.cine);
       tick(Math.round(sc.sec * 60));
     } else {
@@ -70,18 +81,21 @@ async function ws5Shot(p, sc, file) {
         P.teleport(at(0.55, 0, -1.35), Math.atan2(dir.x + 2 * across.x, dir.z + 2 * across.z));
         Cam.override = { pos: at(3.55, 1.32, 0.92), look: at(0, 0.93, -0.46) }; tick(8);
         if (job !== 'prop') { World.breakProp(prop, P.pos); tick(job === 'impact' ? 9 : 104); }
-      } else if (job === 'hit' || job === 'day_hit') {
+      } else if (job === 'windup' || job === 'hit' || job === 'day_hit') {
         const day = job === 'day_hit'; World.setTime(day ? 13 : 19.5);
         const z = day ? 87 : 119; P.teleport(new V(60, 0, z), 0); Cam.yaw = 0;
-        Foes.spawn('thug', new V(60.8, 0, z - 1.65), {});
+        const lead = Foes.spawn('thug', new V(61.2, 0, z - 1.32), {});
+        if (job === 'windup') lead.cd = 0;
         Foes.spawn('enhanced', new V(58.5, 0, z - 1.8), {});
         Foes.spawn('merc', new V(62.4, 0, z - 3.8), {});
-        tick(14); P.attack(P.stats(), true); tick(17);
+        tick(14); if (job !== 'windup') { P.attack(P.stats(), true); tick(17); }
+      } else if (job === 'creator') {
+        UI.openCreator('suit', () => {}); tick(18);
       } else if (job === 'swoosh') {
         P.teleport(new V(47, 0, 120), 0); Cam.yaw = 0;
         for (let i = 0; i < 21; i++) {
           P.vel.set(38, 0, -3); P.pos.addScaledVector(P.vel, 1/60); P.speed = 38; P.speedN = 0.88;
-          P.updateEffects(1/60, P.stats()); P.updateModel(1/60); FX.update(1/60);
+          P.updateModel(1/60); P.updateEffects(1/60, P.stats()); World.update(1/60,G.camera,P); FX.update(1/60);
         }
         Cam.override = { pos: P.pos.clone().add(new V(1.8, 1.6, 5)), look: P.pos.clone().add(new V(-1, 1, 0)) };
         Cam.update(1/60, P); UI.update(1/60);
@@ -97,13 +111,16 @@ async function ws5Shot(p, sc, file) {
   await p.waitForTimeout(sc.cine ? 850 : 300);
   const crop = ['minimap', 'park'].includes(sc.job);
   const clip = crop ? await p.locator('.mm-box').boundingBox() : undefined;
+  if (clip) { clip.x-=7; clip.y-=7; clip.width+=14; clip.height+=18; }
   await p.screenshot({ path: file, type: 'jpeg', quality: 90, clip });
   if (crop) await p.evaluate(() => { GAME.Settings.uiScale = 1; GAME.Access.apply(); });
 }
 
 (async () => {
   const toy = arg('toy', '1') !== '0';
-  const { b, p, errors } = await open(W, H); await startPlay(p);
+  const { b, p, errors } = await open(W, H);
+  p.setDefaultTimeout(120000); // Large software-GL frames can stall the first layout.
+  await startPlay(p);
   if (!toy) await p.evaluate(() => { GAME.Settings.toy = false; });
   if (arg('pre', '')) await p.evaluate(arg('pre', ''));
   const log = [];
