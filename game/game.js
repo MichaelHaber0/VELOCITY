@@ -2198,6 +2198,440 @@
     if (m.cur) this._applyStems(m.cur, v);
     SndLegacy.intensity = v;
   };
+  const StrikeFX = {
+    COUNT: 160,
+    LOW: 40,
+    cursor: 0,
+    live: 0,
+    SHARD: 0,
+    FLASH: 1,
+    RING: 2,
+    DUST: 3,
+    SCUFF: 4,
+    WAKE: 5,
+    WARN: 6,
+    SONIC: 7,
+    atlas() {
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 512;
+      const g = c.getContext("2d");
+      const disc = (x, y, r, core, rim) => {
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, core);
+        gr.addColorStop(1, rim);
+        g.fillStyle = gr;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      };
+      const stroke = (color, w) => {
+        g.lineWidth = w;
+        g.strokeStyle = color;
+        g.stroke();
+      };
+      for (let cell = 0; cell < 8; cell++) {
+        g.save();
+        g.translate(128 + cell % 4 * 256, 128 + 256 * (cell >> 2));
+        g.beginPath();
+        g.rect(-125, -125, 250, 250);
+        g.clip();
+        g.lineJoin = "round";
+        if (cell === this.SHARD || cell === this.WAKE) {
+          const spark = cell === this.SHARD;
+          g.beginPath();
+          g.moveTo(-121, 0);
+          g.lineTo(61, -40);
+          g.lineTo(118, 0);
+          g.lineTo(62, 40);
+          g.closePath();
+          stroke(spark ? "#a82e03" : "#0958a2", 24);
+          stroke(spark ? "#ffa414" : "#45deff", 14);
+          g.fillStyle = "#fff";
+          g.fill();
+        } else if (cell === this.FLASH) {
+          disc(0, 0, 124, "#ffe19b", "#ffad1700");
+          for (let j = 0; j < 2; j++) {
+            g.beginPath();
+            for (let i = 0; i < 24; i++) {
+              const a = i * TAU / 24, r = (i % 2 ? 28 : 80 + 33 * Math.cos(7 * a)) * (1 - j * 0.37);
+              g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            }
+            g.closePath();
+            g.fillStyle = j ? "#fff" : "#ffc324";
+            g.fill();
+          }
+        } else if (cell === this.DUST) {
+          for (let j = 0; j < 17; j++) {
+            const a = j * 2.4, r = 49 * Math.sin(j * 1.6);
+            disc(r * Math.cos(a), r * Math.sin(a), 53 + 19 * Math.cos(j), j % 2 ? "#ffecd191" : "#948d9280", "#ccc3bb00");
+          }
+        } else if (cell === this.SCUFF) {
+          disc(0, 0, 114, "#09101fbc", "#14264100");
+          for (let i = 0; i < 13; i++) {
+            g.rotate(2.4);
+            g.beginPath();
+            g.moveTo(4, -3);
+            g.lineTo(40, 4);
+            g.lineTo(58, -5);
+            g.lineTo(90 + 25 * Math.cos(i * 4), 0);
+            stroke("#d8ded875", 5);
+            stroke("#141625e8", 3);
+          }
+        } else {
+          const warm = cell !== this.SONIC;
+          for (let j = 0; j < 2; j++) {
+            const n = j ? 8 : 3;
+            for (let i = 0; i < n; i++) {
+              const a = i * TAU / n;
+              g.beginPath();
+              g.arc(0, 0, j ? 114 : 96, a, a + (j ? 0.52 : 0.92) * TAU / n);
+              stroke(warm ? "#782114" : "#153569", j ? 6 : 13);
+              stroke(warm ? "#ffba30" : "#46dcff", j ? 4 : 10);
+              if (!j) stroke("#fffbdc", 4);
+            }
+          }
+          if (cell === this.WARN) {
+            const glow = g.createRadialGradient(0, 0, 0, 0, 0, 112);
+            glow.addColorStop(0, "#ff330000");
+            glow.addColorStop(0.78, "#ff502060");
+            glow.addColorStop(1, "#ff521000");
+            g.fillStyle = glow;
+            g.fillRect(-112, -112, 224, 224);
+            for (let i = 0; i < 4; i++) {
+              g.rotate(Math.PI / 2);
+              g.fillStyle = "#ff6531";
+              g.beginPath();
+              g.moveTo(88, -18);
+              g.lineTo(61, 0);
+              g.lineTo(88, 18);
+              g.fill();
+              stroke("#fff", 3);
+            }
+          }
+        }
+        g.restore();
+      }
+      const map = new T.CanvasTexture(c);
+      map.colorSpace = T.SRGBColorSpace;
+      return map;
+    },
+    init(scene) {
+      const geo2 = new T.PlaneGeometry(1, 1);
+      this.data = new T.InstancedBufferAttribute(new Float32Array(this.COUNT * 3), 3).setUsage(T.DynamicDrawUsage);
+      geo2.setAttribute("tile", this.data);
+      const mat = new T.ShaderMaterial({
+        uniforms: { atlas: { value: this.atlas() } },
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        forceSinglePass: true,
+        vertexShader: `attribute vec3 tile; varying vec2 vUv; varying vec2 vGain;
+        void main(){
+          vUv=(vec2(mod(tile.x,4.),1.-floor(tile.x/4.)) + uv*.97+.015)*vec2(.25,.5);
+          vGain=tile.yz;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+        fragmentShader: `uniform sampler2D atlas; varying vec2 vUv; varying vec2 vGain;
+        void main(){
+          vec4 texel=texture2D(atlas,vUv);
+          gl_FragColor=vec4(texel.rgb*vGain.y,texel.a*vGain.x);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+      });
+      this.mesh = new T.InstancedMesh(geo2, mat, this.COUNT);
+      this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.mesh.frustumCulled = false;
+      this.mesh.count = 0;
+      this.mesh.renderOrder = 2;
+      scene.add(this.mesh);
+      this.d = new T.Object3D();
+      this.center = new V3();
+      this.air = new V3(0, 0, 1);
+      this.pool = Array.from({ length: this.COUNT }, () => ({
+        pos: new V3(),
+        v: new V3(),
+        t: 0,
+        life: 0,
+        angle: 0,
+        w: 0,
+        h: 0,
+        kind: 0,
+        strength: 1,
+        alpha: 1
+      }));
+    },
+    low() {
+      return Game.perfLight || Settings.quality === "low";
+    },
+    put(kind, p, w, h, life, angle = 0, strength = 1, alpha = 1) {
+      const n = this.low() ? this.LOW : this.COUNT;
+      const i = this.cursor % n, o = this.pool[i];
+      this.cursor = (i + 1) % n;
+      this.live = Math.max(this.live, i + 1);
+      o.t = o.life = life;
+      o.kind = kind;
+      o.w = w;
+      o.h = h;
+      o.angle = angle;
+      o.strength = strength;
+      o.alpha = alpha;
+      o.pos.copy(p);
+      o.v.set(0, 0, 0);
+      return o;
+    },
+    surface(x, z, y) {
+      const gy = Col.groundAt(x, z, y, 0.08, 0.13);
+      if (!City.roadGroup || G.interior || gy > groundHeight(x, z) + 0.01 || x > PARK_RECT.x0 && x < PARK_RECT.x1 && z > PARK_RECT.z0 && z < PARK_RECT.z1 || waterAt(x, z)) return gy;
+      const axis = Math.min(Math.abs(x - Math.round(x / BS) * BS), Math.abs(z - Math.round(z / BS) * BS));
+      return gy + (axis < 12 ? 0.04 : axis <= 15.6 ? 0.09 : 0);
+    },
+    floor(kind, p, size, dur, alpha) {
+      const y = this.surface(p.x, p.z, p.y);
+      if (p.y - y > 2.6 || waterAt(p.x, p.z)) return;
+      const o = this.put(kind, p, size, size, dur, kind === this.WARN ? 0 : rnd(0, TAU), 1, alpha);
+      o.pos.y = y + 0.019;
+    },
+    impact(p, k, debris) {
+      if (Settings.reduceFx || p.distanceToSquared(Player.pos) > 85 * 85) return;
+      const low = this.low(), n = low ? 4 : debris ? 13 : 10;
+      this.floor(this.SCUFF, p, k * 2.35, low ? 0.65 : 3.25, 0.93);
+      if (debris) {
+        for (let i = 0; i < (low ? 2 : 7); i++) {
+          const a = TAU * i / 8, s = rnd(0.76, 1.47) * k;
+          const cloud = this.put(this.DUST, p, s, s * 0.86, rnd(0.43, 0.78), a, 1, 0.65);
+          cloud.pos.y -= 0.22 * k;
+          cloud.v.set(Math.cos(a) * 1.65, rnd(0.28, 1.25), Math.sin(a) * 1.65);
+        }
+      }
+      const ring2 = this.put(this.RING, p, 1.86 * k, 1.86 * k, 0.33, rnd(0, TAU), 1.5, 0.96);
+      if (!debris) ring2.pos.lerp(G.camera.position, Math.min(0.2, 0.39 / Math.max(0.5, p.distanceTo(G.camera.position))));
+      if (Settings.flashing) this.put(this.FLASH, ring2.pos, 1.05 * k, 1.05 * k, 0.14, rnd(0, TAU), 2.75);
+      const start = rnd(0, TAU);
+      for (let i = 0; i < n; i++) {
+        const a = start + TAU * i / n, v = rnd(3.4, 8.8), w = rnd(0.19, 0.57) * k;
+        const o = this.put(this.SHARD, p, w, w * 0.24, rnd(0.17, 0.36), a, 2.6);
+        o.v.set(Math.cos(a) * v, Math.sin(a) * v * 0.85, 0).applyQuaternion(G.camera.quaternion);
+        o.pos.addScaledVector(o.v, 0.03);
+      }
+    },
+    combat(dt) {
+      for (let i = 0; i < G.enemies.length; i++) {
+        const e = G.enemies[i], scale = e.def.scale || 1;
+        const hit = e.flash > 0 && e.hp < (e._fxHp ?? e.maxHp);
+        e._fxHp = e.hp;
+        if (Settings.reduceFx || e.removed || e.pos.distanceToSquared(Player.pos) > 45 * 45) {
+          e._wake = 0;
+          continue;
+        }
+        if (hit) {
+          this.center.copy(e.pos);
+          this.center.y += 1.17 * scale;
+          this.impact(this.center, clamp(scale, 0.85, 1.4), false);
+          e._wake = 0.32;
+          e._wakeNext = 0;
+        }
+        if (e.ko) continue;
+        if (e.state === "windup" && !(e.stun > 0)) {
+          const k = clamp(e.t / (e.windT || 0.5), 0, 1);
+          this.floor(this.WARN, e.pos, (2.45 - 0.68 * k) * scale, dt, 0.74 + k * 0.26);
+        }
+        if (e._wake > 0) {
+          e._wake -= dt;
+          e._wakeNext -= dt;
+          if (!this.low() && e._wakeNext <= 0 && e.vel.lengthSq() > 15) {
+            e._wakeNext = 0.036;
+            const cam = G.camera.matrixWorld.elements, v = e.vel;
+            const angle = Math.atan2(cam[4] * v.x + cam[5] * v.y + cam[6] * v.z, cam[0] * v.x + cam[1] * v.y + cam[2] * v.z);
+            for (let j = 0; j < 2; j++) {
+              const o = this.put(this.WAKE, e.pos, 0.94, 0.115, 0.19, angle, 1.8, 0.78);
+              o.pos.addScaledVector(v, -0.085);
+              o.pos.y += (j ? 0.66 : 1.23) * scale;
+            }
+          }
+        }
+      }
+    },
+    update(dt) {
+      if (G.state === "play" || G.state === "cutscene") this.combat(dt);
+      if (Settings.reduceFx || G.state === "menu") {
+        for (let i = 0; i < this.live; i++) this.pool[i].t = 0;
+        this.live = this.cursor = this.mesh.count = 0;
+      }
+      if (!this.live) return;
+      const d = this.d, limit = this.low() ? this.LOW : this.COUNT;
+      if (this.live > limit) {
+        for (let i = limit; i < this.live; i++) this.pool[i].t = 0;
+        this.live = limit;
+      }
+      let n = 0;
+      for (let i = 0; i < this.live; i++) {
+        const o = this.pool[i], kind = o.kind;
+        if (o.t <= 0) continue;
+        if (kind === this.FLASH && !Settings.flashing) {
+          o.t = 0;
+          continue;
+        }
+        const f = 1 - o.t / o.life;
+        o.t -= dt;
+        let a = 1 - f, size = 1;
+        if (kind === this.SHARD) {
+          o.v.y -= dt * 7;
+          size = 1 - f * f;
+          a = Math.min(1, a * 2);
+        }
+        if (kind === this.DUST) {
+          size = 0.28 + f * 1.75;
+          a *= Math.min(1, f * 9);
+        }
+        if (kind === this.SCUFF) a = Math.min(1, a * 2.5);
+        if (kind === this.RING || kind === this.SONIC) size = 0.24 + 0.76 * (1 - a * a * a);
+        if (kind === this.FLASH) size = 0.64 + 0.5 * Math.sin(Math.PI * f);
+        if (kind === this.WAKE) size = 1 + f * 0.45;
+        o.pos.addScaledVector(o.v, dt);
+        d.position.copy(o.pos);
+        if (kind === this.SCUFF || kind === this.WARN) d.rotation.set(-Math.PI / 2, 0, o.angle);
+        else {
+          d.quaternion.copy(G.camera.quaternion);
+          d.rotateOnAxis(this.air, o.angle + f * (kind === this.RING ? 0.67 : 0));
+        }
+        d.scale.set(o.w * size, o.h * size, 1);
+        d.updateMatrix();
+        this.mesh.setMatrixAt(n, d.matrix);
+        this.data.setXYZ(n, kind, a * o.alpha, o.strength);
+        n++;
+      }
+      this.mesh.count = n;
+      if (n) {
+        this.data.needsUpdate = true;
+        this.mesh.instanceMatrix.needsUpdate = true;
+      } else this.cursor = this.live = 0;
+    }
+  };
+  const SpeedWake = {
+    steps: 24,
+    count: 0,
+    echoes: [],
+    source: null,
+    init(scene) {
+      this.scene = scene;
+      this.points = new Float32Array(this.steps * 3);
+      const geo2 = new T.BufferGeometry(), indices = [], uv = [];
+      this.position = new T.BufferAttribute(new Float32Array(this.steps * 3 * 6), 3).setUsage(T.DynamicDrawUsage);
+      for (let band = 0; band < 3; band++) for (let i = 0; i < this.steps; i++) {
+        const k = (band * this.steps + i) * 2;
+        uv.push(i / (this.steps - 1), -1, i / (this.steps - 1), 1);
+        if (i) indices.push(k - 2, k - 1, k, k, k - 1, k + 1);
+      }
+      geo2.setIndex(indices);
+      geo2.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+      geo2.setAttribute("position", this.position);
+      const mat = new T.ShaderMaterial({
+        uniforms: { tint: { value: new C3() }, opacity: { value: 1 } },
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        forceSinglePass: true,
+        vertexShader: `varying vec2 ribbon;
+        void main(){ ribbon = uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+        fragmentShader: `varying vec2 ribbon; uniform vec3 tint; uniform float opacity;
+        void main(){
+          float edge=abs(ribbon.y), core=1.-smoothstep(.055,.195,edge), glow=pow(1.-edge,2.);
+          float alpha=opacity*(1.-smoothstep(.06,1.,ribbon.x))*smoothstep(0.,.046,ribbon.x);
+          gl_FragColor=vec4(tint*(.23+glow*1.1)+core*.75,alpha*(.23+.7*glow+.2*core)*(1.-smoothstep(.56,1.,edge)));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+      });
+      this.mesh = new T.Mesh(geo2, mat);
+      this.mesh.frustumCulled = false;
+      this.mesh.visible = false;
+      this.mesh.renderOrder = 1;
+      scene.add(this.mesh);
+    },
+    clear() {
+      this.count = 0;
+      this.mesh.visible = false;
+      for (let i = 0; i < this.echoes.length; i++) this.echoes[i].visible = false;
+    },
+    // Snapshot two poses once per avatar. They share the figure's geometry and
+    // own no shadows. Never redraw the character for every sample on the trail.
+    resetEchoes() {
+      for (const g of this.echoes) {
+        this.scene.remove(g);
+        Char.freeGhost(g);
+      }
+      this.source = null;
+      this.echoes.length = 0;
+    },
+    update(P) {
+      if (this.source && this.source !== P.hum) this.resetEchoes();
+      const side = P.swoosh || 0, k = Math.max(side, clamp((P.speedN - 0.36) * 1.3, 0, 1) * 0.72);
+      if (!P.hero || !(G.state === "play" || G.state === "cutscene") || Settings.reduceFx || !Settings.motion || P.downed || Cam.fp || P.swim || k < 0.045) {
+        this.clear();
+        return;
+      }
+      const q = this.points, pos = P.pos, low = StrikeFX.low(), n = low ? 9 : this.steps;
+      if (!Cinema.active && P.castT <= 0 && World.playerLight) {
+        const v = P.vel, behind = -1.55 / Math.max(18, Math.hypot(v.x, v.z));
+        World.playerLight.position.set(pos.x + v.x * behind, pos.y + 1.2, pos.z + v.z * behind);
+      }
+      const dist = Math.hypot(q[0] - pos.x, q[1] - pos.y, q[2] - pos.z);
+      if (dist > 18) this.clear();
+      if (!this.count || dist > 0.045) {
+        q.copyWithin(3, 0, q.length - 3);
+        this.count = Math.min(this.count + 1, n);
+      }
+      q[0] = pos.x;
+      q[1] = pos.y;
+      q[2] = pos.z;
+      if (this.count < 2) {
+        this.mesh.visible = false;
+        return;
+      }
+      const attr = this.position, opacity = clamp(k * 1.32 * Settings.motion, 0, 1), uniforms = this.mesh.material.uniforms;
+      if (this.tint !== G.prog.app.lightning) {
+        this.tint = G.prog.app.lightning;
+        uniforms.tint.value.set(this.tint);
+      }
+      uniforms.opacity.value = opacity;
+      const size = Math.min(this.count, n), bands = low ? 1 : 3;
+      for (let i = 0; i < this.steps; i++) {
+        const u = i / (this.steps - 1), s = u * (size - 1), f = s - Math.floor(s);
+        const a = Math.floor(s) * 3, b = Math.min(a + 3, 3 * (size - 1));
+        const x = lerp(q[a], q[b], f), y = lerp(q[a + 1], q[b + 1], f), z = lerp(q[a + 2], q[b + 2], f);
+        const dx = q[b] - q[a], dz = q[b + 2] - q[a + 2], inv = 1 / (Math.hypot(dx, dz) || 1);
+        for (let band = 0; band < bands; band++) {
+          const sign = band === 0 ? 0 : band === 1 ? 1 : -1;
+          const h = y + 1 + sign * 0.41 + Math.sin(u * 6.2 + band * 2) * (0.05 + side * 0.13) * u;
+          const w = (band ? 0.13 : 0.35) * (0.36 + 0.64 * k) * (1 - 0.78 * u);
+          const offset = sign * (0.2 + u * 0.32) + Math.sin(u * 10 + band) * 0.06;
+          const index = (band * this.steps + i) * 2;
+          attr.setXYZ(index, x + dz * inv * (offset - w * 0.5), h - w, z - dx * inv * (offset - w * 0.5));
+          attr.setXYZ(index + 1, x + dz * inv * (offset + w * 0.5), h + w, z - dx * inv * (offset + w * 0.5));
+        }
+      }
+      this.mesh.geometry.setDrawRange(0, 6 * bands * (this.steps - 1));
+      attr.needsUpdate = true;
+      this.mesh.visible = true;
+      const echo = !low && side > 0.36 && size > 6;
+      if (echo && !this.source) {
+        this.source = P.hum;
+        for (let i = 0; i < 2; i++) {
+          const g = Char.ghost(P.hum, uniforms.tint.value.getHex(), i ? 0.11 : 0.22);
+          this.echoes.push(g);
+          this.scene.add(g);
+        }
+      }
+      for (let i = 0; i < this.echoes.length; i++) {
+        const g = this.echoes[i], offset = i ? 11 : 5;
+        g.visible = echo && size > offset;
+        if (g.visible) {
+          g.position.fromArray(q, offset * 3);
+          g.rotation.y = P.yaw;
+        }
+      }
+    }
+  };
   const FX = {
     maxP: 6e3,
     n: 0,
@@ -2220,6 +2654,9 @@
     flash: 0,
     speedLines: null,
     init(scene) {
+      StrikeFX.init(scene);
+      SpeedWake.init(scene);
+      this.wake = SpeedWake;
       const N = this.maxP;
       this.pos = new Float32Array(N * 3);
       this.vel = new Float32Array(N * 3);
@@ -2300,6 +2737,7 @@
         return m2;
       };
       for (let i = 0; i < 40; i++) this.bolts.push({ glow: ribbon(bmat(1.6)), core: ribbon(bmat(3.2)), t: 0, dur: 0.2, active: false, a: new V3(), b: new V3(), base: new Float32Array(BN * 3), jag: 0.5, w: 0.1, jt: 0 });
+      this.impacts = StrikeFX;
       this.scene = scene;
       this.layer = document.getElementById("fxtext");
       this.slCanvas = document.getElementById("speedlines");
@@ -2340,6 +2778,7 @@
       }
     },
     trail(p, vel, color, size = 0.25, life = 0.35) {
+      if (Settings.reduceFx || !Settings.motion) return;
       const c = this.tmpC.set(color);
       this.emit(p.x + rnd(-0.2, 0.2), p.y + rnd(0, 1.6), p.z + rnd(-0.2, 0.2), vel.x * -0.05 + rnd(-0.4, 0.4), rnd(-0.2, 0.4), vel.z * -0.05 + rnd(-0.4, 0.4), c.r, c.g, c.b, 0.9, size, life, 0);
     },
@@ -2347,15 +2786,32 @@
       const c = this.tmpC.set(color);
       for (let i = 0; i < n; i++) this.emit(p.x + rnd(-1, 1), p.y, p.z + rnd(-1, 1), rnd(-1, 1), rnd(1, 3), rnd(-1, 1), c.r * 0.6, c.g * 0.6, c.b * 0.6, 0.35, size * rnd(0.7, 1.5), life * rnd(0.7, 1.3), -0.5);
     },
-    debris(p, color = 8947848, n = 14) {
-      const c = this.tmpC.set(color);
-      const nb = typeof Bricks !== "undefined" && Bricks.on() ? Math.ceil(n * 0.5) : 0;
-      for (let i = 0; i < n - nb; i++) {
-        const a = rnd(0, TAU), s = rnd(2, 9);
-        this.emit(p.x, p.y + 0.3, p.z, Math.cos(a) * s, rnd(2, 8), Math.sin(a) * s, c.r * 1.5, c.g * 1.5, c.b * 1.5, 0.9, rnd(0.15, 0.4), rnd(0.8, 1.6), 14);
-      }
-      if (nb) Bricks.burst(p, color, nb);
+    fracture(p, size) {
+      StrikeFX.impact(p, size, true);
+      if (!Settings.reduceFx) this.addShake(0.16 * size, p);
     },
+    debris(p, color = 8947848, n = 14) {
+      if (Bricks.on()) {
+        const props = City.props;
+        for (let i = 0; props && i < props.length; i++) {
+          const b = props[i];
+          if (b.alive || b.x !== p.x || b.z !== p.z || !b.col || Math.abs(b.y + 0.6 - p.y) > 0.01) continue;
+          const box = b.col, w = box.x1 - box.x0, d = box.z1 - box.z0, h = box.y1 - box.y0;
+          const count = clamp(Math.round(12 + 21 * Math.cbrt(w * h * d)), 14, 48);
+          const tint = this.propTint[b.kind] ?? color;
+          Bricks.shatter(StrikeFX.center.set(b.x, b.y, b.z), w, h, d, tint, count);
+          return;
+        }
+        Bricks.burst(p, color, n);
+      } else {
+        const c = this.tmpC.set(color);
+        for (let i = 0; i < n; i++) {
+          const a = rnd(0, TAU), s = rnd(2, 9);
+          this.emit(p.x, p.y + 0.3, p.z, Math.cos(a) * s, rnd(2, 8), Math.sin(a) * s, c.r * 1.5, c.g * 1.5, c.b * 1.5, 0.9, rnd(0.15, 0.4), rnd(0.8, 1.6), 14);
+        }
+      }
+    },
+    propTint: { mailbox: 1200780, dumpster: 2585693, planter: 9987410, vending: 12395827, phone: 13448230, busstop: 4747909 },
     explosion(p, big = 1) {
       this.burst(p, 16755251, 50 * big, 14 * big, 0.5 * big, 0.8);
       this.burst(p, 16729105, 30 * big, 9 * big, 0.8 * big, 1.1);
@@ -2476,6 +2932,10 @@
     ghost(src, color = 6737151, life = 0.5) {
     },
     update(dt) {
+      if (Cinema.active) Cinema.stageActors();
+      if (!Settings.flashing) G.hurtFlash = 0;
+      StrikeFX.update(dt);
+      SpeedWake.update(Player);
       for (let i = 0; i < this.n; ) {
         const i3 = i * 3, l = this.life;
         l[i * 2] -= dt;
@@ -2552,8 +3012,8 @@
       }
       if (this.fires.length > 60) this.fires = this.fires.filter((f) => f.on);
       this.swooshLines(Player.swoosh || 0, Player.swooshSide || 1, G.time || 0);
-      this.shake = Math.max(0, this.shake - dt * 2.5);
-      this.flash = Math.max(0, this.flash - dt * 1.8);
+      this.shake = Settings.shake ? Math.max(0, this.shake - dt * 2.5) : 0;
+      this.flash = Settings.flashing ? Math.max(0, this.flash - dt * 1.8) : 0;
       for (let i = this.texts.length - 1; i >= 0; i--) {
         const o = this.texts[i];
         o.t += dt;
@@ -2573,33 +3033,59 @@
         o.el.style.opacity = String(1 - o.t / 1.1);
       }
     },
+    sonicTurn(pos, color) {
+      this.ring(pos, color, 3.9, 0.38, 0.06);
+      if (StrikeFX.low()) return;
+      const c = StrikeFX.center.copy(pos);
+      c.y += 1;
+      StrikeFX.put(StrikeFX.SONIC, c, 3.2, 3.2, 0.31, 0.26, 2, 0.79);
+      this.burst(c, color, 10, 4, 0.15, 0.24);
+    },
     swooshLines(k, side, time) {
       const c = this.slCanvas, g = this.slCtx;
       if (!c) return;
-      if (k <= 0.03) {
+      if (Settings.reduceFx || !Settings.motion || k < 0.035 || G.state === "menu" || StrikeFX.low()) {
         if (this._slOn) {
           g.clearRect(0, 0, c.width, c.height);
           this._slOn = false;
         }
         return;
       }
-      this._slOn = true;
-      const w = c.width = innerWidth, h = c.height = innerHeight;
-      g.clearRect(0, 0, w, h);
-      g.lineCap = "round";
-      const n = Math.floor((Game.perfLight ? 10 : 18) + k * (Game.perfLight ? 8 : 26)) * Settings.motion;
-      for (let i = 0; i < n; i++) {
-        const y = (i * 0.6180339 + 0.113 * i * i) % 1 * h, len = w * (0.18 + i * 0.37 % 1 * 0.5) * (0.4 + k), sp = 2.4 + i % 5 * 0.55, x = ((time * sp * -side + i * 0.173) % 1 + 1) % 1 * w * 1.5 - w * 0.25;
-        const al = (0.16 + 0.42 * (i % 4 / 3)) * Math.min(1, k * 1.3), gr = g.createLinearGradient(x, 0, x - side * len, 0);
-        gr.addColorStop(0, `rgba(225,245,255,${al})`);
-        gr.addColorStop(1, "rgba(225,245,255,0)");
-        g.strokeStyle = gr;
-        g.lineWidth = 1.2 + i % 4 * 0.9;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x - side * len, y);
-        g.stroke();
+      if (!this.dashTex) {
+        const tex = this.dashTex = document.createElement("canvas");
+        tex.width = 256;
+        tex.height = 8;
+        const ctx = tex.getContext("2d"), grad = ctx.createLinearGradient(0, 0, 256, 0);
+        grad.addColorStop(0, "#30baff00");
+        grad.addColorStop(0.74, "#70e5ffad");
+        grad.addColorStop(1, "#edffff");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(0, 4);
+        ctx.lineTo(238, 0);
+        ctx.lineTo(256, 4);
+        ctx.lineTo(238, 8);
+        ctx.fill();
       }
+      const w = Math.ceil(innerWidth / 2), h = Math.ceil(innerHeight / 2);
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+      this._slOn = true;
+      g.clearRect(0, 0, w, h);
+      g.save();
+      if (side > 0) {
+        g.translate(w, 0);
+        g.scale(-1, 1);
+      }
+      for (let i = 0; i < 24; i++) {
+        const y = (i % 2 ? 0.76 : 0) * h + i * 0.3719 % 1 * h * 0.24, len = w * (0.09 + i * 0.37 % 1 * 0.38);
+        const x = (time * (1.5 + i % 5 * 0.43) + i * 0.273) % 1 * (w + len) - len;
+        g.globalAlpha = clamp(k * Settings.motion * (0.25 + i % 4 * 0.12), 0, 1);
+        g.drawImage(this.dashTex, x, y, len, 1 + i % 4 * 0.64);
+      }
+      g.restore();
     },
     drawSpeedLines(speedN, time) {
       const c = this.slCanvas, g = this.slCtx;
@@ -2915,17 +3401,55 @@
     init(scene) {
       if (this.ready) return;
       const N = this.N;
-      const body = new T.BoxGeometry(1, 0.62, 1);
-      body.translate(0, 0.31, 0);
-      const parts = [body];
-      for (const sx of [-0.25, 0.25]) for (const sz of [-0.25, 0.25]) {
-        const s = new T.CylinderGeometry(0.16, 0.16, 0.13, 10);
-        s.translate(sx, 0.685, sz);
-        parts.push(s);
+      const body = new T.BoxGeometry(1, 0.62, 1, 3, 3, 3);
+      const { position, normal } = body.attributes, core = new V3(), dir = new V3();
+      for (let i = 0; i < position.count; i++) {
+        dir.fromBufferAttribute(position, i);
+        core.set(Math.sign(dir.x) * 0.45, Math.sign(dir.y) * 0.26, Math.sign(dir.z) * 0.45);
+        dir.set(
+          Math.abs(dir.x) > 0.45 ? Math.sign(dir.x) : 0,
+          Math.abs(dir.y) > 0.26 ? Math.sign(dir.y) : 0,
+          Math.abs(dir.z) > 0.45 ? Math.sign(dir.z) : 0
+        ).normalize();
+        normal.setXYZ(i, dir.x, dir.y, dir.z);
+        core.addScaledVector(dir, 0.05);
+        position.setXYZ(i, core.x, core.y, core.z);
+      }
+      const parts = [body], profile = [[0.151, 0.304], [0.151, 0.408], [0.135, 0.428], [0.109, 0.431], [0, 0.431]].map((p) => new T.Vector2(...p));
+      for (const x of [-0.25, 0.25]) for (const z of [-0.25, 0.25]) {
+        const stud = new T.LatheGeometry(profile, 10);
+        stud.translate(x, 0, z);
+        parts.push(stud);
       }
       const geo2 = PP.mergeGeometries(parts);
-      geo2.translate(0, -0.34, 0);
-      const mat = new T.MeshStandardMaterial({ color: 16777215, roughness: 0.3, metalness: 0, envMapIntensity: 1.25 });
+      for (const part of parts) part.dispose();
+      const mat = new T.MeshStandardMaterial({ roughness: 0.225, metalness: 0, envMapIntensity: 1.5 });
+      this.fade = new T.InstancedBufferAttribute(new Float32Array(N), 1).setUsage(T.DynamicDrawUsage);
+      geo2.setAttribute("pieceFade", this.fade);
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = "attribute float pieceFade; varying float vPiece;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vPiece = pieceFade;");
+        shader.fragmentShader = "varying float vPiece;\n" + shader.fragmentShader.replace(
+          "#include <clipping_planes_fragment>",
+          "#include <clipping_planes_fragment>\n if (vPiece < 1. && vPiece < fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;"
+        );
+      };
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 32;
+      const ctx = canvas.getContext("2d"), grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+      grad.addColorStop(0, "#030817cf");
+      grad.addColorStop(0.54, "#03081778");
+      grad.addColorStop(1, "#03081700");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 32, 32);
+      const floor = new T.PlaneGeometry(1, 1);
+      floor.rotateX(-Math.PI / 2);
+      const shade = new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+      this.contacts = new T.InstancedMesh(floor, shade, N);
+      this.contacts.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.contacts.frustumCulled = false;
+      this.contacts.count = 0;
+      scene.add(this.contacts);
+      this.hitAt = new V3();
       const m = this.mesh = new T.InstancedMesh(geo2, mat, N);
       m.instanceMatrix.setUsage(T.DynamicDrawUsage);
       m.frustumCulled = false;
@@ -2952,33 +3476,34 @@
     clear() {
       if (!this.ready) return;
       this.st.fill(0);
-      this.total = 0;
-      this.head = 0;
-      this.mesh.count = 0;
-      this.stats.active = 0;
+      this.total = this.head = this.mesh.count = this.contacts.count = this.stats.active = 0;
     },
     on() {
       return this.ready && Settings.toy !== false && !Settings.reduceFx;
     },
+    cheap() {
+      return Game.perfLight || Settings.quality === "low";
+    },
     q() {
-      return Settings.quality === "low" ? 0.5 : Settings.quality === "medium" ? 0.75 : 1;
+      return this.cheap() ? 0.38 : Settings.quality === "medium" ? 0.75 : 1;
     },
     slot() {
-      const i = this.head;
-      this.head = (this.head + 1) % this.N;
-      if (this.total < this.N) this.total++;
+      const limit = this.cheap() ? 112 : this.N, i = this.head % limit;
+      this.head = (i + 1) % limit;
+      this.total = Math.max(i + 1, this.total);
       this.mesh.count = this.total;
+      this.fade.setX(i, 1);
+      this.fade.needsUpdate = true;
       return i;
     },
     colorFor(i, base, k) {
       const c = this.tmpC;
-      if (base !== void 0 && base !== null && k % 3 !== 0) {
-        c.set(base);
-        const hsl = {};
-        c.getHSL(hsl);
-        c.setHSL(hsl.h, Math.min(1, hsl.s * 1.2 + 0.1), clamp(hsl.l * rnd(0.9, 1.15), 0.1, 0.8));
-      } else c.set(BRICK_PAL[Math.random() * BRICK_PAL.length | 0]);
+      if (base == null) c.set(BRICK_PAL[k % BRICK_PAL.length]);
+      else if (k % 7 === 0) c.set(15328986);
+      else if (k % 5 === 0) c.set(2701394);
+      else c.set(base).multiplyScalar(rnd(0.78, 1.38));
       this.mesh.setColorAt(i, c);
+      this.mesh.instanceColor.needsUpdate = true;
     },
     spawn(x, y, z, vx, vy, vz, base, k, size, life) {
       const i = this.slot(), i3 = i * 3, s = size * rnd(0.55, 1.15), kind = Math.random();
@@ -2994,7 +3519,7 @@
       this.ang[i3] = rnd(-9, 9);
       this.ang[i3 + 1] = rnd(-9, 9);
       this.ang[i3 + 2] = rnd(-9, 9);
-      this.scl[i3] = s * (kind < 0.35 ? 2 : 1);
+      this.scl[i3] = s * (kind < 0.28 ? 1.45 : 1);
       this.scl[i3 + 1] = s * (kind > 0.85 ? 0.55 : 1);
       this.scl[i3 + 2] = s;
       this.life[i * 2] = this.life[i * 2 + 1] = life;
@@ -3004,40 +3529,51 @@
       this.stats.spawned++;
       return i;
     },
-    // radial burst (impacts, crashes, explosions)
+    // Short arcs hold the silhouette of the break for a few frames. Collision
+    // size sets both the piece scale and number, with a cap for large props.
     burst(p, color, n = 10, o = {}) {
       if (!this.on()) return;
       n = Math.min(48, Math.round(n * this.q() * (o.amount || 1)));
       if (n < 1) return;
-      const sp = o.spd || 1, up = o.up || 1, size = (o.size || 1) * 0.3;
+      const sp = o.spd || 1, up = o.up || 1, size = clamp((o.size || 1) * 0.142, 0.075, 0.19);
       for (let k = 0; k < n; k++) {
-        const a = rnd(0, TAU), s = rnd(2, 8) * sp;
-        let vx = Math.cos(a) * s, vz = Math.sin(a) * s;
-        if (o.dir) {
-          vx += o.dir.x * 5;
-          vz += o.dir.z * 5;
-        }
-        this.spawn(p.x + rnd(-0.3, 0.3), p.y + rnd(0, 0.5), p.z + rnd(-0.3, 0.3), vx, rnd(3, 9) * up, vz, color, k, size, rnd(7, 12));
+        const a = rnd(0, TAU), s = rnd(0.35, 3.85) * sp;
+        const vx = Math.cos(a) * s + (o.dir ? o.dir.x * 4 : 0), vz = Math.sin(a) * s + (o.dir ? o.dir.z * 4 : 0);
+        this.spawn(p.x + rnd(-0.2, 0.2), p.y + rnd(-0.08, 0.2), p.z + rnd(-0.2, 0.2), vx, rnd(1, 5.8) * up, vz, color, k, size, rnd(4, 7));
       }
-      if (n >= 5) {
-        FX.smoke(p, 1 + (n > 14 ? 1 : 0), 0.9 + n * 0.03, 10132120, 0.9);
-        this.sound(p, Math.min(1, n / 24));
+      if (n >= 4) {
+        FX.fracture(p, 1);
+        this.sound(p, Math.min(1, n / 22));
       }
     },
-    // fill a volume with falling bricks (a wall, prop or car coming apart)
     shatter(p, w, h, d, color, n = 16) {
       if (!this.on()) return;
-      n = Math.min(48, Math.round(n * this.q()));
-      const size = Math.max(0.18, Math.min(0.5, Math.cbrt(w * h * d) * 0.18));
-      for (let k = 0; k < n; k++) this.spawn(p.x + rnd(-w, w) * 0.5, p.y + rnd(0, h), p.z + rnd(-d, d) * 0.5, rnd(-4, 4), rnd(1, 6), rnd(-4, 4), color, k, size, rnd(8, 13));
-      FX.smoke(new V3(p.x, p.y + h * 0.3, p.z), 2, Math.max(1, w * 0.5), 10132120, 1.1);
-      this.sound(p, Math.min(1, n / 20));
+      const extent = Math.cbrt(w * h * d), size = clamp(extent * 0.182, 0.09, 0.185);
+      n = Math.min(54, Math.round(n * this.q()));
+      for (let k = 0; k < n; k++) {
+        const a = TAU * k / n + rnd(-0.18, 0.18), v = rnd(0.38, 3.8);
+        this.spawn(
+          p.x + rnd(-0.46, 0.46) * w,
+          p.y + rnd(0.08, 0.86) * h,
+          p.z + rnd(-0.46, 0.46) * d,
+          Math.cos(a) * v,
+          rnd(0.6, 5.35),
+          Math.sin(a) * v,
+          color,
+          k,
+          size,
+          rnd(4.4, 7.5)
+        );
+      }
+      this.hitAt.set(p.x, p.y + Math.min(h * 0.5, 1), p.z);
+      FX.fracture(this.hitAt, clamp(extent, 0.6, 1.6));
+      this.sound(p, Math.min(1, n / 22));
     },
     // bricks fly in from around p and snap together at p (suit change, respawn, repairs)
     reassemble(p, color, n = 20, dur = 0.8, h = 1.1) {
       if (!this.on()) return;
       n = Math.min(40, Math.round(n * this.q()));
-      const size = 0.2;
+      const size = 0.13;
       for (let k = 0; k < n; k++) {
         const a = rnd(0, TAU), r = rnd(1.4, 3.2), i = this.spawn(p.x + Math.cos(a) * r, p.y + rnd(0.2, 2.6), p.z + Math.sin(a) * r, 0, 0, 0, color, k, size, dur + 0.2);
         const i3 = i * 3;
@@ -3061,6 +3597,17 @@
     update(dt) {
       if (!this.ready) return;
       this.sndT -= dt;
+      if (!this.total) return;
+      if (!this.on()) {
+        this.clear();
+        return;
+      }
+      const shadows = !this.cheap();
+      let near = 0;
+      if (!shadows && this.total > 112) {
+        this.total = this.mesh.count = 112;
+        this.st.fill(0, 112);
+      }
       const m = this.mesh, d = this.dummy;
       let dirty = false, act = 0, clicks = 0;
       for (let i = 0; i < this.total; i++) {
@@ -3085,7 +3632,7 @@
           this.rot[i3] += this.ang[i3] * dt;
           this.rot[i3 + 1] += this.ang[i3 + 1] * dt;
           this.rot[i3 + 2] += this.ang[i3 + 2] * dt;
-          const half = this.scl[i3 + 1] * 0.3, gy = Col.groundAt(P[i3], P[i3 + 2], P[i3 + 1] + 0.7, 0.15, 1.4);
+          const half = this.scl[i3 + 1] * 0.31, gy = StrikeFX.surface(P[i3], P[i3 + 2], P[i3 + 1] - Math.min(0, v[i3 + 1] * dt));
           if (P[i3 + 1] - half < gy) {
             P[i3 + 1] = gy + half;
             if (v[i3 + 1] < -2.8) {
@@ -3094,14 +3641,12 @@
               v[i3 + 2] *= 0.65;
               for (let k = 0; k < 3; k++) this.ang[i3 + k] *= 0.55;
               if (clicks < 2 && this.sndT <= 0 && Math.random() < 0.3 && typeof Snd.brick === "function") {
-                Snd.brick(new V3(P[i3], P[i3 + 1], P[i3 + 2]), clamp(-v[i3 + 1] / 8, 0.2, 1));
+                Snd.brick(this.hitAt.fromArray(P, i3), clamp(v[i3 + 1] / 3, 0.2, 1));
                 clicks++;
               }
             } else {
               this.st[i] = 2;
-              const q = Math.PI / 2;
-              this.rot[i3] = Math.round(this.rot[i3] / q) * q;
-              this.rot[i3 + 2] = Math.round(this.rot[i3 + 2] / q) * q;
+              this.rot[i3] = this.rot[i3 + 2] = 0;
             }
           }
         } else if (st === 3) {
@@ -3114,25 +3659,33 @@
           this.rot[i3 + 1] += this.ang[i3 + 1] * dt * k;
           this.rot[i3 + 2] += this.ang[i3 + 2] * dt * k;
         }
-        const sc = Math.min(1, left / 0.9);
-        d.position.set(this.px[i3], this.px[i3 + 1], this.px[i3 + 2]);
-        d.rotation.set(this.rot[i3], this.rot[i3 + 1], this.rot[i3 + 2]);
-        d.scale.set(this.scl[i3] * sc, this.scl[i3 + 1] * sc, this.scl[i3 + 2] * sc);
-        if (st !== 2 || sc < 1) {
-          d.updateMatrix();
-          m.setMatrixAt(i, d.matrix);
-          dirty = true;
-        } else if (!this._rest[i]) {
-          this._rest[i] = 1;
+        const fading = left < 0.75 && st !== 3;
+        const sc = st === 3 ? Math.min(1, left / 0.2) : fading ? Math.sqrt(left / 0.75) : 1;
+        if (fading) {
+          this.fade.setX(i, left / 0.75);
+          this.fade.needsUpdate = true;
+        }
+        if (st !== 2 || fading || !this._rest[i]) {
+          if (st === 2) this._rest[i] = 1;
+          d.position.set(this.px[i3], this.px[i3 + 1] - (1 - sc) * 0.31 * this.scl[i3 + 1], this.px[i3 + 2]);
+          d.rotation.set(this.rot[i3], this.rot[i3 + 1], this.rot[i3 + 2], "YXZ");
+          d.scale.set(this.scl[i3] * sc, this.scl[i3 + 1] * sc, this.scl[i3 + 2] * sc);
           d.updateMatrix();
           m.setMatrixAt(i, d.matrix);
           dirty = true;
         }
+        if (shadows && this.st[i] === 2) {
+          d.position.set(this.px[i3], this.px[i3 + 1] - 0.31 * this.scl[i3 + 1] + 0.014, this.px[i3 + 2]);
+          d.rotation.set(0, this.rot[i3 + 1], 0);
+          d.scale.set(2 * this.scl[i3] * sc, 1, 2 * this.scl[i3 + 2] * sc);
+          d.updateMatrix();
+          this.contacts.setMatrixAt(near++, d.matrix);
+        }
       }
-      if (dirty) {
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      }
+      this.contacts.count = near;
+      if (near) this.contacts.instanceMatrix.needsUpdate = true;
+      if (dirty) m.instanceMatrix.needsUpdate = true;
+      if (!act) this.total = this.head = m.count = 0;
       this.stats.active = act;
       if (act > this.stats.peak) this.stats.peak = act;
     }
@@ -9118,46 +9671,17 @@
       this.swoosh = damp(prev, tgt, tgt > prev ? 16 : 5, dt);
       if (this.swoosh < 3e-3) this.swoosh = 0;
       const s = this.swoosh;
-      this.swooshRoll = damp(this.swooshRoll || 0, -(this.swooshSide || 1) * 0.15 * s, 10, dt);
-      if (!this.swHist) {
-        this.swHist = [];
-        this.swT = 0;
-        this.swGT = 0;
-        this.swCD = 0;
-        this.swLast = null;
-      }
-      this.swT -= dt;
-      if (this.swT <= 0) {
-        this.swT = 0.05;
-        this.swHist.push(this.pos.clone());
-        if (this.swHist.length > 4) this.swHist.shift();
-      }
-      this.swCD -= dt;
-      const col = new C3(G.prog.app.lightning).getHex(), chest = (q) => q.clone().add(new V3(0, 1.1, 0));
+      this.swCD = Math.max(0, (this.swCD || 0) - dt);
+      const visual = !Settings.reduceFx && Settings.motion > 0;
+      this.swooshRoll = visual ? damp(this.swooshRoll || 0, -(this.swooshSide || 1) * 0.115 * s * Settings.motion, 10, dt) : 0;
       if (prev < 0.45 && s >= 0.45 && this.swCD <= 0) {
         this.swCD = 0.3;
         Snd.sfx("swoosh");
-        Cam.kick = Math.max(Cam.kick || 0, 7);
-        const a = this.swHist[0] || this.pos;
-        FX.bolt(chest(a), chest(this.pos), 16777215, 0.28, 0.06);
-        FX.bolt(chest(a), chest(this.pos), col, 0.4, 0.12);
-        FX.ring(this.pos, col, 4.5, 0.35, 0.1);
-        FX.burst(chest(this.pos), col, 10, 5, 0.14, 0.3);
-        if (!Game.perfLight) for (let i = 0; i < 4; i++) this.addGhost(col, 0.5 - i * 0.08, i * 0.035);
-      }
-      if (s > 0.35) {
-        this.swGT -= dt;
-        if (this.swGT <= 0) {
-          this.swGT = 0.04;
-          const a = this.swLast || this.swHist[0] || this.pos;
-          if (a.distanceTo(this.pos) > 0.6) {
-            FX.bolt(chest(a), chest(this.pos), 16777215, 0.16 + 0.1 * s, 0.05);
-            FX.bolt(chest(a).add(new V3(0, 0.25, 0)), chest(this.pos).add(new V3(0, 0.25, 0)), col, 0.22, 0.08);
-          }
-          this.swLast = this.pos.clone();
-          if (!Game.perfLight && Math.random() < 0.6) this.addGhost(col, 0.32 * s);
+        if (visual) {
+          Cam.kick = Math.max(Cam.kick || 0, 6 * Settings.motion);
+          FX.sonicTurn(this.pos, G.prog.app.lightning);
         }
-      } else this.swLast = null;
+      }
     },
     updateEffects(dt, st) {
       this.updateSwoosh(dt);
@@ -9171,7 +9695,7 @@
       }
       if (hero) {
         const sN = this.speedN;
-        if (sN > 0.2) {
+        if (sN > 0.2 && !Settings.reduceFx && Settings.motion) {
           this.trailT -= dt;
           const rate = 0.02;
           while (this.trailT <= 0) {
@@ -9185,7 +9709,7 @@
             const a = p.clone().add(new V3(rnd(-0.5, 0.5), rnd(0.2, 1.6), rnd(-0.5, 0.5))), b = a.clone().add(new V3(rnd(-1.5, 1.5), rnd(-0.8, 0.8), rnd(-1.5, 1.5)));
             FX.bolt(a, b, col, 0.1, 0.2);
           }
-          if (G.prog.app.trail === 1 && sN > 0.35 && (this.afterT -= dt) <= 0) {
+          if (!StrikeFX.low() && G.prog.app.trail === 1 && sN > 0.35 && (this.afterT -= dt) <= 0) {
             this.afterT = 0.07;
             this.addGhost(col, 0.35);
           }
@@ -9199,7 +9723,7 @@
         }
         this.playerLight = World.playerLight;
         World.playerLight.color.set(col);
-        World.playerLight.intensity = lerp(World.playerLight.intensity, sN * 120 + (this.castT > 0 ? 200 : 0), 10 * dt);
+        World.playerLight.intensity = lerp(World.playerLight.intensity, (Settings.reduceFx ? 0 : sN * 13) + (this.castT > 0 ? 200 : 0), 10 * dt);
       }
       for (let i = this.ghosts.length - 1; i >= 0; i--) {
         const o = this.ghosts[i];
@@ -15298,7 +15822,7 @@
       const tot = this.defs.reduce((a, d) => a + d.len, 0);
       const rows = this.defs.map((d, i) => `<div class="slot" data-id="${d.id}"><b>${String(i + 1).padStart(2, "0")}</b><span>${d.title}${this.seen[d.id] ? " \u2713" : ""}</span><small>${d.desc} \xB7 ${mins(d.len)}</small></div>`).join("");
       UI.sub = 1;
-      const o = UI.panelOpen(fromPause ? "paused" : "menu", `<div class="pbox wide"><h2>CINEMATICS</h2><p style="color:#9bd;margin:-6px 0 12px;font-size:13px">Scripted set-pieces performed live by the hero in the real game \u2014 every sprint, wall-run and power is the actual mechanic. ENTER skips a scene, ESC leaves the reel.</p><button data-a="all" class="big"><b>\u25B6 PLAY ALL</b><small>${this.defs.length} scenes \xB7 ${mins(tot)} total</small></button>${rows}<button data-a="back">Back</button></div>`, "dark");
+      const o = UI.panelOpen(fromPause ? "paused" : "menu", `<div class="pbox wide gallery"><h2>CINEMATICS</h2><p style="color:#9bd;margin:-6px 0 12px;font-size:13px">Choose a scene or play the full reel. Press Enter to skip and Esc to exit.</p><button data-a="all" class="big"><b>\u25B6 PLAY ALL</b><small>${this.defs.length} scenes \xB7 ${mins(tot)} total</small></button>${rows}<button data-a="back">Back</button></div>`, "dark");
       if (!fromPause) G.state = "menu";
       o.onclick = (e) => {
         const r = e.target.closest(".slot");
@@ -15334,22 +15858,9 @@
     // ---------------------------------------------------------------- DOM
     dom() {
       if (this.el) return;
-      const st = document.createElement("style");
-      st.textContent = `#cine{position:fixed;inset:0;pointer-events:none;z-index:60;font-family:'Segoe UI',Arial,sans-serif;display:none}
-#cine .cn-title{position:absolute;left:7vw;bottom:19vh;color:#fff;opacity:0;transition:opacity .8s;text-shadow:0 2px 18px #000}
-#cine .cn-title small{display:block;letter-spacing:.42em;font-size:12px;color:#7fdcff;margin-bottom:6px}
-#cine .cn-title b{display:block;font-size:44px;letter-spacing:.12em;font-weight:800;font-style:italic}
-#cine .cn-title i{display:block;font-style:normal;font-size:15px;opacity:.8;margin-top:6px;letter-spacing:.05em}
-#cine .cn-cap{position:absolute;left:0;right:0;bottom:12.5vh;text-align:center;color:#fff;font-size:21px;text-shadow:0 2px 10px #000,0 0 3px #000;padding:0 14vw;opacity:0;transition:opacity .35s}
-#cine .cn-cap b{margin-right:8px}
-#cine .cn-hint{position:absolute;right:20px;bottom:calc(10vh + 6px);color:#cdd;font-size:12px;letter-spacing:.14em;opacity:.7}
-#cine .cn-bar{position:absolute;left:0;right:0;bottom:9.5vh;height:3px;background:rgba(255,255,255,.12)}
-#cine .cn-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3fd0ff,#fff)}
-#cine .cn-end{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .5s}`;
-      document.head.appendChild(st);
       const d = document.createElement("div");
       d.id = "cine";
-      d.innerHTML = '<div class="cn-end"></div><div class="cn-title"></div><div class="cn-cap"></div><div class="cn-hint">ENTER \u2014 SKIP SCENE \xB7 ESC \u2014 EXIT</div><div class="cn-bar"><i></i></div>';
+      d.innerHTML = '<div class="cn-end"></div><div class="cn-title"></div><div class="cn-cap"></div><div class="cn-hint">ENTER  /  SKIP\u3000 ESC  /  EXIT</div><div class="cn-bar"><i></i></div>';
       document.body.appendChild(d);
       this.el = d;
       this.eTitle = d.querySelector(".cn-title");
@@ -15381,7 +15892,11 @@
         const sv = Prog.read(Prog.latestSlot());
         if (sv && sv.prog && sv.prog.app) p.app = Object.assign({}, DEFAULT_APP, sv.prog.app);
       }
+      this.lastShot = null;
       this.snap = {
+        lightPos: World.playerLight.position.clone(),
+        lightCol: World.playerLight.color.clone(),
+        lightPower: World.playerLight.intensity,
         state: G.state,
         pos: P.pos.clone(),
         yaw: P.yaw,
@@ -15466,7 +15981,7 @@
       this.eEnd.style.opacity = 1;
       this.el.style.display = "block";
       void this.eEnd.offsetWidth;
-      this.eEnd.style.transition = "opacity .6s";
+      this.eEnd.style.transition = "opacity .44s";
       this.eEnd.style.opacity = 0;
       this.eTitle.innerHTML = `<small>CINEMATIC ${String(this.defs.indexOf(d) + 1).padStart(2, "0")}</small><b>${d.title.toUpperCase()}</b><i>${d.desc}</i>`;
       this.eTitle.style.opacity = 1;
@@ -15655,11 +16170,98 @@
       return c;
     },
     // ---------------------------------------------------------------- per-frame
+    lift: 0,
+    ray: new V3(),
+    eye: new V3(),
+    key: new V3(),
+    // Col.ray calls this to *exclude* a box. Keep walls and tall props in the
+    // test, while letting the lens pass low street furniture without a jump.
+    ignoreLens(box) {
+      return box.kind !== "bld" && box.kind !== "rail" && !(box.kind === "prop" && box.y1 - box.y0 > 2);
+    },
+    frame(sp, shot, time) {
+      const pos = sp.pos, look = sp.look, cam = Cam, dt = this.c.rdt;
+      if (this.lift) {
+        pos.y += this.lift;
+        look.y += this.lift;
+      }
+      const cut = this.lastShot !== shot;
+      if (cut) {
+        this.lastShot = shot;
+        Game._pvOK = false;
+      }
+      if (!sp.free) {
+        pos.y = Math.max(groundHeight(pos.x, pos.z) + 0.37, pos.y);
+        const dir = this.ray;
+        if (sp.follow) {
+          const eye = this.eye.copy(Player.pos);
+          eye.y += 1.17 + this.lift;
+          const distance = eye.distanceTo(pos);
+          if (distance < 2.7) {
+            dir.subVectors(pos, eye);
+            if (distance < 0.1) dir.set(0.35, 0.1, 1);
+            dir.normalize();
+            pos.copy(eye).addScaledVector(dir, 2.7);
+            pos.y = Math.max(pos.y, eye.y - 0.82);
+          }
+          const miss = look.distanceTo(eye), max = 0.31 * Math.max(2.7, distance);
+          if (miss > max) look.lerp(eye, 1 - max / miss);
+        }
+        const anchor = sp.follow ? this.eye : look;
+        const len = dir.subVectors(pos, anchor).length();
+        if (len > 0.1 && Player.phaseT <= 0) {
+          dir.divideScalar(len);
+          const hit = Col.ray(anchor.x, anchor.y, anchor.z, dir.x, dir.y, dir.z, len + 0.24, this.ignoreLens);
+          const safe = hit > 0.42 ? Math.min(len, hit - 0.24) : len;
+          const st = shot.st;
+          st.arm = cut || st.arm == null || safe < st.arm ? safe : damp(st.arm, safe, 10, dt);
+          if (st.arm < len) {
+            pos.copy(anchor).addScaledVector(dir, st.arm);
+            if (sp.follow) look.lerp(anchor, 1 - st.arm / len);
+          }
+        }
+        pos.y = Math.max(groundHeight(pos.x, pos.z) + 0.37, pos.y);
+      }
+      if (sp.shake && Settings.shake && !Settings.reduceFx) {
+        const k = sp.shake * Settings.shake * 0.58;
+        pos.x += Math.sin(time * 41.3) * k;
+        pos.y += Math.sin(time * 37.1 + 1) * k;
+        pos.z += Math.sin(time * 29.7 + 2) * k;
+      }
+      cam.fovT = sp.fov || 60;
+      if (cut) cam.fov = cam.fovT;
+      cam.override = sp;
+      const close = !Game.perfLight && Settings.quality !== "low" && !Settings.reduceFx && cam.fovT < 55 && pos.distanceToSquared(look) < 110;
+      if (this.focus !== close) {
+        this.el.classList.toggle("focus", close);
+        this.focus = close;
+      }
+    },
+    // Re-aim the existing suit light after World.update has placed it inside
+    // the character. No extra lights, scene-wide exposure edits or shadow maps.
+    stageActors() {
+      if (this.lift) Player.hum.group.position.y += this.lift;
+      if (Player.mode === "wallrun" && Player.wallN && City.kitMeshes) {
+        Player.hum.group.position.addScaledVector(Player.wallN, 0.78);
+      }
+      const light = World.playerLight, shot = Cam.override;
+      if (!light || !shot || Game.perfLight || Settings.quality === "low") return;
+      const bossPortrait = G.boss && this.T < 6.5 && this.cur.id.startsWith("boss_");
+      const target = bossPortrait ? G.boss.pos : Player.hum.group.position;
+      const k = this.key.subVectors(shot.pos, target);
+      k.y = 0;
+      k.normalize();
+      light.position.set(target.x + 2 * k.x + 1.75 * k.z, target.y + 2.65, target.z + 2 * k.z - 1.75 * k.x);
+      light.color.set(14150399);
+      light.intensity = (this.cur.hour >= 19 || this.cur.hour < 6.5 ? 13 : 6) + Math.min(6, Player.speedN * 6);
+    },
     update(dt, raw) {
       if (!this.active) return;
       const c = this.c, P = Player, d = this.cur;
       this.T += raw;
       const T2 = this.T;
+      const roof = c.roof, p = P.pos;
+      this.lift = roof && P.mode !== "wallrun" && p.x > roof.x0 && p.x < roof.x1 && p.z > roof.z0 && p.z < roof.z1 && p.y >= roof.y1 - 0.1 ? Math.max(0, roof.y1 + c.capHeight - p.y) : 0;
       P.hp = P.maxHp;
       P.en = P.maxEn;
       P.downed = false;
@@ -15715,19 +16317,7 @@
         } catch (er) {
           console.error("cinema shot", er);
         }
-        if (sp) {
-          const pos = sp.pos;
-          const gy = groundHeight(pos.x, pos.z) + 0.35;
-          if (pos.y < gy && !sp.free) pos.y = gy;
-          if (sp.shake) {
-            const k = sp.shake;
-            pos.x += Math.sin(T2 * 41.3) * k;
-            pos.y += Math.sin(T2 * 37.1 + 1) * k;
-            pos.z += Math.sin(T2 * 29.7 + 2) * k;
-          }
-          Cam.override = { pos, look: sp.look, roll: sp.roll || 0 };
-          Cam.fovT = sp.fov || 60;
-        }
+        if (sp) this.frame(sp, sh, T2);
       }
       let cur = null;
       for (const k of c.caps) if (T2 >= k.t && T2 < k.t + k.dur) cur = k;
@@ -15814,6 +16404,13 @@
       World.setWeather(s.weather, true);
       World.targetWeather = s.tw;
       World.stormLock = s.storm;
+      this.lastShot = null;
+      this.lift = 0;
+      Game._pvOK = false;
+      SpeedWake.clear();
+      World.playerLight.position.copy(s.lightPos);
+      World.playerLight.color.copy(s.lightCol);
+      World.playerLight.intensity = s.lightPower;
       UI.cinema(false);
       this.el.style.display = "none";
       this.eEnd.style.opacity = 0;
@@ -15891,7 +16488,7 @@
         const look = hp.clone().addScaledVector(d, o.ahead ?? 4);
         look.y = hp.y + (o.lh ?? 1.2);
         const k = Cn.ease(u);
-        return { pos: st.p.clone(), look, fov: lerp(o.fov0 ?? o.fov ?? 62, o.fov1 ?? o.fov ?? 62, k), roll: o.roll || 0, shake: o.shake || 0 };
+        return { pos: st.p.clone(), look, follow: true, fov: lerp(o.fov0 ?? o.fov ?? 62, o.fov1 ?? o.fov ?? 62, k), roll: o.roll || 0, shake: o.shake || 0 };
       };
     },
     // fixed spot that just pans to follow the hero (a locked-off camera)
@@ -15900,7 +16497,7 @@
         const l = Cn.hp(o.lh ?? 1.3);
         st.l = st.l ? st.l.lerp(l, 1 - Math.exp(-(o.rate ?? 12) * dt)) : l.clone();
         const k = Cn.ease(u);
-        return { pos: Cn.tgt(pos).clone(), look: st.l.clone(), fov: lerp(o.fov0 ?? o.fov ?? 50, o.fov1 ?? o.fov ?? 50, k), roll: o.roll || 0, shake: o.shake || 0 };
+        return { pos: Cn.tgt(pos).clone(), look: st.l.clone(), follow: true, fov: lerp(o.fov0 ?? o.fov ?? 50, o.fov1 ?? o.fov ?? 50, k), roll: o.roll || 0, shake: o.shake || 0 };
       };
     },
     // midpoint framing of hero and a second subject
@@ -15913,7 +16510,7 @@
         const dl = Math.max(1, d.length());
         d.divideScalar(dl);
         const n = new V3(-d.z, 0, d.x).multiplyScalar(o.flip ? -1 : 1);
-        const want = mid.clone().addScaledVector(n, off * 0.7 + dl * 0.32);
+        const want = mid.clone().addScaledVector(n, off * 0.76 + dl * 0.6);
         want.y = mid.y + h;
         if (!st.p) st.p = want.clone();
         else st.p.lerp(want, 1 - Math.exp(-4 * dt));
@@ -15929,6 +16526,27 @@
     for (const b of Col.near(t.x, t.z, 4, [])) if (!best || b.y1 > best.y1) best = b;
     return best || { x0: t.x - 14, x1: t.x + 14, z0: t.z - 13, z1: t.z + 13, y1: t.y + t.h };
   };
+  const cineRoof = (c) => {
+    const k = CINE_CROWN();
+    if (City.kitMat) {
+      const building = City.blds.find((b) => b.col === k);
+      const type = building && City.archetype(building);
+      const height = { tower_glass: 1.74, tower_slab: 1.14, mid_stone: 1.04, mid_brick: 0.94 }[type];
+      if (height) {
+        c.roof = k;
+        c.capHeight = height;
+      }
+    }
+    return k;
+  };
+  const cineClimb = (roof) => (u, st, c, dt) => {
+    const p = Player.pos;
+    st.y = st.y == null ? p.y : damp(st.y, p.y, 12, dt);
+    const rise = Cn.ease(clamp((p.y - roof.y1 + 26) / 26, 0, 1));
+    const pos = new V3(p.x + 3 + rise * 1.8, lerp(st.y - 3 + u * 4, p.y + 6, rise), p.z + 14 - rise * 7);
+    const look = new V3(p.x, p.y + 4 - rise * 2.8, p.z - 1.2);
+    return { pos, look, fov: 62 - rise * 13, shake: 0.03, follow: true };
+  };
   const flashStrike = (pos, col = 12576511) => {
     const top = pos.clone().add(new V3(rnd(-3, 3), 90, rnd(-3, 3)));
     FX.bolt(top, pos.clone().add(new V3(0, 0.2, 0)), col, 0.5, 4);
@@ -15943,7 +16561,7 @@
   const crackle = (n = 2, col = 6741503) => {
     const p = Player.pos;
     for (let i = 0; i < n; i++) {
-      const a = new V3(p.x + rnd(-0.4, 0.4), p.y + rnd(0.2, 1.8), p.z + rnd(-0.4, 0.4));
+      const a = new V3(p.x + rnd(-0.4, 0.4), p.y + Cinema.lift + rnd(0.2, 1.8), p.z + rnd(-0.4, 0.4));
       const b = a.clone().add(new V3(rnd(-1.6, 1.6), rnd(-0.6, 1.2), rnd(-1.6, 1.6)));
       FX.bolt(a, b, col, 0.1, 0.5);
     }
@@ -15959,23 +16577,23 @@
     tier: 3,
     stage() {
       const k = CINE_CROWN();
-      return { x: (k.x0 + k.x1) / 2, z: k.z1 - 6, y: k.y1 + 0.1, yaw: 0 };
+      return { x: k.x1 - 5.8, z: k.z1 - 6, y: k.y1 + 0.1, yaw: 0 };
     },
     script(c) {
-      const P = Player, k = CINE_CROWN(), top = k.y1, cx = (k.x0 + k.x1) / 2, cz = (k.z0 + k.z1) / 2;
+      const P = Player, k = cineRoof(c), top = k.y1, cx = (k.x0 + k.x1) / 2, cz = (k.z0 + k.z1) / 2;
       const roof = (x, z) => new V3(cx + x, top, cz + z);
       c.cap(1.2, "Three months in a coma. The Meridian Engine took everything \u2014 and gave something back.", 5);
       c.shot(0, 7.5, Cn.dolly(() => roof(-60, 70).add(new V3(0, 46, 0)), () => roof(-11, 14).add(new V3(0, 2.5, 0)), () => Cn.hp(1.5), { fov0: 72, fov1: 42, shake: 0.03 }));
       c.at(6.3, () => {
-        flashStrike(P.pos.clone());
+        flashStrike(Cn.hp(Cinema.lift));
         P.castT = 1.2;
       });
       c.span(6.3, 12.8, () => {
         P.hum.a.mode = "cast";
         if (Math.random() < 0.7) crackle(2);
-        if (Math.random() < 0.08) FX.bolt(Cn.hp(0.2).add(new V3(0, 90, 0)), Cn.hp(0.2), 12576511, 0.3, 3);
+        if (Math.random() < 0.08) FX.bolt(Cn.hp(0.2 + Cinema.lift).add(new V3(0, 90, 0)), Cn.hp(0.2 + Cinema.lift), 12576511, 0.3, 3);
       });
-      c.shot(7.5, 13, Cn.orbit(() => Cn.hp(0), 4.4, 2.8, 0.4, 1.7, 0.3, 1.9, { lh: 1.45, fov0: 38, fov1: 30, shake: 0.04 }));
+      c.shot(7.5, 13, Cn.orbit(() => Cn.hp(0), 5.2, 3.9, 1.86, 1.18, 0.76, 2.14, { lh: 1.19, fov0: 42, fov1: 38, shake: 0.024 }));
       c.at(9.8, () => {
         FX.flashScreen(0.5);
         Snd.sfx("thunder", 0.7);
@@ -16001,7 +16619,7 @@
       c.shot(16.2, 21.5, (u, st, cc, dt) => {
         const p = P.pos;
         st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 14, dt);
-        return { pos: new V3(p.x - 11 + u * 7, st.y + 4, p.z + 22 - u * 6), look: new V3(p.x, p.y - 1, p.z), fov: 62 + u * 14, shake: 0.05 };
+        return { pos: new V3(p.x - 11 + u * 7, st.y + 4, p.z + 22 - u * 6), look: new V3(p.x, Math.max(p.y - 1, groundHeight(p.x, p.z) + 1.14), p.z), follow: true, fov: 62 + u * 14, shake: 0.05 };
       });
       c.cap(17.3, "Fall. Don\u2019t think. Run.", 2.8, "YOU", "#fff");
       c.shot(21.5, 28, Cn.rel(8, 2.4, 1.8, { fov: 66, lag: 11 }));
@@ -16053,7 +16671,7 @@
       });
       c.cap(0.8, "Mach 1 is seven hundred and sixty-seven miles an hour.", 3.2);
       c.cap(4.5, "The city doesn\u2019t slow down. It just\u2026 falls behind.", 3.4, "YOU", "#fff");
-      c.shot(0, 3.2, Cn.dolly(() => P.pos.clone().add(new V3(1.6, 0.35, -5.5)), () => P.pos.clone().add(new V3(-0.5, 0.5, -3.2)), () => Cn.hp(1.15), { fov0: 38, fov1: 34 }));
+      c.shot(0, 3.2, Cn.dolly(() => P.pos.clone().add(new V3(2.5, 0.68, 5.6)), () => P.pos.clone().add(new V3(1.23, 1.28, 3.75)), () => Cn.hp(1.18), { fov0: 39, fov1: 34 }));
       c.shot(3.2, 8, Cn.rel(6.5, 0.7, 1.5, { fov0: 58, fov1: 70, lag: 8 }));
       c.shot(8, 12.5, Cn.rel(0, 8, 1.8, { fov0: 62, fov1: 72, lag: 12, ahead: 2 }));
       c.shot(12.5, 17, Cn.rel(-13, 1.6, 1.1, { fov0: 72, fov1: 80, lag: 18, ahead: 0, lh: 1.3, shake: 0.06 }));
@@ -16076,10 +16694,10 @@
     clearTraffic: 100,
     stage() {
       const t = CINE_TOWER();
-      return { x: t.x, z: t.z + t.d / 2 + 62, yaw: 0 };
+      return { x: CINE_CROWN().x1 - 5.8, z: t.z + t.d / 2 + 62, yaw: 0 };
     },
     script(c) {
-      const P = Player, t = CINE_TOWER(), k = CINE_CROWN(), topY = k.y1;
+      const P = Player, t = CINE_TOWER(), k = cineRoof(c), topY = k.y1;
       c.cap(0.6, "Gravity is a suggestion. Momentum is the rule.", 3.2);
       const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
       const js = {};
@@ -16113,23 +16731,19 @@
           c.key("sprint");
         }
       });
-      c.shot(0, 2.1, Cn.dolly(() => P.pos.clone().add(new V3(-2.4, 0.4, -4)), () => P.pos.clone().add(new V3(-1.4, 0.5, -2.6)), () => Cn.hp(1.1), { fov: 40 }));
-      c.shot(2.1, 6.3, (u, st, cc, dt) => {
+      c.shot(0, 2.1, Cn.dolly(() => P.pos.clone().add(new V3(-2.4, 0.62, 5)), () => P.pos.clone().add(new V3(-1.5, 0.94, 3.6)), () => Cn.hp(1.15), { fov: 42 }));
+      c.shot(2.1, 6.3, (u) => {
         const p = P.pos;
-        return { pos: new V3(p.x - 16, p.y + 1.5 + u * 3, p.z + 6), look: new V3(p.x, p.y + 3, p.z - 2), fov: 58 + u * 8, shake: 0.04 };
+        return { pos: new V3(p.x - 4.3 - u * 1.2, p.y + 0.9 + u * 1.4, p.z + 5.3), look: new V3(p.x, p.y + 1.75, p.z + 0.68), fov: 41 + u * 6, roll: -0.08, shake: 0.025 };
       });
-      c.shot(6.3, 9.5, (u, st, cc, dt) => {
-        const p = P.pos;
-        st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 10, dt);
-        return { pos: new V3(p.x + 3, st.y - 4 + u * 5, p.z + 15), look: new V3(p.x, p.y + 5, p.z - 2), fov: 66, shake: 0.05 };
-      });
+      c.shot(6.3, 9.5, cineClimb(k));
       c.cap(3.4, "Every window is a handhold at this speed.", 3.2, "YOU", "#fff");
       c.cap(7, "Higher.", 1.6, "YOU", "#fff");
       c.shot(9.5, 11.6, Cn.rel(9, 4, 2.4, { fov: 62, lag: 7, ahead: 5 }));
       c.shot(11.6, 18, (u, st, cc, dt) => {
         const p = P.pos;
         st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 14, dt);
-        return { pos: new V3(p.x - 10 + u * 6, st.y + 5, p.z + 26), look: new V3(p.x, p.y - 1, p.z), fov: 66 + u * 10, shake: 0.05 };
+        return { pos: new V3(p.x - 10 + u * 6, st.y + 5, p.z + 26), look: new V3(p.x, Math.max(p.y - 1, groundHeight(p.x, p.z) + 1.14), p.z), follow: true, fov: 66 + u * 10, shake: 0.05 };
       });
       c.cap(12.4, "And down is just another direction.", 3.2, "YOU", "#fff");
       c.shot(18, 27, Cn.rel(8, 2.5, 1.6, { fov: 68, lag: 12 }));
@@ -16168,8 +16782,8 @@
           c.key("brake");
         }
       });
-      c.shot(0, 3, Cn.dolly(() => P.pos.clone().add(new V3(-4, 1.2, 5)), () => P.pos.clone().add(new V3(8, 1.6, 3)), () => Cn.hp(1.2), { fov: 48 }));
-      c.shot(3, 6.5, Cn.rel(0, 11, 0.9, { fov: 62, lag: 8, ahead: 1 }));
+      c.shot(0, 3, Cn.dolly(() => P.pos.clone().add(new V3(3, 3.3, 7)), () => P.pos.clone().add(new V3(4, 1.2, 4)), () => Cn.hp(1.1), { fov: 48 }));
+      c.shot(3, 6.5, Cn.rel(0, 6.8, 1.15, { fov: 46, lag: 17, ahead: 1.25, roll: -0.035 }));
       c.shot(6.5, 9.2, Cn.rel(8, 1.5, 0.7, { fov0: 62, fov1: 76, lag: 10 }));
       c.shot(9.2, 11.8, Cn.rel(-10, -2, 0.5, { fov: 70, lag: 12, ahead: 0, shake: 0.03 }));
       c.shot(11.8, 14, Cn.rel(14, 6, 26, { fov: 60, lag: 6, ahead: 8, lh: 0 }));
@@ -16219,8 +16833,11 @@
         }
       });
       c.shot(0, 1.8, Cn.dolly(() => P.pos.clone().add(new V3(2.2, 0.5, 4.4)), () => P.pos.clone().add(new V3(1.4, 0.7, 3.2)), () => Cn.hp(1.1), { fov: 40 }));
-      c.shot(1.8, 4.3, Cn.pan(() => new V3(t.x + 24, 2.6, t.z + t.d / 2 + 26), { fov: 52, rate: 10 }));
-      c.shot(4.3, 6.4, Cn.fixed(() => new V3(t.x + 7, 1.7, t.z - t.d / 2 - 10), () => new V3(t.x, 2.2, t.z - t.d / 2), { fov: 46 }));
+      c.shot(1.8, 3.45, Cn.rel(5.4, 3.5, 1.86, { fov: 49, lag: 17, ahead: 2 }));
+      c.shot(3.45, 6.4, (u) => {
+        const p = P.pos;
+        return { pos: new V3(p.x + 4.7, p.y + 1.39, p.z - 0.5), look: new V3(p.x, p.y + 1.08, p.z - 1.12), fov: 45, roll: -0.05 * Math.sin(Math.PI * u) };
+      });
       c.shot(6.4, 8.8, Cn.rel(7, 2.4, 1.6, { fov: 62, lag: 8 }));
       c.shot(8.8, 13, Cn.orbit(() => Cn.hp(0), 6, 8, 1.2, 3, 0.5, 2.6, { fov: 50 }));
       c.shot(13, 22, Cn.orbit(() => Cn.hp(0), 9, 12, 2, 5, 2.6, 4.6, { fov: 52 }));
@@ -16252,8 +16869,8 @@
         P.hum.a.mode = "idle";
       });
       c.cap(0.8, "Five armed men. One storm.", 3);
-      c.shot(0, 4.5, Cn.dolly(() => new V3(PLAZA.x - 38, 10, PLAZA.z - 40), () => new V3(PLAZA.x - 14, 3, PLAZA.z - 31), () => new V3(PLAZA.x, 1.6, PLAZA.z + 4), { fov0: 62, fov1: 42 }));
-      c.shot(4.5, 10, Cn.rel(2.4, 1.1, 1.7, { fov: 46, lag: 14, ahead: 12, lh: 1.5 }));
+      c.shot(0, 4.5, Cn.dolly(() => new V3(PLAZA.x - 20, 10, PLAZA.z - 26), () => new V3(PLAZA.x - 9, 3, PLAZA.z - 23), () => new V3(PLAZA.x, 1.45, PLAZA.z + 4), { fov0: 58, fov1: 43 }));
+      c.shot(4.5, 10, Cn.rel(5.8, 2.35, 3.8, { fov: 48, lag: 14, ahead: 1.5, lh: 1.49 }));
       c.bolt(5, () => F[0]);
       c.bolt(6.4, () => F[1]);
       c.bolt(7.8, () => F[2]);
@@ -16308,7 +16925,7 @@
       const P = Player;
       ring(9, PLAZA.x, PLAZA.z + 4, 22, 0, TAU).forEach((s, i) => c.foe(i % 3 === 0 ? "merc" : "thug", s[0], s[1], { aware: i > 4 }));
       c.cap(0.8, "Nine against one. Fine \u2014 I brought the wind.", 3.4, "YOU", "#fff");
-      c.shot(0, 5, Cn.orbit(() => Cn.hp(0), 12, 8, 2.4, 1.6, 0.4, 2, { fov0: 62, fov1: 46, lh: 1.5 }));
+      c.shot(0, 5, Cn.orbit(() => Cn.hp(0), 8.7, 5.7, 2.3, 1.25, 0.4, 2, { fov0: 52, fov1: 41, lh: 1.16 }));
       c.at(2, () => {
         for (const e of c.foes) {
           e.aware = true;
@@ -16363,13 +16980,13 @@
       const P = Player;
       ring(8, PLAZA.x, PLAZA.z + 6, 20, 0.3, TAU).forEach((s, i) => c.foe(i % 4 === 0 ? "shield" : i % 2 ? "thug" : "gangster", s[0], s[1], { aware: true }));
       c.cap(0.8, "They can\u2019t shoot what they can\u2019t pick out.", 3.4, "YOU", "#fff");
-      c.shot(0, 5, Cn.orbit(() => Cn.hp(0), 9, 6, 2.2, 1.4, 4.2, 5.8, { fov0: 58, fov1: 44, lh: 1.5 }));
+      c.shot(0, 5, Cn.orbit(() => Cn.hp(0), 7.5, 5.9, 2.1, 1.5, 4.2, 5.8, { fov0: 50, fov1: 42, lh: 1.16 }));
       c.at(3.4, () => {
         Cam.yaw = Math.PI;
         P.castT = 0.6;
         P.makeClones(P.stats());
       });
-      c.shot(5, 12, Cn.fixed(() => new V3(PLAZA.x + 24, 9, PLAZA.z - 20), () => new V3(PLAZA.x, 1.6, PLAZA.z + 2), { fov: 52 }));
+      c.shot(5, 12, Cn.orbit(() => Cn.hp(0), 9, 14, 3, 4.5, 5.8, 7.1, { fov: 56, lh: 1.3 }));
       c.at(12.5, () => {
         Cam.yaw = Math.PI;
         P.makeClones(P.stats());
@@ -16417,8 +17034,8 @@
           c.key("brake");
         }
       });
-      c.shot(0, 4, Cn.orbit(() => new V3(PLAZA.x, 0, PLAZA.z), 62, 56, 22, 18, 0.2, 1.5, { fov: 55, lh: 2, ease: false }));
-      c.shot(4, 8.7, Cn.rel(7, 2.8, 2, { fov: 62, lag: 7 }));
+      c.shot(0, 4, Cn.orbit(() => Cn.hp(0), 13, 9, 6, 2, 0.25, 1.6, { fov: 52, lh: 1.28, ease: false }));
+      c.shot(4, 8.7, Cn.rel(5.8, 3.1, 1.48, { fov: 48, lag: 15, ahead: 1.2 }));
       c.shot(8.7, 12.8, Cn.orbit(() => Cn.hp(0), 5, 9, 1.8, 4, 0.5, 3.2, { fov0: 44, fov1: 60, lh: 1.4, shake: 0.03 }));
       c.shot(12.8, 26, Cn.orbit(() => Cn.hp(0), 9, 14, 3, 7, 3.2, 5.4, { fov: 52 }));
       c.cap(9.4, "Rewind.", 1.8, "YOU", "#fff");
@@ -16454,7 +17071,7 @@
         return b;
       };
       c.cap(0.8, "Muzzle flash. Now.", 2.4, "YOU", "#fff");
-      c.shot(0, 6, Cn.rel(2.2, 1, 1.6, { fov: 50, lag: 14, ahead: 12, lh: 1.5 }));
+      c.shot(0, 6, Cn.rel(4.8, 1.64, 1.54, { fov0: 48, fov1: 39, lag: 14, ahead: 0.9, lh: 1.09 }));
       c.at(3.2, () => P.setVision(true));
       c.shot(6, 13, (u, st, cc, dt) => {
         const q = proj();
@@ -16506,7 +17123,7 @@
       });
       const cuts = [
         [Cn.orbit(() => Cn.hp(0), 9, 6, 2.6, 1.8, 0.2, 1.6, { fov: 52, lh: 1.4 }), 0, 5],
-        [Cn.rel(6, 2.2, 2, { fov: 58, lag: 6 }), 5, 10],
+        [Cn.rel(4.9, 2.6, 1.75, { fov: 51, lag: 10, ahead: 1.6 }), 5, 10],
         [Cn.two(() => {
           const e = c.nearest();
           return e ? e.pos : null;
@@ -16548,8 +17165,8 @@
       const B = () => e;
       const bp = () => new V3(e.pos.x, e.pos.y, e.pos.z);
       c.cap(0.6, o.line1, 4, o.name, o.col);
-      c.shot(0, 3.5, Cn.dolly(() => bp().add(new V3(5, 0.5, 11)), () => bp().add(new V3(1.6, 1.2, 6.5)), () => bp().add(new V3(0, 2.2, 0)), { fov0: 42, fov1: 34 }));
-      c.shot(3.5, 6.5, Cn.orbit(() => bp(), 7, 7, 1, 2.6, 0.4, 2.2, { lh: 2.4, fov: 40 }));
+      c.shot(0, 3.5, Cn.dolly(() => bp().add(new V3(4, 0.82, 8.7)), () => bp().add(new V3(1.9, 1.29, 5.6)), () => bp().add(new V3(0, 1.09 * e.def.scale, 0)), { fov0: 43, fov1: 36 }));
+      c.shot(3.5, 6.5, Cn.orbit(() => bp(), 6, 5.4, 1.12, 1.9, 0.4, 2.2, { lh: 1.06 * e.def.scale, fov: 41 }));
       c.at(7, () => {
         e.still = false;
         e.state = "approach";
@@ -16640,7 +17257,7 @@
         if (st.hit) c.key("brake");
       });
       c.shot(0, 3.4, Cn.dolly(() => new V3(110, 1.6, Z + 14), () => new V3(118, 2.2, Z + 8), () => new V3(121, 1.5, Z + 40), { fov0: 40, fov1: 28 }));
-      c.shot(3.4, 5.2, Cn.pan(() => new V3(98, 2.4, Z + 8), { fov: 50, lh: 1.3, rate: 14 }));
+      c.shot(3.4, 5.2, Cn.dolly(() => P.pos.clone().add(new V3(-5, 1.7, -2.1)), () => P.pos.clone().add(new V3(-3.7, 1.24, -0.6)), () => Cn.hp(1.2), { fov0: 45, fov1: 36 }));
       c.shot(5.2, 8.6, Cn.orbit(() => new V3(121, 0, Z), 12, 9, 2, 2.6, 1.6, 3.4, { fov: 50, lh: 1.4 }));
       c.shot(8.6, 17, Cn.orbit(() => Cn.hp(0), 7, 9, 1.4, 3.2, 3.2, 5.2, { fov: 52 }));
       c.cap(9, "Everyone alright? Good. Maybe walk the other way.", 3.6, "YOU", "#fff");
@@ -16685,7 +17302,7 @@
           if (d < 70 && d > 8 && P.speed > 25) c.key("brake");
         }
       });
-      c.shot(0, 2.4, Cn.dolly(() => P.pos.clone().add(new V3(1.8, 0.45, 4.6)), () => P.pos.clone().add(new V3(1.2, 0.55, 3.2)), () => Cn.hp(1.1), { fov: 40 }));
+      c.shot(0, 2.4, Cn.dolly(() => P.pos.clone().add(new V3(2.3, 0.78, 5.1)), () => P.pos.clone().add(new V3(1.32, 1.09, 4.1)), () => Cn.hp(1.12), { fov: 42 }));
       c.shot(2.4, 7, Cn.rel(8, 1.5, 1.7, { fov0: 58, fov1: 72, lag: 8 }));
       c.shot(7, 11, Cn.pan(() => new V3(105, 3, 70), { fov: 44, lh: 1.2, rate: 8 }));
       c.shot(11, 15, Cn.rel(0, 8, 1.2, { fov: 66, lag: 10, ahead: 3 }));
@@ -16707,10 +17324,10 @@
     clearTraffic: 140,
     stage() {
       const t = CINE_TOWER();
-      return { x: t.x, z: t.z + t.d / 2 + 170, yaw: 0 };
+      return { x: CINE_CROWN().x1 - 5.8, z: t.z + t.d / 2 + 170, yaw: 0 };
     },
     script(c) {
-      const P = Player, t = CINE_TOWER(), k = CINE_CROWN(), topY = k.y1, js = {};
+      const P = Player, t = CINE_TOWER(), k = cineRoof(c), topY = k.y1, js = {};
       const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
       c.cap(0.8, "Three months in a coma. Three more learning to stand.", 3.4, "YOU", "#fff");
       c.cap(4.6, "Now I outrun the sound of my own name.", 3.2, "YOU", "#fff");
@@ -16744,17 +17361,13 @@
           c.key("sprint");
         }
       });
-      c.shot(0, 2.6, Cn.dolly(() => P.pos.clone().add(new V3(2.2, 0.6, 5)), () => P.pos.clone().add(new V3(1.2, 1.4, 3)), () => Cn.hp(1.2), { fov: 38 }));
+      c.shot(0, 2.6, Cn.dolly(() => P.pos.clone().add(new V3(2.3, 0.95, 5.3)), () => P.pos.clone().add(new V3(1.4, 1.3, 3.7)), () => Cn.hp(1.18), { fov: 40 }));
       c.shot(2.6, 6, Cn.rel(9, 2, 2.2, { fov0: 60, fov1: 80, lag: 8, shake: 0.03 }));
-      c.shot(6, 11, (u, st, cc, dt) => {
-        const p = P.pos;
-        st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 10, dt);
-        return { pos: new V3(p.x + 5, st.y - 3 + u * 4, p.z + 16), look: new V3(p.x, p.y + 5, p.z - 2), fov: 68, shake: 0.05 };
-      });
+      c.shot(6, 11, cineClimb(k));
       c.shot(11, 19, (u, st, cc, dt) => {
         const p = P.pos;
         st.y = st.y === void 0 ? p.y : damp(st.y, p.y, 14, dt);
-        return { pos: new V3(p.x - 12 + u * 8, st.y + 6, p.z + 28), look: new V3(p.x, p.y - 1, p.z), fov: 64 + u * 10, shake: 0.05 };
+        return { pos: new V3(p.x - 12 + u * 8, st.y + 6, p.z + 28), look: new V3(p.x, Math.max(p.y - 1, groundHeight(p.x, p.z) + 1.14), p.z), follow: true, fov: 64 + u * 10, shake: 0.05 };
       });
       c.shot(19, 28, Cn.rel(8, 2.5, 1.6, { fov: 70, lag: 12 }));
       c.shot(28, 34, Cn.rel(-12, 2.4, 1.3, { fov: 76, lag: 14 }));
@@ -16958,6 +17571,28 @@ F3 hides this`;
     if (parent) parent.appendChild(e);
     return e;
   };
+  const UI_GLYPHS = {
+    play: "M6 3L20 12 6 21Z",
+    new: "M12 4V20M4 12H20",
+    cont: "M5 5L12 12 5 19M13 5L20 12 13 19",
+    load: "M3 6V20H20V8H11L9 5H3ZM4 12H19",
+    custom: "M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21V18Q4 14 12 14T20 18V21Z",
+    cine: "M3 5H21V19H3ZM3 10H21M9 5L6 10M15 5L12 10M21 5L18 10",
+    settings: "M3 6H7M11 6H21M3 12H14M18 12H21M3 18H6M10 18H21M8 4H10V8H8ZM15 10H17V14H15ZM7 16H9V20H7Z",
+    controls: "M7 6H17Q20 6 21 13L22 17Q22 21 18 18L15 15H9L6 18Q2 21 2 17L3 13Q4 6 7 6ZM6 11H10M8 9V13M15 12H15.2M18 10H18.2",
+    credits: "M12 3L15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z",
+    update: "M12 3V15M7 10L12 15 17 10M4 16V20H20V16",
+    quit: "M12 2V11M7 5A9 9 0 1 0 17 5",
+    skills: "M9 3H15V9H9ZM12 9V12M5 15V12H19V15M2 15H8V21H2ZM16 15H22V21H16Z",
+    journal: "M5 3H20V21H5ZM3 7H7M3 12H7M3 17H7M11 8H16M11 12H16",
+    map: "M3 6L9 3 15 6 21 3V18L15 21 9 18 3 21ZM9 4V18M15 6V20",
+    save: "M3 3H17L21 7V21H3ZM8 3V9H16V3M8 21V14H16V21",
+    suit: "M3 5L9 3Q12 9 15 3L21 5V12L18 11V21H6V11L3 12Z"
+  };
+  function uiAction(id, title, disabled = false) {
+    const path = UI_GLYPHS[id === "resume" ? "play" : id];
+    return `<button data-a="${id}" ${disabled ? "disabled" : ""}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${title}</button>`;
+  }
   const UI = {
     root: null,
     hud: null,
@@ -16984,7 +17619,7 @@ F3 hides this`;
       <div class="hp-box"><div class="nameline"><b id="h-name">VELOCITY</b><span id="h-lvl">LV 1</span></div>
         <div class="bar hp"><i id="h-hp"></i><em class="bl">HEALTH</em><em id="h-hpt"></em></div><div class="bar en"><i id="h-en"></i><em class="bl">ENERGY</em></div><div class="bar xp"><i id="h-xp"></i><em class="bl">XP</em></div>
         <div class="tierline" id="h-tier"></div></div>
-      <div class="mm-box"><canvas id="mm" width="220" height="220"></canvas><div class="zone" id="h-zone"></div><div class="clock" id="h-clock"></div></div>
+      <div class="mm-box"><canvas id="mm" width="440" height="440"></canvas><div class="mm-info"><div class="zone" id="h-zone"></div><div class="clock" id="h-clock"></div></div></div>
       <div class="obj" id="h-obj"><div class="ot" id="h-ot"></div><div class="od" id="h-od"></div></div>
       <div class="spd"><div class="sv" id="h-sv">0</div><div class="su" id="h-su">MPH</div><div class="sth"><i id="h-th"></i></div></div>
       <div class="abil" id="h-abil"></div><div class="prompt hidden" id="h-prompt"></div><div class="feed" id="h-feed"></div>
@@ -17002,6 +17637,7 @@ F3 hides this`;
       this.ov = el("div", "overlay hidden", "", R);
       this.menuEl = el("div", "menu hidden", "", R);
       for (const id of ["h-name", "h-lvl", "h-hp", "h-hpt", "h-en", "h-xp", "h-tier", "h-zone", "h-clock", "h-ot", "h-od", "h-sv", "h-su", "h-th", "h-abil", "h-prompt", "h-feed", "h-boss", "h-bn", "h-bhp", "h-bph", "h-timer", "h-rep", "h-xh"]) this.el[id] = $("#" + id);
+      this.setupCues();
       this.mm = $("#mm").getContext("2d");
       this.buildMapImage();
       this.buildAbilBar();
@@ -17129,6 +17765,66 @@ F3 hides this`;
     clickToPlay(on) {
       this.click.classList.toggle("hidden", !on || /^(menu|creator)$/.test(G.state));
     },
+    // Project an existing melee target. This cue never acquires a gameplay lock,
+    // changes aim, spends an attack or exposes foes through walls.
+    setupCues() {
+      this.projected = new V3();
+      this.cueRay = new V3();
+      this.cueTimer = 0;
+      this.target = el("div", "lock-cue hidden", "<i></i><b></b>", this.hud);
+      this.alerts = Array.from({ length: 8 }, () => el("div", "wind-cue hidden", "<b>!</b>", this.hud));
+      this.hpPlate = this.hud.querySelector(".hp-box");
+    },
+    projectCue(e, height, node) {
+      const p = this.projected.copy(e.pos);
+      p.y += height * (e.def.scale || 1);
+      const c = G.camera.position, ray = this.cueRay.subVectors(p, c), len = ray.length();
+      if (len < 0.2 || len > 43) return false;
+      p.project(G.camera);
+      if (p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.94 || Math.abs(p.y) > 0.9) return false;
+      ray.multiplyScalar(1 / len);
+      if (Col.ray(c.x, c.y, c.z, ray.x, ray.y, ray.z, len - 0.3) >= 0) return false;
+      node.style.left = 50 + 50 * p.x + "%";
+      node.style.top = 50 - 50 * p.y + "%";
+      node.classList.remove("hidden");
+      return true;
+    },
+    updateCues(dt) {
+      const active = G.state === "play" && !Cam.override && !Cam.lookOverride;
+      const combat = active && G.enemies.length;
+      let target = false, count = 0;
+      this.hpPlate.classList.toggle("hurt", !!(active && Settings.flashing && !Settings.reduceFx && G.hurtFlash > 0.6));
+      if (combat) {
+        G.camera.updateMatrixWorld();
+        this.cueTimer -= dt;
+        if (this.cueTimer <= 0) {
+          this.focusFoe = Player.hero ? Player.nearestFoe(14, 0.2) : null;
+          this.cueTimer = 0.06;
+        }
+        const f = this.focusFoe;
+        if (f && f.aware && !f.ko && !f.removed && f.mesh.visible && this.projectCue(f, 1.18, this.target)) {
+          target = true;
+          this.target.style.setProperty("--health", clamp(f.hp / f.maxHp, 0, 1));
+          this.target.classList.toggle("hit", !!(Settings.flashing && !Settings.reduceFx && f.flash > 0));
+        }
+        for (let i = 0; i < G.enemies.length && count < this.alerts.length; i++) {
+          const e = G.enemies[i];
+          if (e.ko || e.removed || !e.mesh.visible || e.state !== "windup" || e.stun > 0) continue;
+          const a = this.alerts[count];
+          if (!this.projectCue(e, 2.22, a)) continue;
+          const phase = Settings.reduceFx ? 1 : clamp(e.t / (e.windT || 0.5), 0, 1);
+          a.style.setProperty("--wind", Math.round(phase * 360) + "deg");
+          count++;
+        }
+      } else {
+        this.focusFoe = null;
+        this.cueTimer = 0;
+      }
+      for (let i = count; i < (this.shownAlerts || 0); i++) this.alerts[i].classList.add("hidden");
+      this.shownAlerts = count;
+      this.target.classList.toggle("hidden", !target);
+      this.el["h-xh"].classList.toggle("hidden", !active || target);
+    },
     // ---------------- HUD update ----------------
     update(dt) {
       if (this.zoneT > 0) this.zoneT -= dt;
@@ -17152,7 +17848,7 @@ F3 hides this`;
       const hr = World.hour, hh = Math.floor(hr), mm = Math.floor(hr % 1 * 60);
       E["h-clock"].textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") + " \xB7 " + (World.weather > 0.6 ? "STORM" : World.weather > 0.25 ? "RAIN" : "CLEAR");
       E["h-zone"].textContent = this.zoneName || this.currentZone();
-      E["h-xh"].classList.toggle("hidden", !(G.state === "play" && !Cam.override && !Cam.lookOverride));
+      this.updateCues(dt);
       this.abilTick();
       this.minimap();
       if (G.state === "play" && this.lastPrompt && G.state !== "play") this.prompt(null);
@@ -17195,160 +17891,264 @@ F3 hides this`;
     },
     // ---------------- minimap / map ----------------
     buildMapImage() {
-      const S2 = 640, c = document.createElement("canvas");
+      const S2 = 1024, W = 2900, k = S2 / W;
+      const c = document.createElement("canvas");
       c.width = c.height = S2;
       const g = c.getContext("2d");
-      const W = 2900;
-      const k = S2 / W;
-      const img = g.createImageData(S2, S2);
-      const col = { downtown: [60, 70, 96], old: [92, 74, 62], industrial: [70, 68, 62], harbor: [58, 74, 88], heights: [84, 92, 78], park: [40, 74, 46], horizon: [50, 78, 100], water: [18, 40, 70] };
-      for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
-        const wx = x / k - W / 2, wz = y / k - W / 2;
-        let rgb;
-        const bi = bidx(wx), bj = bidx(wz);
-        const inRoad = Math.abs((wx % 120 + 120) % 120 - 60) > 60 - 12 || Math.abs((wz % 120 + 120) % 120 - 60) > 60 - 12;
-        if (waterAt(wx, wz) && !onBridge(wx, wz)) rgb = col.water;
-        else {
-          const d = districtOf(bi, bj);
-          rgb = col[d] || col.downtown;
-          if (wx > PARK_RECT.x0 && wx < PARK_RECT.x1 && wz > PARK_RECT.z0 && wz < PARK_RECT.z1) rgb = col.park;
-        }
-        let m = inRoad && rgb !== col.water ? 1.9 : 1;
-        const i = (y * S2 + x) * 4;
-        img.data[i] = Math.min(255, rgb[0] * m * 0.9);
-        img.data[i + 1] = Math.min(255, rgb[1] * m * 0.9);
-        img.data[i + 2] = Math.min(255, rgb[2] * m * 0.9);
-        img.data[i + 3] = 255;
+      g.translate(S2 / 2, S2 / 2);
+      g.scale(k, k);
+      g.fillStyle = "#137d9d";
+      g.fillRect(-W / 2, -W / 2, W, W);
+      const tones = { downtown: "#20334e", old: "#3e4057", harbor: "#2c4560", heights: "#2c5450", horizon: "#2b425e", industrial: "#514558" };
+      for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
+        const x = bc(i), z = bc(j), zone = districtOf(i, j);
+        if (zone === "water") continue;
+        g.fillStyle = "#8daac2";
+        g.fillRect(x - 60, z - 60, BS + 0.5, BS + 0.5);
+        g.fillStyle = "#455f79";
+        g.fillRect(x - 51, z - 51, 102, 102);
+        g.fillStyle = tones[zone] || "#216553";
+        g.fillRect(x - 48, z - 48, 96, 96);
       }
-      g.putImageData(img, 0, 0);
+      g.fillStyle = "#137d9d";
+      g.fillRect(RIVER.x0, -HALFW, RIVER.x1 - RIVER.x0, HALFW * 2);
+      g.strokeStyle = "#55c7db";
+      g.lineWidth = 3;
+      for (const x of [RIVER.x0, RIVER.x1]) {
+        g.beginPath();
+        g.moveTo(x, -HALFW);
+        g.lineTo(x, x === RIVER.x0 ? 1200 : 360);
+        g.stroke();
+      }
+      for (const z of BRIDGE_Z) {
+        g.fillStyle = "#21364a";
+        g.fillRect(840, z - 16, 120, 32);
+        g.fillStyle = "#ffe3a4";
+        g.fillRect(840, z - 10, 120, 20);
+      }
+      const r = PARK_RECT;
+      g.fillStyle = "#23795e";
+      g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
+      for (const field of City.tf || []) for (const trees of field.cells.values()) {
+        for (let i = 0; i < trees.length; i += 6) {
+          const x = trees[i], z = trees[i + 2];
+          if (x <= r.x0 || x >= r.x1 || z <= r.z0 || z >= r.z1) continue;
+          g.fillStyle = trees[i + 3] > 1 ? "#175944" : "#358c63";
+          g.beginPath();
+          g.arc(x, z, 6 + trees[i + 3] * 2, 0, TAU);
+          g.fill();
+        }
+      }
+      g.lineWidth = 5;
+      g.strokeStyle = "#68b88c";
+      g.strokeRect(r.x0 + 21, r.z0 + 21, r.x1 - r.x0 - 42, r.z1 - r.z0 - 42);
+      g.beginPath();
+      g.moveTo(r.x0, r.z1);
+      g.lineTo(r.x1, r.z0);
+      g.moveTo(r.x0, r.z0);
+      g.lineTo(r.x1, r.z1);
+      g.stroke();
+      g.beginPath();
+      g.ellipse(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz, 0, 0, TAU);
+      g.fillStyle = "#137d9d";
+      g.fill();
+      g.strokeStyle = "#6cdfce";
+      g.stroke();
+      for (const b of City.blds) {
+        if (b.y > 14 || b.w < 5 || b.d < 5) continue;
+        const x = b.x - b.w / 2, z = b.z - b.d / 2;
+        g.fillStyle = "#101f36";
+        g.fillRect(x + 2, z + 3, b.w, b.d);
+        g.fillStyle = b.h > 125 ? "#637fa0" : b.h > 58 ? "#526680" : "#455a73";
+        g.fillRect(x, z, b.w, b.d);
+        g.fillStyle = "#88a4bb";
+        g.fillRect(x, z, b.w, 2);
+      }
+      const pl = World.pois.plaza;
+      if (pl) {
+        const x = bc(bidx(pl.pos.x)), z = bc(bidx(pl.pos.z));
+        g.fillStyle = "#445577";
+        g.fillRect(x - 46, z - 46, 92, 92);
+        g.strokeStyle = "#94b7ce";
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(x - 44, z - 44);
+        g.lineTo(x + 44, z + 44);
+        g.moveTo(x - 44, z + 44);
+        g.lineTo(x + 44, z - 44);
+        g.stroke();
+        g.fillStyle = "#34b6cf";
+        g.beginPath();
+        g.arc(x, z, 13, 0, TAU);
+        g.fill();
+        g.stroke();
+      }
+      if (City.railPath) {
+        g.strokeStyle = "#f8be5f";
+        g.lineWidth = 4;
+        g.setLineDash([12, 6]);
+        g.beginPath();
+        for (const p of City.railPath) g.lineTo(p.x, p.z);
+        g.closePath();
+        g.stroke();
+      }
       this.mapImg = c;
       this.mapK = k;
       this.mapW = W;
-    },
-    // chamfered octagon path (replaces the plain circle frame) and the bolt player marker with a view cone
-    octPath(g, cx, cy, r) {
-      g.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = Math.PI / 8 + i * Math.PI / 4;
-        const x = cx + Math.cos(a) * r / Math.cos(Math.PI / 8), y = cy + Math.sin(a) * r / Math.cos(Math.PI / 8);
-        i ? g.lineTo(x, y) : g.moveTo(x, y);
-      }
-      g.closePath();
+      this.scopeCone = this.mm.createLinearGradient(0, 0, 0, -54);
+      this.scopeCone.addColorStop(0, "#ffe181cc");
+      this.scopeCone.addColorStop(1, "#ffe18100");
     },
     playerMark(g, k) {
       g.save();
       g.scale(k, k);
-      const cone = g.createLinearGradient(0, 0, 0, -46);
-      cone.addColorStop(0, "rgba(120,210,255,.55)");
-      cone.addColorStop(1, "rgba(120,210,255,0)");
-      g.fillStyle = cone;
+      g.fillStyle = this.scopeCone;
       g.beginPath();
       g.moveTo(0, 0);
-      g.lineTo(-20, -46);
-      g.lineTo(20, -46);
+      g.lineTo(-27, -54);
+      g.lineTo(27, -54);
       g.closePath();
       g.fill();
-      g.shadowColor = "rgba(90,200,255,.9)";
-      g.shadowBlur = 8;
-      g.fillStyle = "#ffe24a";
-      g.strokeStyle = "#06101c";
-      g.lineWidth = 1.6;
       g.lineJoin = "round";
+      g.strokeStyle = "#06101c";
+      g.lineWidth = 3;
+      g.fillStyle = "#ffdb37";
       g.beginPath();
-      g.moveTo(3, -12);
-      g.lineTo(-6, 1.5);
-      g.lineTo(-1, 1.5);
-      g.lineTo(-3.5, 12);
-      g.lineTo(6.5, -2.5);
-      g.lineTo(1, -2.5);
+      g.moveTo(0, -12);
+      g.lineTo(9, 9);
+      g.lineTo(0, 5);
+      g.lineTo(-9, 9);
       g.closePath();
       g.stroke();
       g.fill();
       g.restore();
     },
+    mapMark(x, z, color, r, shape, icon) {
+      const g = this.mm;
+      let dx = (x - Player.pos.x) * this.scopeScale, dz = (z - Player.pos.z) * this.scopeScale;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 95) {
+        if (shape === "o") return;
+        dx *= 95 / dist;
+        dz *= 95 / dist;
+      }
+      g.fillStyle = g.strokeStyle = color;
+      g.beginPath();
+      if (shape === "d") {
+        g.moveTo(dx, dz - r);
+        g.lineTo(dx + r, dz);
+        g.lineTo(dx, dz + r);
+        g.lineTo(dx - r, dz);
+        g.closePath();
+        g.fill();
+      } else if (shape === "s") {
+        g.rect(dx - r, dz - r, 2 * r, 2 * r);
+        g.fill();
+        g.strokeStyle = "#04131e";
+        g.lineWidth = 1.6;
+        g.stroke();
+      } else if (shape === "o") {
+        g.lineWidth = 2;
+        g.arc(dx, dz, r, 0, TAU);
+        g.stroke();
+        if (icon) {
+          g.save();
+          g.translate(dx, dz);
+          g.rotate(-Cam.yaw);
+          g.font = "900 10px Arial";
+          g.textAlign = "center";
+          g.fillText(icon, 0, 3.4);
+          g.restore();
+        }
+      } else {
+        g.arc(dx, dz, r, 0, TAU);
+        g.fill();
+        g.fillStyle = "#071225";
+        g.beginPath();
+        g.arc(dx, dz, r * 0.42, 0, TAU);
+        g.fill();
+      }
+    },
+    landmarkSymbols: { apartment: "A", nexus: "V", bank: "$", hospital: "+", clock: "\u25F7", horizon: "H", plaza: "\u2605", docks: "\u2693", bridge: "\u2248" },
     minimap() {
-      const g = this.mm, S2 = 220, P = Player, k = 1.15, yaw = Cam.yaw;
-      g.clearRect(0, 0, S2, S2);
+      const g = this.mm, P = Player, yaw = Cam.yaw;
+      g.setTransform(2, 0, 0, 2, 0, 0);
+      g.clearRect(0, 0, 220, 220);
       g.save();
-      this.octPath(g, S2 / 2, S2 / 2, S2 / 2 - 3);
+      g.translate(110, 110);
+      g.beginPath();
+      g.arc(0, 0, 108, 0, TAU);
       g.clip();
-      g.fillStyle = "#05090f";
-      g.fillRect(0, 0, S2, S2);
-      g.translate(S2 / 2, S2 / 2);
+      g.fillStyle = "#0c2036";
+      g.fillRect(-110, -110, 220, 220);
       g.rotate(yaw);
-      const sc = k * this.mapK * 1;
-      const px = (P.pos.x + this.mapW / 2) * this.mapK, pz = (P.pos.z + this.mapW / 2) * this.mapK;
       if (!G.interior) {
+        const sc = this.scopeScale = 0.38;
         g.save();
-        g.scale(k, k);
-        g.drawImage(this.mapImg, -px, -pz);
+        g.scale(sc, sc);
+        g.drawImage(this.mapImg, -this.mapW / 2 - P.pos.x, -this.mapW / 2 - P.pos.z, this.mapW, this.mapW);
         g.restore();
-      }
-      const mark = (g2, x, y, c, r, shape) => {
-        g2.fillStyle = c;
-        g2.strokeStyle = c;
-        g2.beginPath();
-        if (shape === "d") {
-          g2.moveTo(x, y - r * 1.5);
-          g2.lineTo(x + r * 1.5, y);
-          g2.lineTo(x, y + r * 1.5);
-          g2.lineTo(x - r * 1.5, y);
-          g2.closePath();
-          g2.fill();
-        } else if (shape === "s") {
-          g2.rect(x - r, y - r, r * 2, r * 2);
-          g2.fill();
-          g2.strokeStyle = "#000";
-          g2.lineWidth = 1;
-          g2.stroke();
-        } else if (shape === "o") {
-          g2.lineWidth = 1.6;
-          g2.arc(x, y, r, 0, TAU);
-          g2.stroke();
-        } else {
-          g2.arc(x, y, r, 0, TAU);
-          g2.fill();
-          if (shape === "m") {
-            g2.fillStyle = "#000";
-            g2.beginPath();
-            g2.arc(x, y, r * 0.38, 0, TAU);
-            g2.fill();
+        g.shadowColor = "#030b14";
+        g.shadowBlur = 5;
+        for (const key in World.pois) {
+          if (key.startsWith("sub_")) continue;
+          const o = World.pois[key], icon = this.landmarkSymbols[key];
+          this.mapMark(o.pos.x, o.pos.z, "#a9fbff", icon ? 8 : 4, "o", icon);
+        }
+      } else {
+        const room = Interiors.specs[G.interior];
+        if (room) {
+          const w = room.size[0], d = room.size[1], sc = this.scopeScale = 146 / Math.max(w, d);
+          if (this.mapRoom !== G.interior) {
+            this.mapRoom = G.interior;
+            this.mapOrigin = Interiors.origin(G.interior);
           }
-        }
-      };
-      const dot = (x, z, c, r = 3, shape = "c") => {
-        const dx = (x - P.pos.x) * this.mapK * k, dz = (z - P.pos.z) * this.mapK * k;
-        if (dx * dx + dz * dz > 100 * 100) {
-          const a = Math.atan2(dz, dx);
-          mark(g, Math.cos(a) * 98, Math.sin(a) * 98, c, r, shape);
-          return;
-        }
-        mark(g, dx, dz, c, r, shape);
-      };
-      if (!G.interior) {
-        for (const k2 in World.pois) {
-          const o = World.pois[k2];
-          if (k2.startsWith("sub_")) continue;
-          dot(o.pos.x, o.pos.z, "#7ad", 3, "o");
+          g.save();
+          g.scale(sc, sc);
+          g.translate(this.mapOrigin.x - P.pos.x, this.mapOrigin.z - P.pos.z);
+          g.fillStyle = "#304767";
+          g.fillRect(-w / 2, -d / 2, w, d);
+          g.strokeStyle = "#94b5ce";
+          g.lineWidth = 2 / sc;
+          g.strokeRect(-w / 2, -d / 2, w, d);
+          g.fillStyle = "#ffd74a";
+          g.fillRect(room.entry[0] - 1, room.entry[1] - 0.4, 2, 0.8);
+          g.restore();
         }
       }
-      for (const e of G.enemies) if (!e.ko && e.aware) dot(e.pos.x, e.pos.z, "#f33", 3, "d");
-      for (const w of G.waypoints || []) dot(w.pos.x, w.pos.z, w.color || "#ffd23a", 5, "m");
-      if (G.userWP) dot(G.userWP.x, G.userWP.z, "#5f5", 4.5, "s");
-      g.restore();
+      g.shadowColor = "#050b17";
+      g.shadowBlur = 4;
+      for (let i = 0; i < G.enemies.length; i++) {
+        const e = G.enemies[i];
+        if (!e.ko && e.aware) this.mapMark(e.pos.x, e.pos.z, "#ff564c", 5, "d");
+      }
+      if (G.waypoints) for (const w of G.waypoints) this.mapMark(w.pos.x, w.pos.z, w.color || "#ffd23a", 6.5, "m");
+      if (G.userWP) this.mapMark(G.userWP.x, G.userWP.z, "#78ff9e", 5.5, "s");
       g.save();
-      g.translate(S2 / 2, S2 / 2);
-      g.rotate(Cam.fp ? 0 : yaw - P.yaw + Math.PI);
+      g.rotate(Cam.fp ? -yaw : -P.yaw);
       this.playerMark(g, 1);
       g.restore();
-      g.strokeStyle = "rgba(120,200,255,.75)";
-      g.lineWidth = 3;
-      this.octPath(g, S2 / 2, S2 / 2, S2 / 2 - 3);
+      g.shadowBlur = 0;
+      g.strokeStyle = "#d9f6ffc2";
+      g.lineWidth = 1.5;
+      g.beginPath();
+      for (let i = 0; i < 32; i++) {
+        const a = i * TAU / 32, x = Math.sin(a), y = -Math.cos(a), r = i % 8 ? 102 : 98;
+        g.moveTo(r * x, r * y);
+        g.lineTo(106 * x, 106 * y);
+      }
       g.stroke();
-      g.strokeStyle = "rgba(255,255,255,.18)";
-      g.lineWidth = 1;
-      this.octPath(g, S2 / 2, S2 / 2, S2 / 2 - 8);
-      g.stroke();
+      g.translate(0, -94);
+      g.rotate(-yaw);
+      g.fillStyle = "#08172e";
+      g.beginPath();
+      g.arc(0, 0, 10, 0, TAU);
+      g.fill();
+      g.fillStyle = "#fff";
+      g.font = "900 12px Arial";
+      g.textAlign = "center";
+      g.fillText("N", 0, 4);
+      g.restore();
     },
     // ---------------- hotkeys ----------------
     hotkeys() {
@@ -17402,9 +18202,11 @@ F3 hides this`;
       Input.unlock();
       G.state = "paused";
       this.sub = null;
-      const slots = [1, 2, 3];
-      const o = this.panelOpen("paused", `<div class="pbox"><h2>PAUSED</h2><div class="pbtns"><button data-a="resume">Resume</button><button data-a="skills">Skill Tree</button><button data-a="journal">Journal</button><button data-a="map">City Map</button><button data-a="save">Save Game</button><button data-a="load">Load Game</button><button data-a="suit">Costumes</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="quit">Quit to Menu</button></div></div>`, "dark");
-      G.state = "paused";
+      const o = this.panelOpen("paused", `<div class="pbox pause"><h2>PAUSED</h2><div class="pbtns">
+      ${uiAction("resume", "Resume")}${uiAction("skills", "Skill Tree")}${uiAction("journal", "Journal")}${uiAction("map", "City Map")}
+      ${uiAction("save", "Save Game")}${uiAction("load", "Load Game")}${uiAction("suit", "Costumes")}${uiAction("cine", "Cinematics")}
+      ${uiAction("settings", "Settings")}${uiAction("controls", "Controls")}${uiAction("quit", "Quit to Menu")}
+    </div></div>`, "dark");
       o.onclick = (e) => {
         const a = e.target.dataset.a;
         if (!a) return;
@@ -17524,12 +18326,13 @@ F3 hides this`;
       V.x = Player.pos.x;
       V.z = Player.pos.z;
       V.zoom = 1;
-      const toS = (x, z) => [cv.width / 2 + (x - V.x) * this.mapK * V.zoom * 1.9, cv.height / 2 + (z - V.z) * this.mapK * V.zoom * 1.9];
+      const baseScale = 1216 / this.mapW;
+      const toS = (x, z) => [cv.width / 2 + (x - V.x) * baseScale * V.zoom, cv.height / 2 + (z - V.z) * baseScale * V.zoom];
       const draw = () => {
         if (G.state !== "map") return;
         g.fillStyle = "#04080e";
         g.fillRect(0, 0, cv.width, cv.height);
-        const s = this.mapK * V.zoom * 1.9;
+        const s = baseScale * V.zoom;
         const [ox, oz] = toS(-this.mapW / 2, -this.mapW / 2);
         g.imageSmoothingEnabled = true;
         g.drawImage(this.mapImg, ox, oz, this.mapW * s, this.mapW * s);
@@ -17581,7 +18384,7 @@ F3 hides this`;
         const [px, py] = toS(Player.pos.x, Player.pos.z);
         g.save();
         g.translate(px, py);
-        g.rotate(Cam.fp ? -Cam.yaw + Math.PI + Math.PI : -Player.yaw + Math.PI);
+        g.rotate(Cam.fp ? -Cam.yaw : -Player.yaw);
         this.playerMark(g, 1.25);
         g.restore();
         requestAnimationFrame(draw);
@@ -17595,8 +18398,8 @@ F3 hides this`;
       };
       cv.onmousemove = (e) => {
         if (V.drag) {
-          V.x -= (e.clientX - V.lx) / (this.mapK * V.zoom * 1.9);
-          V.z -= (e.clientY - V.ly) / (this.mapK * V.zoom * 1.9);
+          V.x -= (e.clientX - V.lx) / (baseScale * V.zoom);
+          V.z -= (e.clientY - V.ly) / (baseScale * V.zoom);
           V.moved += Math.abs(e.clientX - V.lx) + Math.abs(e.clientY - V.ly);
           V.lx = e.clientX;
           V.ly = e.clientY;
@@ -17605,7 +18408,7 @@ F3 hides this`;
       cv.onmouseup = (e) => {
         V.drag = false;
         if (V.moved < 5) {
-          const s = this.mapK * V.zoom * 1.9;
+          const s = baseScale * V.zoom;
           G.userWP = { x: V.x + (e.clientX - cv.width / 2) / s, z: V.z + (e.clientY - cv.height / 2) / s };
           UI.toast("WAYPOINT SET", "", "info");
         }
@@ -17666,13 +18469,38 @@ F3 hides this`;
     },
     openCostumes() {
       const p = G.prog;
-      const rows = (p.costumes || []).map((c, i) => `<div class="slot" data-i="${i}"><b>${c.name}</b><span>${c.app.c1} / ${c.app.c2}</span></div>`).join("") || "<p>No saved costumes. Design one in the Warehouse Suit Lab.</p>";
-      const o = this.panelOpen(G.state === "menu" ? "menu" : "paused", `<div class="pbox"><h2>COSTUMES</h2>${rows}<button data-a="back">Back</button></div>`, "dark");
+      const o = this.panelOpen(
+        G.state === "menu" ? "menu" : "paused",
+        '<div class="pbox wardrobe"><h2>COSTUMES</h2><div class="suits"></div><button data-a="back">Back</button></div>',
+        "dark"
+      );
+      const list = o.querySelector(".suits"), saved = p.costumes || [];
+      const preview = (app, name, index) => {
+        const slot = el("div", index < 0 ? "worn" : "slot", `
+        <svg viewBox="0 0 72 78" aria-hidden="true">
+          <rect x="24" y="2" width="24" height="13" rx="3" fill="var(--trim)"/>
+          <path fill="var(--cloth)" stroke="#071428" stroke-width="2" d="M16 11H56L70 20V57H57L55 65H17L15 57H2V20Z"/>
+          <path fill="#091834" opacity=".46" d="M16 11L17 65H9ZM56 11L55 65H63Z"/>
+          <path fill="var(--trim)" d="M3 43H14V52H3ZM58 43H69V52H58ZM17 55H55V65H17ZM16 12L29 12 36 19 43 12H56L36 29Z"/>
+          <path fill="var(--badge)" d="M39 21L26 39H34L31 52 46 32H38Z"/>
+          <path fill="#fff" opacity=".3" d="M3 22L17 12H55L69 22 55 17H17Z"/>
+        </svg><div><b></b><small></small></div>`, list);
+        if (index >= 0) slot.dataset.i = index;
+        slot.style.setProperty("--cloth", app.c1);
+        slot.style.setProperty("--trim", app.c2);
+        slot.style.setProperty("--badge", app.emblemCol || "#fff");
+        slot.querySelector("b").textContent = name;
+        slot.querySelector("small").textContent = SUIT_NAMES[app.suit] || SUIT_NAMES[0];
+      };
+      preview(p.app, "Current design", -1);
+      for (let i = 0; i < saved.length; i++) preview(saved[i].app, saved[i].name, i);
+      if (!saved.length) el("p", "", "Save a design in the Warehouse Suit Lab to add it here.", list);
       o.onclick = (e) => {
         const s = e.target.closest(".slot");
         if (s) {
-          Object.assign(p.app, p.costumes[+s.dataset.i].app);
+          Object.assign(p.app, saved[+s.dataset.i].app);
           Player.rebuild();
+          this.openCostumes();
           this.toast("COSTUME APPLIED", "", "good");
         } else if (e.target.dataset.a === "back") this.showPause(true);
       };
@@ -17751,8 +18579,20 @@ F3 hides this`;
       this.closePanels();
       G.state = "menu";
       const has = Prog.latestSlot() >= 0;
+      const boot = $("#boot");
+      if (boot) boot.remove();
       this.menuEl.classList.remove("hidden");
-      this.menuEl.innerHTML = `<div class="logo"><small>A SUPER-SPEED OPEN WORLD</small><h1>VELOCITY</h1><h2>AFTER THE STRIKE</h2></div><div class="mbtns"><button class="play" data-a="play">\u25B6 PLAY GAME</button><button data-a="new">New Game</button><button data-a="cont" ${has ? "" : "disabled"}>Continue</button><button data-a="load">Load Game</button><button data-a="custom">Character Customization</button><button data-a="cine">Cinematics</button><button data-a="settings">Settings</button><button data-a="controls">Controls</button><button data-a="credits">Credits</button><button data-a="update">Check for Updates</button><button data-a="quit">Quit</button></div><div class="mfoot">WASD move \xB7 Shift sprint \xB7 Space jump \xB7 Mouse look \xB7 LMB/RMB attack \xB7 full list under Controls</div>`;
+      this.menuEl.innerHTML = `<div class="title-stack">
+      <h1><svg class="wordmark" role="img" aria-label="Velocity After the Strike"><use href="#velocity-logo"/></svg></h1>
+      <div class="mbtns">
+        ${uiAction("play", "Play Game")}
+        ${uiAction("new", "New Game")}${uiAction("cont", "Continue", !has)}
+        ${uiAction("load", "Load Game")}${uiAction("custom", "Customize")}
+        ${uiAction("cine", "Cinematics")}${uiAction("settings", "Settings")}
+        ${uiAction("controls", "Controls")}${uiAction("credits", "Credits")}
+        ${uiAction("update", "Check for Updates")}${uiAction("quit", "Quit")}
+      </div>
+    </div>`;
       this.menuEl.onclick = (e) => {
         const a = e.target.dataset.a;
         if (!a || e.target.disabled) return;
