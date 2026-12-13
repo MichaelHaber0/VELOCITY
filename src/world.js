@@ -29,7 +29,9 @@ const PARK_RECT = { x0: (8 - 12) * BS + 12, z0: (2 - 12) * BS + 12, x1: (15 - 12
 const LAKE = { x: -60, z: -780, rx: 130, rz: 85 };
 const BRIDGE_Z = [-840, -360, 0, 360];
 const RIVER = { x0: 852, x1: 948 };
-const UNI = { uToy: { value: 1 }, uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
+const UNI = {
+  uMaterialDetail: { get value() { return Settings.quality === 'low' || Game.perfLight ? 0 : 1; } },
+  uToy: { value: 1 }, uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
 
 function heightsMask(x, z) {
   const a = smooth(sat((x - 330) / 120)) * smooth(sat((-1040 - z) / 120));
@@ -222,61 +224,11 @@ const World = {
     const segs = 150, size = 3600; const geo = new T.PlaneGeometry(size, size, segs, segs); geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundHeight(p.getX(i), p.getZ(i))); geo.computeVertexNormals();
     const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0 });
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uWet: UNI.uWet, uTint: UNI.uTint, uRuin: UNI.uRuin, uLake: UNI.uLake, uNight: UNI.uNight, uToy: UNI.uToy });
-      sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-      sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uBlockMap; uniform vec4 uParkRect; uniform vec4 uLake; uniform float uWet,uRuin,uNight,uToy; uniform vec3 uTint;
-      float studSh(vec2 p,float P,float R){ vec2 c=fract(p/P)-0.5; float d=length(c)*P; float aa=1.-smoothstep(0.1,0.35,fwidth(p.x)/P); float disc=1.-smoothstep(R*0.88,R,d); float rim=smoothstep(R*0.55,R*0.95,d)*disc; float ld=dot(normalize(c+vec2(1e-4)),vec2(-0.7,0.7)); float ring=smoothstep(R,R+0.04,d)*(1.-smoothstep(R+0.04,R+0.14,d)); return aa*(disc*0.11+rim*0.42*ld-ring*0.24); }
-      float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}
-      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float gRough=0.92; float gGlow=0.; float gPud=0.;
-      {
-        vec2 p=vWP.xz; vec2 cell=floor(p/120.); vec2 loc=p-cell*120.; float rx=min(loc.x,120.-loc.x), rz=min(loc.y,120.-loc.y);
-        vec2 bi=cell+12.; vec4 bm=texture2D(uBlockMap,(bi+0.5)/32.); vec3 lot=bm.rgb;
-        bool inPark = p.x>uParkRect.x && p.x<uParkRect.z && p.y>uParkRect.y && p.y<uParkRect.w;
-        bool roadX=rx<12.; bool roadZ=rz<12.;
-        float nz=gn(p*0.4)*0.5+gn(p*2.3)*0.3+gn(p*9.)*0.2;
-        vec3 col;
-        if(inPark || vWP.y>1.5 && false){ col=mix(vec3(0.05,0.15,0.045),vec3(0.085,0.2,0.06),nz)*(0.8+nz*0.4); float path=0.;
-          float c1=abs(p.y-(-780.+170.*sin(p.x*0.012)))-2.4; float c2=abs(p.x-(-60.+190.*sin(p.y*0.011)))-2.4; float c3=abs(length(p-vec2(-60.,-780.))-165.)-2.2;
-          path=1.-smoothstep(0.,0.9,min(min(c1,c2),c3)); col=mix(col,vec3(0.55,0.5,0.42)*(0.8+nz*0.3),path);
-          vec2 lq=(p-uLake.xy)/uLake.zw; float lr=length(lq); col=mix(col,vec3(0.6,0.55,0.4),smoothstep(1.25,1.0,lr)*smoothstep(0.9,1.0,lr)); gRough=0.95; }
-        else if(roadX||roadZ){
-          col=vec3(0.07,0.072,0.08)*(0.8+nz*0.5); gRough=0.62;
-          { float grain=gn(p*21.)*0.5+gn(p*53.)*0.5; col*=0.86+grain*0.3;
-            float dcl=roadX&&!roadZ?rx:(roadZ&&!roadX?rz:99.);
-            float wear=exp(-pow((dcl-3.)/1.7,2.))+exp(-pow((dcl-9.)/1.7,2.)); col*=1.-0.16*wear; gRough-=0.14*wear;
-            float pch=smoothstep(0.7,0.74,gn(p*0.11+3.7)); col*=1.-0.05*pch; gRough+=0.06*pch;
-            float crk=1.-smoothstep(0.0,0.012,abs(gn(p*0.55)-0.5)); crk*=smoothstep(0.45,0.75,gn(p*0.05)); col*=1.-0.22*crk;
-            float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.07*oil*step(dcl,10.); gRough-=0.12*oil;
-            float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
-          float ax=rx, az=rz; // distances from centre lines
-          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.56,0.43,0.07); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.45),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.44); }
-          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.56,0.43,0.07); if(az>5.8&&az<6.1) col=mix(col,vec3(0.45),dsh); if(az>11.0&&az<11.35) col=vec3(0.44); }
-          else { // intersection: zebra crossings
-            float zx=step(fract(p.x/1.4),0.55), zz=step(fract(p.y/1.4),0.55);
-            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.46),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.46),zz); gRough=0.7; }
-          if(vWP.y>3.0) col*=0.9;
-        } else {
-          bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.09,0.2,0.075)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
-          if(!sw && bm.a<=0.5){ // lot surface variety, hashed per block
-            float bh=gh(bi*1.37+4.1); vec2 q=p; float fine=gn(p*3.1)*0.5+gn(p*11.)*0.5;
-            if(bh<0.38){ vec2 tc=floor(q/3.5); float tv=gh(tc+bi*7.); vec2 tf=fract(q/3.5); float seam=1.-step(0.035,min(min(tf.x,1.-tf.x),min(tf.y,1.-tf.y))*3.5/1.0); col=vec3(0.27,0.265,0.255)*(0.9+tv*0.16)*(0.92+fine*0.14); col*=1.-0.35*seam; gRough=0.85; }
-            else if(bh<0.7){ col=vec3(0.085,0.088,0.095)*(0.85+fine*0.35); float st=step(fract(q.x/3.0),0.045)*step(fract(q.y/22.),0.45); col=mix(col,vec3(0.34),st*0.8); float oil=smoothstep(0.66,0.76,gn(p*0.2+bi)); col*=1.-0.25*oil; gRough=0.7; }
-            else { col=mix(vec3(0.17,0.14,0.1),vec3(0.22,0.2,0.16),fine)*(0.85+nz*0.3); gRough=0.97; }
-            col=mix(col,col*(lot/max(0.001,dot(lot,vec3(0.333)))),0.18);
-          }
-          if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
-        }
-        if(uToy>0.5 && !(roadX||roadZ)){ float sp=(inPark||bm.a>0.5||rx<15.6||rz<15.6)?0.5:0.8; col*=1.+studSh(p,sp,sp*0.3); col=mix(vec3(dot(col,vec3(0.333))),col,1.25); gRough*=0.7; }
-        // wet / ruin
-        col*=mix(1.,0.78,uWet)*(1.-0.35*gPud*uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08))); gRough=mix(gRough,0.03,gPud*uWet);
-        col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(0.8,0.55,0.5),uRuin*0.8)*uTint;
-        diffuseColor.rgb=col;
-      }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=gRough;');
-    };
-    this.ground = new T.Mesh(geo, mat); this.ground.receiveShadow = true; this.group.add(this.ground);
+    mat.onBeforeCompile = sh => City.streetShader(sh, 'ground');
+    mat.customProgramCacheKey = () => 'street-ground';
+    this.ground = new T.Mesh(geo, mat); this.ground.receiveShadow = true;
+    // Draw the underlying terrain after opaque road tiles and buildings for early depth rejection.
+    this.ground.renderOrder = 1; this.group.add(this.ground);
   },
   interiorLit(on) { this.interiorGroup = on ? (G.interior || true) : null; },
   buildWater() {

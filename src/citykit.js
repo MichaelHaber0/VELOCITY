@@ -6,6 +6,149 @@
 //  - buildings: "9-slice" kits. Each vertex stores anchor fractions (COLOR_0) so cornices/plinths/fins keep real size at any
 //    footprint; the vertex shader places vertices as  pos + a*(size - SREF).  The facade shader still paints windows/materials.
 // ============================================================================
+// The kit covers most of the ground plane. Use the same world-space materials for its three
+// meshes and for terrain left uncovered by water, slopes, missing assets or park boundaries.
+const STREET_SURFACE = /* glsl */ `
+  varying vec3 vStreet;
+  uniform float uToy, uWet, uRuin;
+  uniform vec3 uTint;
+  #ifdef STREET_GROUND
+    uniform vec4 uParkRect, uLake;
+    uniform sampler2D uBlockMap;
+  #endif
+  float streetNoise(vec2 p) {
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(cityHash(i),cityHash(i+vec2(1,0)),f.x),
+               mix(cityHash(i+vec2(0,1)),cityHash(i+vec2(1)),f.x),f.y);
+  }
+  float streetBox(vec2 p, vec2 halfSize) {
+    vec2 d=abs(p)-halfSize;
+    return max(d.x,d.y);
+  }
+  // Road-local coordinates follow the existing 96 m kit, rotated 90 degrees on north/south streets.
+  // Signed distances let the ground fallback and the raised paint strips share their chipped edges.
+  void streetPaint(vec2 road, vec2 p, float aa, float detail, inout vec3 base, inout float rough) {
+    float x=road.x, y=abs(road.y);
+    float yellow=abs(y-.22)-.06;
+    float dash=max(abs(y-6.)-.07,abs(mod(x-21.,7.)-1.5)-1.5);
+    dash=max(dash,abs(x-59.5)-38.5);
+    float zebra=max(abs(abs(x-60.)-46.)-1.5, max(y-10.5,abs(mod(road.y+10.5,1.4)-.35)-.35));
+    float stopLine=min(streetBox(road-vec2(16.55,5.75),vec2(.25,5.25)),
+                       streetBox(road-vec2(103.45,-5.75),vec2(.25,5.25)));
+    float white=min(min(abs(y-11.3)-.075,dash),min(zebra,stopLine));
+    float sd=min(yellow,white);
+    if(sd>aa) return;
+    float chip=0., mottling=0.;
+    if(detail>0. && sd>-.085) {
+      float fleck=streetNoise(p*27.);
+      mottling=detail*(fleck-.5);
+      chip=detail*smoothstep(-.085,-.04,sd)*smoothstep(.54,.84,.64*streetNoise(p*7.)+.36*fleck);
+    }
+    float paint=cityFill(sd+chip*.062+mottling*.014,aa)*(1.-.65*chip);
+    float width=min(.35,max(.07,-sd));
+    paint*=min(1.,width/aa);
+    vec3 ink=yellow<white ? vec3(.74,.393,.028) : vec3(.54,.55,.535);
+    base=mix(base,ink*(.96+mottling*.12),paint);
+    rough=mix(rough,.54,paint);
+  }
+  void streetIron(vec2 road, float aa, float lod, inout vec3 base, inout vec2 slope, inout float rough) {
+    vec2 lid=road-(road.x<56. ? vec2(48.,-4.75) : vec2(63.45,-2.35));
+    vec2 grate=vec2(mod(road.x-30.,24.)-12.,abs(road.y)-11.68);
+    if(max(abs(lid.x),abs(lid.y))<.76) {
+      float r=length(lid);
+      vec2 axis=lid/max(.001,r);
+      float rim=cityLine(r-.551,.043,aa), seat=cityLine(r-.492,.016,aa);
+      vec2 ribs=abs(fract(vec2(lid.x+lid.y,lid.y-lid.x)*8.)-.5);
+      float hatch=cityLine(min(ribs.x,ribs.y)/11.31,.009,aa)*cityFill(r-.408,aa);
+      vec2 bolt=abs(lid);
+      float stud=cityFill(min(length(bolt-vec2(.39)),length(vec2(max(bolt.x,bolt.y)-.551,min(bolt.x,bolt.y))))-.027,aa);
+      float key=cityFill(streetBox(bolt-vec2(.29,0.),vec2(.024,.064))-.003,aa);
+      float face=cityFill(r-.484,aa);
+      float value=.009+.058*face+.05*hatch+.135*rim+.17*stud+.055*cityLine(r-.433,.012,aa);
+      value*=1.-.82*max(seat,key);
+      vec3 iron=vec3(.85,.94,1.)*value;
+      base=mix(base,iron,lod*cityFill(r-.625,aa));
+      slope+=lod*axis*(.55*cityLine(r-.59,.015,aa)-.5*cityLine(r-.518,.013,aa)+.4*cityLine(r-.47,.013,aa));
+      rough=mix(rough,.34,lod*max(rim,face));
+    } else if(abs(grate.x)<.67 && abs(grate.y)<.37) {
+      float d=streetBox(grate,vec2(.54,.225));
+      float rail=cityLine(d+.035,.018,aa);
+      float groove=abs(mod(grate.x+.48,.12)-.06)-.033;
+      float slots=cityFill(max(groove,abs(grate.y)-.157),aa)*cityFill(abs(grate.x)-.478,aa);
+      float bolt=cityFill(length(abs(grate)-vec2(.5,.184))-.018,aa);
+      vec3 iron=vec3(.088,.107,.124)*(1.+.78*rail+1.3*bolt-.97*slots);
+      base=mix(base,mix(vec3(.009),iron,cityFill(d,aa)),lod*cityFill(d-.03,aa));
+      slope.x+=lod*.36*cityLine(groove,.013,aa)*sign(mod(grate.x+.48,.12)-.06)*(1.-slots)*cityFill(d+.06,aa);
+      rough=mix(rough,.38,lod*cityFill(d,aa));
+    }
+  }
+  void streetAsphalt(vec2 road, vec2 p, bool junction, float aa, float lod, float fine,
+                     out vec3 base, out vec2 slope, out float rough) {
+    float x=road.x, y=abs(road.y);
+    base=vec3(.041,.044,.051);
+    rough=mix(.74,.565,uToy);
+    slope=vec2(0.);
+    if(!junction) {
+      float lane=abs(mod(y,6.)-3.);
+      float tyre=(1.-smoothstep(.08,.65,abs(lane-.88)))*smoothstep(12.,19.,min(x,120.-x))*(1.-smoothstep(.24,.8,aa));
+      base*=1.-.177*tyre-.24*smoothstep(11.42,12.,y);
+      rough-=.078*tyre;
+    }
+    if(lod>0.) {
+      if(uMaterialDetail>.5) {
+        float aggregate=(cityHash(floor(p*64.))-.5)*(1.-smoothstep(.01,.024,aa));
+        base*=1.+.108*aggregate*fine+.115*lod*(streetNoise(p*2.45)-.5);
+        rough+=.065*aggregate*fine;
+      }
+      if(!junction) {
+        // A sealed joint between pours and a sparse, branching fracture. No stain overlay.
+        float wander=uMaterialDetail>.5 ? streetNoise(vec2(x*1.7,floor(y/6.)))-.5 : 0.;
+        float tar=abs(y-5.53-.058*wander-.052*sin(.63*x));
+        float transverse=abs(x-57.6-.09*wander-.17*sin(road.y*1.31));
+        float seal=max(cityLine(tar,.022,aa),.68*cityLine(transverse,.018,aa));
+        base+=vec3(.008)*lod*cityLine(transverse-.031,.014,aa);
+        float across=x-49.2-.32*(road.y+4.);
+        float crack=0.;
+        if(uMaterialDetail>.5 && abs(across)<1.5) {
+          across-=.57*(streetNoise(vec2(road.y*1.8,5.2))-.5);
+          across+=.105*(streetNoise(vec2(road.y*15.,4.))-.5);
+          float fork=abs(across+.62*(road.y+5.))+.034*abs(road.y+4.64);
+          crack=cityLine(min(abs(across),fork),.014,aa)*(1.-smoothstep(1.3,2.4,abs(road.y+4.8)));
+        }
+        base*=1.-lod*max(.53*seal,.75*crack);
+        rough-=lod*.135*seal;
+        streetIron(road,aa,lod,base,slope,rough);
+      }
+    }
+  }
+  void streetPaver(vec2 road, vec2 across, float aa, float lod,
+                   out vec3 base, out vec2 slope, out float rough, out float studs) {
+    float ledge=min(across.x,across.y)-12.;
+    float curb=cityFill(ledge-.20,aa);
+    float border=cityFill(ledge-.6,aa);
+    base=mix(vec3(.255,.26,.28),vec3(.15,.176,.20),border);
+    base=mix(base,vec3(.425,.43,.414),curb);
+    slope=vec2(0.);
+    rough=mix(.8,.45,uToy);
+    studs=1.-border;
+    if(lod<=0.) return;
+    vec2 q=vec2(road.x,ledge);
+    vec2 size=ledge<.6?vec2(1.5,.2):vec2(1.5,1.);
+    if(ledge<.6) { size.y=ledge<.2?.2:.4; q.y-=ledge<.2?0.:.2; }
+    else { q.y-=.6; q.x+=.5*mod(floor(q.y),2.); }
+    vec3 joint=cityJoint(q,size,.04,aa);
+    float seam=cityLine(joint.z,.012,aa);
+    float shade=cityHash(floor(q/size)+11.)-.5;
+    base*=1.+lod*(.115*shade-.58*seam+.09*(joint.x-joint.y));
+    vec2 n=joint.xy*.55;
+    n.y-=1.1*(1.-smoothstep(0.,.052+aa,ledge));
+    base+=vec3(.122)*cityLine(ledge-.031,.019,aa)*lod;
+    n.y*=sign(road.y);
+    slope=lod*(across.x<across.y ? vec2(-n.y,n.x) : n);
+  }
+`;
+
 Object.assign(City, {
   kitRef: [30, 30, 30], _gl: [],
   kitOK() { return !this._noKit && ['bk_plain', 'bk_house', 'bk_mid_stone', 'bk_mid_brick', 'bk_tower_glass', 'bk_tower_slab', 'bk_ind_hall'].every((n) => Assets.has(n)); },
@@ -69,7 +212,7 @@ Object.assign(City, {
     const PR = PARK_RECT, CH = 480, chunks = new Map(), MN = ['asphalt', 'paver', 'concrete'];
     const parts = (n) => { const o = {}; for (const p of Assets.defs[n].parts) o[p.mat.name || p.name] = p; return o; };
     const SP = parts('road_straight'), CP = parts('road_cross'); const mats = {};
-    for (const k of MN) { const sm = (SP[k] || CP[k]).mat; mats[k] = this.roadMat(sm, k); }
+    for (const k of MN) mats[k] = this.roadMat(k);
     const chunk = (cx, cz) => { const key = cx + ',' + cz; let c = chunks.get(key); if (!c) { c = {}; for (const k of MN) c[k] = { p: [], u: [], c: [], i: [] }; chunks.set(key, c); } return c; };
     const put = (cx, cz, mn, part, tf) => { // tf: local(x,z)->world(x,z)
       const geo = part.geo, pos = geo.getAttribute('position'), uv = geo.getAttribute('uv'), col = geo.getAttribute('color'), idx = geo.index, C = chunk(cx, cz)[mn], base = C.p.length / 3;
@@ -98,13 +241,136 @@ Object.assign(City, {
     }
     this.group.add(grp); this.roadGroup = grp; this.roadStats = { tiles, tris, chunks: chunks.size };
   },
-  roadMat(src, kind) {
-    const m = new T.MeshStandardMaterial({ map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null, color: 0xffffff, roughness: kind === 'asphalt' ? 0.66 : 0.85, metalness: 0, vertexColors: true }); if (m.normalMap) m.normalScale.set(0.9, 0.9);
-    if (m.map) { m.map.wrapS = m.map.wrapT = T.RepeatWrapping; m.map.anisotropy = 8; m.map.needsUpdate = true; }
-    m.polygonOffset = true; m.polygonOffsetFactor = kind === 'asphalt' ? -1 : -2; m.polygonOffsetUnits = kind === 'asphalt' ? -1 : -3;
-    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWet: UNI.uWet, uTint: UNI.uTint });
-      sh.fragmentShader = 'uniform float uWet; uniform vec3 uTint;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb*=uTint*mix(1.,0.7,uWet);').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,roughnessFactor*0.4,uWet);'); };
-    m.customProgramCacheKey = () => 'kitroad'; return m;
+  // Keep the kit's raised markings and kerbs. Their vertex colours distinguish the two.
+  // Bypass the baked repair masks and grain in all three old map sets.
+  roadMat(kind) {
+    const m = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: kind === 'concrete' });
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = kind === 'asphalt' ? -1 : -2;
+    m.polygonOffsetUnits = kind === 'asphalt' ? -1 : -3;
+    m.onBeforeCompile = sh => this.streetShader(sh, kind);
+    m.customProgramCacheKey = () => 'street-' + kind;
+    return m;
+  },
+  streetShader(sh, kind) {
+    Object.assign(sh.uniforms, { uToy: UNI.uToy, uTint: UNI.uTint, uWet: UNI.uWet, uRuin: UNI.uRuin,
+      uMaterialDetail: UNI.uMaterialDetail, uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uLake: UNI.uLake });
+    sh.vertexShader = 'varying vec3 vStreet;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vStreet=(modelMatrix*vec4(transformed,1.)).xyz;');
+    sh.fragmentShader = '#define STREET_' + kind.toUpperCase() + '\n' + CITY_SURFACE + STREET_SURFACE
+      + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 streetSlope=vec2(0.);
+        float streetRough=.6;
+        {
+          vec2 p=vStreet.xz, grid=mod(p,120.), centre=mod(p+60.,120.)-60.;
+          vec2 across=abs(centre);
+          bool north=across.x<across.y;
+          vec2 road=north ? vec2(grid.y,-centre.x) : vec2(grid.x,centre.y);
+          vec2 pixel=fwidth(p);
+          float footprint=max(pixel.x,pixel.y);
+          float aa=max(.001,.5*footprint);
+          vec3 eye=cameraPosition-vStreet;
+          float dist=length(eye);
+          float range=mix(.52,1.,uMaterialDetail);
+          float lod=(1.-smoothstep(34.*range,84.*range,dist))*(1.-smoothstep(.085,.26,footprint));
+          float fine=uMaterialDetail*(1.-smoothstep(10.,28.,dist))*(1.-smoothstep(.008,.045,footprint));
+          vec3 base=vec3(.041,.044,.051);
+          float studs=0., pitch=.5, puddle=0.;
+          vec2 studUV=p;
+          bool junction=max(across.x,across.y)<12.;
+          bool isRoad=min(across.x,across.y)<12.;
+          bool sidewalk=false;
+          #ifdef STREET_GROUND
+            bool park=all(greaterThan(p,uParkRect.xy)) && all(lessThan(p,uParkRect.zw));
+            isRoad=isRoad && !park;
+            sidewalk=!park && !isRoad && min(across.x,across.y)<15.6;
+            if(!isRoad && !sidewalk) {
+              vec2 block=floor(p/120.)+12.;
+              vec4 district=texture2D(uBlockMap,(block+.5)/32.);
+              bool lawn=park || district.a>.5;
+              bool plaza=all(equal(block,vec2(12.)));
+              // Retain the original hash and thresholds so painted car parks stay on their blocks.
+              float variant=fract(sin(dot(block*1.37+4.1,vec2(127.1,311.7)))*43758.5453);
+              bool parking=!plaza && !lawn && variant>=.38 && variant<.7;
+              pitch=(lawn || plaza) ? .5 : .8;
+              studs=uToy;
+              streetRough=mix(.82,.475,uToy);
+              vec2 plate=vec2(4.);
+              if(lawn) {
+                base=vec3(.05,.184,.044);
+                streetRough+=.065;
+                if(park) {
+                  vec2 path=abs(p.yx-vec2(-780.,-60.)-vec2(170.,190.)*sin(p*vec2(.012,.011)))-2.4;
+                  float ring=abs(length(p-vec2(-60.,-780.))-165.)-2.2;
+                  float d=min(min(path.x,path.y),ring);
+                  float shore=length((p-uLake.xy)/uLake.zw);
+                  float sand=(1.-smoothstep(1.0,1.25,shore))*smoothstep(.9,1.,shore);
+                  base=mix(base,vec3(.48,.39,.25),sand);
+                  base=mix(base,vec3(.51,.445,.33),cityFill(d,aa));
+                  float edging=cityLine(d,.19,aa);
+                  base=mix(base,vec3(.235,.155,.088),edging);
+                  studs*=1.-max(edging,cityFill(d,aa));
+                  if(d<0.) plate=vec2(1.5,.75);
+                }
+              } else if(parking) {
+                base=vec3(.063,.073,.096);
+                // Four studs per bay keep the paint in the gap between rows.
+                plate=vec2(3.2,4.);
+                float stripe=cityLine(mod(p.x+1.6,3.2)-1.6,.073,aa)*cityFill(abs(mod(p.y,22.)-5.)-5.,aa);
+                base=mix(base,vec3(.46),stripe);
+                studs*=1.-stripe;
+              } else {
+                base=plaza ? vec3(.26,.237,.206) : mix(vec3(.22,.205,.19),district.rgb,.48);
+                if(!plaza && variant>=.7) { base*=vec3(1.1,.97,.83); plate=vec2(2.4,1.6); }
+              }
+              if(lod>0.) {
+                vec2 q=p;
+                if(plate.x<3.) q.x+=pitch*mod(floor(q.y/plate.y),2.);
+                vec3 seam=cityJoint(q,plate,.04,aa);
+                float tint=cityHash(floor(q/plate))-.5;
+                float joint=cityLine(seam.z,.016,aa);
+                base*=1.+lod*(tint*(lawn?.135:.085)-joint*.49+.085*(seam.x-seam.y));
+                streetSlope=seam.xy*(.6*lod);
+                if(lawn && uMaterialDetail>.5) base*=1.+lod*.15*(streetNoise(p*.49)-.5);
+              }
+            }
+          #elif defined(STREET_PAVER)
+            sidewalk=true;
+          #endif
+          #if defined(STREET_ASPHALT) || defined(STREET_GROUND)
+            if(isRoad) {
+              streetAsphalt(road,p,junction,aa,lod,fine,base,streetSlope,streetRough);
+              #ifdef STREET_GROUND
+                if(!junction) streetPaint(road,p,aa,fine,base,streetRough);
+              #endif
+              if(uWet>.01 && lod>0.) puddle=lod*smoothstep(.4,.75,streetNoise(p*.205));
+            }
+          #endif
+          #ifdef STREET_CONCRETE
+            if(vColor.r>.81) {
+              base=vec3(.041,.044,.051);
+              streetPaint(road,p,aa,fine,base,streetRough);
+            } else {
+              sidewalk=true;
+            }
+          #endif
+          if(sidewalk) {
+            streetPaver(road,across,aa,lod,base,streetSlope,streetRough,studs);
+            studUV=north ? vec2(p.x+sign(road.y)*.6,p.y) : vec2(p.x,p.y-sign(road.y)*.6);
+            #ifdef STREET_CONCRETE
+              studs=0.;
+              if(vColor.r<.75) { base*=.5; streetSlope=vec2(0.); }
+            #endif
+          }
+          if(studs>0. && uToy>.5 && lod>0.)
+            cityStud(studUV,eye,pitch,footprint,studs*lod,base,streetSlope,streetRough);
+          base*=mix(1.,.77-.22*puddle,uWet);
+          streetRough=mix(streetRough,mix(.225,.065,puddle),uWet);
+          diffuseColor.rgb=mix(base,vec3(dot(base,vec3(.333)))*vec3(.8,.55,.5),uRuin*.8)*uTint;
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=streetRough;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal=normalize(normal+mat3(viewMatrix)*vec3(streetSlope.x,0.,streetSlope.y));`);
   },
   // ---- real window geometry (Blender win_module) for buildings near the camera; far buildings keep the shader windows ----
   winInit() {
@@ -114,10 +380,46 @@ Object.assign(City, {
       for (let i = 0; i < c.count; i++) { a[i * 4] = c.getX(i); a[i * 4 + 1] = c.getY(i); a[i * 4 + 2] = c.getZ(i); }
       g.setAttribute('position', src.getAttribute('position')); g.setAttribute('normal', src.getAttribute('normal')); g.setAttribute('aA', new T.BufferAttribute(a, 4)); g.setIndex(src.index);
       g.setAttribute('iSz', new T.InstancedBufferAttribute(new Float32Array(CAP * 3), 3)); if (glass) g.setAttribute('iRnd', new T.InstancedBufferAttribute(new Float32Array(CAP * 2), 2));
-      const m = new T.MeshStandardMaterial(glass ? { color: 0xffffff, roughness: 0.07, metalness: 0.65 } : { color: 0xffffff, roughness: 0.6, metalness: 0.25 });
-      m.onBeforeCompile = (sh) => { this.kitDeform(sh, false); if (!glass) return; sh.uniforms.uNight = UNI.uNight;
-        sh.vertexShader = 'attribute vec2 iRnd; varying vec2 vRnd;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRnd=iRnd;');
-        sh.fragmentShader = 'uniform float uNight; varying vec2 vRnd;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float wl=step(vRnd.x,mix(0.04,0.5,uNight)*vRnd.y); totalEmissiveRadiance+=mix(vec3(1.0,0.74,0.4),vec3(0.62,0.82,1.0),step(0.75,fract(vRnd.x*9.1)))*wl*(0.25+0.75*uNight)*1.1;'); };
+      const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: glass ? .128 : .34, metalness: glass ? .51 : .21 });
+      m.onBeforeCompile = sh => {
+        this.kitDeform(sh, false);
+        sh.uniforms.uMaterialDetail = UNI.uMaterialDetail;
+        sh.uniforms.uNight = UNI.uNight;
+        sh.uniforms.uTint = UNI.uTint;
+        sh.uniforms.uWet = UNI.uWet;
+        const varyings = 'varying vec4 vPane; varying vec3 vSight;\n';
+        sh.vertexShader = varyings + (glass ? 'attribute vec2 iRnd; flat varying vec2 vRnd;\n' : '')
+          + sh.vertexShader.replace('#include <project_vertex>', `
+            vPane=vec4(transformed.x+.5*iSz.x, transformed.y, iSz.xy);
+            vec3 eye=cameraPosition-(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+            vSight=vec3(dot(eye,instanceMatrix[0].xyz),eye.y,dot(eye,instanceMatrix[2].xyz));
+            ${glass ? 'vRnd=iRnd;' : ''}
+            #include <project_vertex>`);
+        const pane = `
+          float transmission;
+          vec2 uv=vPane.xy/vPane.zw;
+          diffuseColor.rgb=cityPane(diffuseColor.rgb,uv,vSight,vRnd.x,px/min(vPane.z,vPane.w),detail,transmission);
+          float on=step(vRnd.x,mix(.04,.5,uNight)*vRnd.y);
+          totalEmissiveRadiance+=cityLamp(vRnd.x)*on*transmission*(.25+.83*uNight);`;
+        const frame = `
+          vec2 edges=min(vPane.xy,vPane.zw-vPane.xy);
+          float rim=min(edges.x,edges.y);
+          vec2 centre=abs(vPane.xy-.5*vPane.zw);
+          float bead=max(cityLine(rim-.016,.012,px*.5),cityLine(min(centre.x,centre.y)-.02,.008,px*.5));
+          float sill=cityLine(vPane.y-.018,.015,px*.5);
+          diffuseColor.rgb+=vec3(.11,.117,.12)*detail*max(bead,sill);
+          diffuseColor.rgb*=1.-detail*.28*cityLine(rim-.076,.017,px*.5);`;
+        sh.fragmentShader = CITY_SURFACE + varyings + 'uniform float uWet; uniform vec3 uTint;\n'
+          + (glass ? CITY_GLASS + 'flat varying vec2 vRnd;\n' : '')
+          + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            vec2 pixel=fwidth(vPane.xy);
+            float px=max(.001,max(pixel.x,pixel.y));
+            float range=mix(.52,1.,uMaterialDetail);
+            float detail=(1.-smoothstep(42.*range,108.*range,length(vViewPosition)))*(1.-smoothstep(.09,.31,px));
+            ${glass ? pane : frame}
+            diffuseColor.rgb*=uTint;`)
+            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor*=1.-.32*uWet;');
+      };
       m.customProgramCacheKey = () => glass ? 'kitwinG' : 'kitwinF'; const im = new T.InstancedMesh(g, m, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.name = glass ? 'win_glass' : 'win_frame'; this.group.add(im); return im;
     };
     this._wi = { f: mk(part('wframe'), false), g: mk(part('wglass'), true), cap: CAP, last: [1e9, 1e9], t: 0, on: new Set() };
@@ -126,7 +428,7 @@ Object.assign(City, {
     const k = b.kind, st = b.style, glassK = k === 0, ind = st === 2, brickK = k === 2, stoneK = k === 1;
     const cw = glassK ? 2.4 : ind ? 6.5 : brickK ? 3.0 : stoneK ? 3.2 : 3.4, ch = glassK ? 3.7 : ind ? 5.5 : brickK ? 3.5 : stoneK ? 4.1 : 3.9;
     let x0 = glassK ? 0.04 : 0.2, x1 = glassK ? 0.96 : 0.8, y0 = glassK ? 0.2 : 0.25, y1 = glassK ? 0.93 : 0.8; if (ind) { x0 = 0.35; x1 = 0.65; y0 = 0.58; y1 = 0.82; }
-    const ww = (x1 - x0) * cw, wh = (y1 - y0) * ch, arch = this.archetype(b), out = [], bh = (a, c) => { const v = Math.sin(a * 127.1 + c * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const ww = (x1 - x0) * cw, wh = (y1 - y0) * ch, arch = this.archetype(b), out = [];
     const fins = { mid_brick: [[-.5, -.25, 0, .25, .5], .8], tower_glass: [[-.5, -.25, 0, .25, .5], .6], tower_slab: [[-.5, -.17, .17, .5], 1.2], ind_hall: [[-.5, -.333, -.167, 0, .167, .333, .5], .6] }[arch];
     const bands = { tower_glass: [[.33, .7], [.66, .7]], mid_stone: [[.5, .45]], tower_slab: [[.5, .6]] }[arch] || [], cm = arch === 'mid_stone' ? 1.9 : 0.9, off = b.seed * 13.7;
     for (let f = 0; f < 4; f++) {
@@ -138,7 +440,9 @@ Object.assign(City, {
           const yb = (cv + y0) * ch, yt = (cv + y1) * ch; if (yt > b.h - 1.9) break; if (yb < 3.6) continue;
           let hit = false; for (const [fr, bw] of bands) if (Math.abs((yb + yt) / 2 - fr * b.h) < bw / 2 + wh / 2 + 0.1) { hit = true; break; } if (hit) continue;
           if (arch === 'ind_hall' && f === 0 && yb < 5) continue;
-          out.push(f, xl, b.y + yb, ww, wh, bh(cu + cv * 0.37 + f, cv + b.seed * 7.3));
+          // Match the integer room hash used by the facade at the window LOD boundary.
+          const room = ((cu * 37 + cv * 113 + f * 41 + Math.floor(b.seed * 73)) % 257 + 257) % 257;
+          out.push(f, xl, b.y + yb, ww, wh, (room * room * 13 + room * 17) % 257 / 257);
         }
       }
     }
@@ -152,11 +456,11 @@ Object.assign(City, {
     const GT = [[0.05, 0.09, 0.13], [0.04, 0.11, 0.1], [0.1, 0.085, 0.07], [0.03, 0.04, 0.06]]; let n = 0; const on = new Set();
     for (const [, b] of near) {
       const L = this.winList(b); if (n + L.length / 6 > W.cap) continue; on.add(b);
-      const fac = 0.45 + 0.55 * ((b.seed * 3.17) % 1), gt = GT[Math.floor(((b.seed * 5.7) % 1) * 4)], fc = col.set(b.color).multiplyScalar(0.5).clone();
+      const fac = 0.45 + 0.55 * ((b.seed * 3.17) % 1), gt = GT[Math.floor(((b.seed * 5.7) % 1) * 4)], fc = col.set(b.color).multiplyScalar(.17).addScalar(.026).clone();
       for (let i = 0; i < L.length; i += 6) {
         const f = L[i], xl = L[i + 1]; let wx, wz; if (f === 0) { wx = xl; wz = b.d / 2; } else if (f === 1) { wx = -xl; wz = -b.d / 2; } else if (f === 2) { wx = b.w / 2; wz = -xl; } else { wx = -b.w / 2; wz = xl; }
         e.set(0, RY[f], 0); q.setFromEuler(e); m.compose(p.set(b.x + wx, L[i + 2], b.z + wz), q, s); W.f.setMatrixAt(n, m); W.g.setMatrixAt(n, m); W.f.setColorAt(n, fc);
-        W.g.setColorAt(n, col.setRGB(gt[0], gt[1], gt[2]).multiplyScalar(1 + (L[i + 5] * 7 % 1) * 1.6)); fsz.setXYZ(n, L[i + 3], L[i + 4], 1); gsz.setXYZ(n, L[i + 3], L[i + 4], 1); rnd.setXY(n, L[i + 5], fac); n++;
+        W.g.setColorAt(n, col.setRGB(gt[0], gt[1], gt[2])); fsz.setXYZ(n, L[i + 3], L[i + 4], 1); gsz.setXYZ(n, L[i + 3], L[i + 4], 1); rnd.setXY(n, L[i + 5], fac); n++;
       }
     }
     for (const b of this.blds) { if (!b._km) continue; const want = on.has(b) ? 1 : 0, a = b._km.geometry.getAttribute('iWin'); if (a.array[b._ki] !== want) { a.array[b._ki] = want; a.needsUpdate = true; } }
