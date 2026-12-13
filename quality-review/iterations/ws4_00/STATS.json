@@ -1,0 +1,112 @@
+{
+  "street_day": {
+    "quality": "high",
+    "lite": false,
+    "calls": 410,
+    "triangles": 1293127,
+    "people": 9,
+    "people30m": 2,
+    "vehicles": 6,
+    "vehicles30m": 0
+  },
+  "crowd_street": {
+    "quality": "high",
+    "lite": false,
+    "calls": 727,
+    "triangles": 1214813,
+    "people": 33,
+    "people30m": 1,
+    "vehicles": 18,
+    "vehicles30m": 0
+  },
+  "dusk_bank": {
+    "quality": "high",
+    "lite": false,
+    "calls": 725,
+    "triangles": 1337279,
+    "people": 34,
+    "people30m": 1,
+    "vehicles": 24,
+    "vehicles30m": 1
+  },
+  "aerial_downtown": {
+    "quality": "high",
+    "lite": false,
+    "calls": 1298,
+    "triangles": 2457799,
+    "people": 34,
+    "people30m": 3,
+    "vehicles": 22,
+    "vehicles30m": 1
+  },
+  "park_lake": {
+    "quality": "high",
+    "lite": false,
+    "calls": 543,
+    "triangles": 1887045,
+    "people": 0,
+    "people30m": 0,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "docks": {
+    "quality": "high",
+    "lite": false,
+    "calls": 281,
+    "triangles": 613551,
+    "people": 9,
+    "people30m": 0,
+    "vehicles": 8,
+    "vehicles30m": 0
+  },
+  "industrial": {
+    "quality": "high",
+    "lite": false,
+    "calls": 445,
+    "triangles": 1079883,
+    "people": 10,
+    "people30m": 0,
+    "vehicles": 2,
+    "vehicles30m": 0
+  },
+  "interior_apartment": {
+    "quality": "high",
+    "lite": false,
+    "calls": 148,
+    "triangles": 144149,
+    "people": 0,
+    "people30m": 0,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "interior_base": {
+    "quality": "high",
+    "lite": false,
+    "calls": 169,
+    "triangles": 132465,
+    "people": 1,
+    "people30m": 1,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "ws4_living": {
+    "quality": "high",
+    "lite": false,
+    "calls": 139,
+    "triangles": 129675,
+    "people": 1,
+    "people30m": 0,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "ws4_workshop": {
+    "quality": "high",
+    "lite": false,
+    "calls": 183,
+    "triangles": 144227,
+    "people": 1,
+    "people30m": 1,
+    "vehicles": 0,
+    "vehicles30m": 0
+  }
+}

@@ -1,0 +1,7 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+hero_closeup — benchmark: hero three-quarter close-up (head to hips), noon
+crowd_street — street with NPCs and traffic, mid-afternoon
+dusk_bank — bank exterior at dusk
+park_lake — Central Park lake
+docks — Harbor Docks
