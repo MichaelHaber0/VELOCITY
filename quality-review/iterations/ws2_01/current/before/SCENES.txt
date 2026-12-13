@@ -1,0 +1,7 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+crowd_street — street with NPCs and traffic, mid-afternoon
+night_rain — plaza at night in rain
+ws2_asphalt — Asphalt, service cover and dashed paint at 3 m
+ws2_facade — Brick, trim and glazing at 6 m
+ws2_kerb — Paving, kerb and drain at 3 m

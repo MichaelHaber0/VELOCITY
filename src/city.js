@@ -2,6 +2,93 @@
 // ============================================================================
 // CITY: procedural Meridian City — buildings, districts, landmarks, props, POIs
 // ============================================================================
+// Surface coordinates and derivatives are in metres. Take derivatives before branching, including
+// at a wrapped seam. The same mould profile is used on plates on the ground and on roof caps.
+const CITY_SURFACE = /* glsl */ `
+  uniform float uMaterialDetail;
+  float cityHash(vec2 p) {
+    vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+    q += dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+  }
+  float cityFill(float sd, float aa) {
+    return 1.-smoothstep(-aa,aa,sd);
+  }
+  float cityLine(float d, float radius, float aa) {
+    return cityFill(abs(d)-radius,aa)*min(1.,radius/aa);
+  }
+  // Return distance to joint and a rounded edge normal. Halfway through the groove the
+  // surface turns vertical, then flattens back into the plate on the opposite side.
+  vec3 cityJoint(vec2 local, vec2 size, float radius, float aa) {
+    vec2 p = (fract(local/size)-.5)*size;
+    vec2 d = .5*size-abs(p);
+    vec2 slope = sign(p)*(1.-smoothstep(vec2(0.),vec2(radius+aa),d));
+    return vec3(slope*min(1.,radius/aa),min(d.x,d.y));
+  }
+  void cityStud(vec2 q, vec3 eye, float pitch, float pixel, float amount,
+                inout vec3 albedo, inout vec2 slope, inout float glossRoughness) {
+    float aa = max(.002,.48*pixel/pitch);
+    float fade = amount*(1.-smoothstep(.075,.235,aa));
+    if(fade<=0.) return;
+    // Project the top separately from the foot. Limit the shift at eye level so that a
+    // neighbouring row cannot be sampled across a plate seam.
+    vec2 shift = eye.xz*(.088/max(abs(eye.y),.46*length(eye)+.001));
+    vec2 mid = fract(q/pitch+.5*shift)-.5;
+    vec2 top = mid+.5*shift, base = mid-.5*shift;
+    float r = length(top), rb = length(base);
+    vec2 outward = top/max(r,.001);
+    float lid = cityFill(r-.292,aa);
+    float side = cityFill(rb-.298,aa)*(1.-lid);
+    float contact = (1.-smoothstep(.29,.40+aa,rb))*(1.-lid);
+    float lip = cityLine(r-.265,.023,aa)*lid;
+    float sky = max(0.,dot(outward,vec2(-.6,.8)));
+    vec2 bevel = outward*lip + base*side*3.4;
+    albedo *= 1.+fade*(.075*lid-.28*side-.33*contact+lip*(.46*sky-.09));
+    albedo += fade*vec3(.048,.052,.06)*lip*sky*sky;
+    slope += fade*(bevel+top*.105*lid);
+    glossRoughness = mix(glossRoughness,.265,fade*lid);
+  }
+`;
+
+// Glass on the 9-slice window module and distant shader windows. Rooms are behind the pane,
+// so their edges and the lower rail of a blind move relative to the frame as the camera moves.
+// Specular reflections come from the scene's existing prefiltered environment.
+const CITY_GLASS = /* glsl */ `
+  uniform float uNight;
+  vec3 cityLamp(float id) {
+    return mix(vec3(1.,.675,.32),vec3(.54,.79,1.),step(.73,fract(id*9.1)));
+  }
+  vec3 cityPane(vec3 tint, vec2 uv, vec3 eye, float id, float pixel, float detail, out float transmission) {
+    float variation=fract(7.17*id);
+    vec3 pane=tint*(.71+.61*variation);
+    transmission=.685+.27*variation;
+    if(detail>0.) {
+      vec2 view=clamp(eye.xy/max(.2,abs(eye.z)),vec2(-2.),vec2(2.));
+      vec2 back=uv-.14*view;
+      vec2 dist=min(uv,1.-uv);
+      float recess=smoothstep(.028,.123,min(dist.x,dist.y))*(.72+.28*smoothstep(.025,.28,dist.y));
+      float top=1.-smoothstep(.78,.99,back.y);
+      float jamb=1.-smoothstep(.33,.53,abs(back.x-.5));
+      float interior=.34+.66*top*jamb;
+      float reflection=smoothstep(-.32,.47,-view.y+.16*(uv.y-.5));
+      vec3 glazed=pane*(.54+.75*interior+.36*reflection);
+      // A narrow reflected strip in the clear coat and an inset fabric/slat shade.
+      float band=cityLine(uv.x+.24*uv.y+.45*view.x-.39,.055,.045+pixel);
+      glazed+=vec3(.042,.053,.063)*band;
+      float reveal=mix(.26,.79,fract(id*11.1));
+      float blind=step(.66,fract(id*5.3))*smoothstep(reveal-pixel,reveal+pixel,back.y);
+      float slats=1.-smoothstep(.012,.043,pixel);
+      float rib=cityLine(fract(back.y*17.)-.17,.106,17.*pixel)*slats;
+      vec3 shade=mix(vec3(.154,.185,.19),vec3(.322,.265,.195),variation);
+      glazed=mix(glazed,shade*(1.-.38*rib),blind*.81);
+      glazed*=1.-.44*cityLine(back.y-reveal,.012,pixel)*step(.66,fract(id*5.3));
+      pane=mix(pane,glazed*(.44+.56*recess),detail);
+      transmission*=mix(1.,(.49+.51*interior)*(.4+.6*recess)*(1.-blind*(.43+.19*rib)),detail);
+    }
+    return pane;
+  }
+`;
+
 const PAL = {
   downtown: [0x8a97a8, 0x6f7f95, 0xa3adb8, 0x56677c, 0x9aa6b2, 0x7d8a99, 0xb7c1c9, 0x4d5f78],
   old: [0x8c4a3a, 0x9a6a4a, 0xb08a5a, 0x7a5040, 0xa07058, 0x6d6a62, 0x8a5c48],
@@ -16,6 +103,15 @@ const KIND_PAL = {
   2: [0x95503c, 0x7e4333, 0xa65f45, 0x6e3a2e, 0x8a4c3a, 0xb06a4c],
   3: [0x9c9b97, 0x86868a, 0xb4b1a8, 0x7a7d82, 0xa6a39a, 0x8e8b84],
   4: [0xd8c7a8, 0xb9c6cc, 0xc9a98c, 0xe2d7c4, 0x9fb0a0, 0xb8a090, 0xcfc3b0, 0x8fa0b2],
+  // Only generic palette colours are remapped. Authored landmarks keep their own colours.
+  district: {
+    old: { 1: [0xd3ac85, 0xaf9376, 0xe2c39f], 2: [0xa34830, 0x894330, 0xaf6742, 0x753d37] },
+    downtown: { 0: [0x426780, 0x688c9c, 0x405573, 0x407b83], 1: [0xbdb8ac, 0xd4c6ad, 0xa1acb7] },
+    harbor: { 2: [0x8c4b37, 0x885c46, 0xb76248], 3: [0x4e7785, 0x748899, 0x9aafa9] },
+    industrial: { 3: [0x697687, 0x8d8175, 0x757b7a, 0x8d674d] },
+    heights: { 4: [0xcdd8cd, 0xe7dcc1, 0xa7bbc4, 0xdbbb98] },
+    horizon: { 0: [0x6196a7, 0x81aeb2, 0x43698a], 1: [0xe6dfce, 0xc9d7db, 0xb2c4c6] },
+  },
   remap: new Set(),
 };
 for (const k of Object.keys(PAL)) for (const c of PAL[k]) KIND_PAL.remap.add(c);
@@ -34,7 +130,11 @@ const City = {
       const q = (o.seed * 0.7391) % 1, st = o.style;
       o.kind = st === 3 ? 4 : st === 2 ? 3 : st === 1 ? (q < 0.46 ? 0 : q < 0.78 ? 1 : q < 0.9 ? 3 : 2) : (q < 0.5 ? 2 : q < 0.82 ? 1 : 3);
       if (o.collide === false) o.kind = st === 3 ? 3 : o.kind;
-      if (o.collide !== false && KIND_PAL.remap.has(o.color)) { const pl = KIND_PAL[o.kind], z = (o.seed * 3.917) % 1; o.color = pl[Math.floor(z * pl.length)]; }
+      if (o.collide !== false && KIND_PAL.remap.has(o.color)) {
+        const district = districtOf(bidx(o.x), bidx(o.z));
+        const pl = KIND_PAL.district[district]?.[o.kind] || KIND_PAL[o.kind], z = (o.seed * 3.917) % 1;
+        o.color = pl[Math.floor(z * pl.length)];
+      }
     }
     if (o.collide !== false) { o.col = Col.box(o.x, o.z, o.w, o.d, o.y, o.y + o.h, { kind: 'bld', solid: !!o.solid, phase: !!o.phase, hy1: o.y + o.h }); }
     this.blds.push(o); return o;
@@ -42,89 +142,217 @@ const City = {
   makeBuildingMaterial(kit) {
     const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.08 });
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uToy: UNI.uToy, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
+      Object.assign(sh.uniforms, { uMaterialDetail: UNI.uMaterialDetail, uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uToy: UNI.uToy, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
       const KV = kit ? 'vec3 aa=vec3(aA.x-0.5,aA.y,aA.z-0.5); transformed=position+aa*(iSz-uSref); vOP=transformed/iSz; vSz=iSz; vTrim=aA.w;' : 'vOP=position; vSz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vTrim=0.;';
       sh.vertexShader = `attribute vec4 iInfo; attribute vec3 iSz; attribute vec4 aA; attribute float iWin; flat varying float vReal; uniform vec3 uSref; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         ${KV} vON=normal; vInfo=iInfo; vReal=iWin;
         transformed.x += uGlitch*0.02*sin(uTime*6.+transformed.y*2.5+iInfo.y)*step(0.8,fract(iInfo.y*0.37+uTime*0.05));`);
-      sh.fragmentShader = `flat varying float vReal; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet,uToy; uniform vec3 uTint;
-      float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        float winMask=0.; float shopMask=0.;
+      sh.fragmentShader = CITY_SURFACE + CITY_GLASS + `
+        flat varying float vReal;
+        flat varying float vTrim;
+        varying vec3 vOP;
+        varying vec3 vON;
+        flat varying vec3 vSz;
+        flat varying vec4 vInfo;
+        uniform float uWet,uRuin,uToy;
+        uniform vec3 uTint;
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float surfaceRough=mix(.775,.38,uToy), surfaceMetal=.015;
+        vec3 relief=vec3(0.);
         {
-          vec3 n=normalize(vON); vec3 sz=vSz; float style=vInfo.x; float seed=vInfo.y; float height=vOP.y*sz.y; vec3 spx=vOP*sz; float fwU=max(fwidth(spx.x),fwidth(spx.z)); float fwH=fwidth(spx.y);
-          float topCut=sz.y*mix(1.,vInfo.z,uRuin);
-          if(uRuin>0.5){ float ju=(abs(n.x)>0.5?vOP.z*sz.z:vOP.x*sz.x); topCut-=7.*bh(vec2(floor(ju/2.4),seed))*step(0.5,sz.y-12.); if(height>topCut) discard; }
-          if(abs(n.y)<0.5){
-            float u=(abs(n.x)>0.5?vOP.z*sz.z:vOP.x*sz.x)+seed*13.7+sz.x*0.5;
-            float kind=vInfo.w; bool glassK=kind<0.5; bool stoneK=kind>0.5&&kind<1.5; bool brickK=kind>1.5&&kind<2.5; bool concK=kind>2.5&&kind<3.5; bool sideK=kind>3.5;
-            bool ind=style>1.5&&style<2.5;
-            float cw=glassK?2.4:(ind?6.5:(brickK?3.0:(stoneK?3.2:3.4))), ch=glassK?3.7:(ind?5.5:(brickK?3.5:(stoneK?4.1:3.9)));
-            vec2 cell=vec2(floor(u/cw),floor(height/ch)); vec2 f=vec2(fract(u/cw),fract(height/ch));
-            float fwA=max(fwU/cw,fwH/ch); float aaF=1.-smoothstep(0.18,0.5,fwA);
-            // --- window opening (fractions of the bay)
-            float x0=glassK?0.04:0.2, x1=glassK?0.96:0.8, y0=glassK?0.2:0.25, y1=glassK?0.93:0.8;
-            if(ind){ x0=0.35; x1=0.65; y0=0.58; y1=0.82; }
-            float wx=smoothstep(x0-0.015,x0+0.015,f.x)*(1.-smoothstep(x1-0.015,x1+0.015,f.x));
-            float wy=smoothstep(y0-0.02,y0+0.02,f.y)*(1.-smoothstep(y1-0.02,y1+0.02,f.y));
-            float inside=step(3.6,height)*step(height,sz.y-1.6);
-            winMask=wx*wy*inside*(style>2.5?0.85:1.);
-            float sf=step(0.7,height)*step(height,3.4); float swx=smoothstep(0.05,0.09,fract(u/5.))*(1.-smoothstep(0.88,0.93,fract(u/5.)));
-            shopMask=sf*swx*step(style,2.5)*step(0.3,bh(vec2(floor(u/5.),seed)))*step(sz.y,200.)*(1.-step(1.5,style)*step(style,2.5));
-            shopMask*=1.-max(step(fract(u/1.25),0.05),step(abs(height-2.5),0.07)); shopMask*=0.78+0.22*smoothstep(0.7,3.4,height);
-            float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.5,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
-            winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
-            if(uRuin>0.5){ if(winMask>0.5&&bh(cell*1.7+seed)<0.45) discard; lit*=0.1; }
-            winMask*=(1.-vTrim)*(1.-vReal*(1.-step(0.5,uRuin))); shopMask*=1.-vTrim;
-            // --- wall material
-            vec3 wall=diffuseColor.rgb*(0.86+0.28*fract(seed*7.13));
-            float nz=bh(floor(vec2(u*1.3,height*1.3))+seed);
-            if(stoneK&&uToy<0.5){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
-              wall*=mix(0.95,(1.-0.16*clamp(seam,0.,1.))*sh,aaF); }
-            else if(brickK&&uToy<0.5){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
-              float aaB=1.-smoothstep(0.1,0.3,max(fwU/0.46,fwH/0.14)); wall=mix(wall*0.92,mix(wall*sh,vec3(0.62,0.6,0.56)*dot(wall,vec3(0.33))*1.6,clamp(mort,0.,1.)*0.7),aaB); }
-            else if(concK){ float pj=step(fract(u/4.),0.012)+step(fract(height/(ind?5.5:3.9)),0.014); wall*=(0.9+0.14*nz)*(1.-0.22*clamp(pj,0.,1.)*aaF); if(ind){ wall*=1.-0.12*step(fract(u/0.55),0.18)*aaF; } }
-            else if(sideK){ float ln=step(fract(height/0.2),0.12); wall*=1.-0.1*ln*aaF; wall*=0.97+0.06*nz; }
-            // toy-brick courses: chunky 2x4-style plastic bricks, running bond, bevelled edges, saturated colour
-            if(uToy>0.5&&!glassK){
-              vec2 tq=vec2(u/1.44,height/0.44); float tr=floor(tq.y); float sh2=0.5*mod(tr,2.); vec2 tf=vec2(fract(tq.x+sh2),fract(tq.y)); vec2 tid=vec2(floor(tq.x+sh2),tr);
-              float aaT=1.-smoothstep(0.1,0.32,max(fwU/1.44,fwH/0.44)); float gv=bh(tid+seed*3.1);
-              float dT=(1.-tf.y)*0.44, dB=tf.y*0.44, dL=tf.x*1.44, dR=(1.-tf.x)*1.44;
-              float groove=1.-smoothstep(0.,0.03,min(min(dB,dR),min(dT,dL)));
-              float hi=smoothstep(0.075,0.03,min(dT,dL))*(1.-groove); float lo=smoothstep(0.075,0.03,min(dB,dR))*(1.-groove);
-              vec3 bc=wall*(0.93+0.14*gv)*(1.+0.2*hi-0.18*lo)*(1.-0.5*groove);
-              wall=mix(wall,bc,aaT); float lum=dot(wall,vec3(0.333)); wall=mix(vec3(lum),wall,1.+0.3*aaT);
-            }
-            // frames, sills, lintels (only readable up close; fade at distance via aaF)
-            float frame=0.; if(!glassK&&!ind){ float ex=min(f.x-x0,x1-f.x), ey=min(f.y-y0,y1-f.y); frame=(1.-smoothstep(0.,0.05,min(ex,ey)))*step(0.,min(ex,ey)); float sill=step(y0-0.075,f.y)*step(f.y,y0)*step(x0-0.05,f.x)*step(f.x,x1+0.05); float lint=step(y1,f.y)*step(f.y,y1+0.06)*step(x0-0.03,f.x)*step(f.x,x1+0.03); wall=mix(wall,wall*1.22,sill*aaF*(1.-winMask)); wall=mix(wall,wall*0.72,lint*aaF*(1.-winMask)); }
-            if(glassK){ float spandrel=1.-smoothstep(0.,0.03,f.y-0.0)*0.; float band=step(f.y,y0)*step(0.5,inside+0.5); wall=mix(wall,vec3(dot(wall,vec3(0.33))),0.45)*0.6; float mull=step(f.x,0.045)+step(0.955,f.x); wall=mix(wall,wall*1.5,0.); }
-            // piers on masonry
-            if(stoneK||brickK){ float pier=step(mod(cell.x,3.),0.5)*(1.-smoothstep(0.0,0.2,f.x)); wall*=1.+0.08*pier*aaF; }
-            // base plinth, cornice, ambient occlusion near the ground, weathering streaks
-            float plinth=step(height,1.1); wall=mix(wall,wall*0.55,plinth); 
-            float top=sz.y-height; float corn=step(top,1.3)*step(0.0,top); wall=mix(wall,wall*(glassK?0.55:1.18),corn); winMask*=1.-corn*0.95;
-            wall*=mix(0.62,1.,smoothstep(0.,7.,height)); wall*=1.-0.16*smoothstep(0.4,1.,bh(vec2(floor(u/1.1),seed))*fract(1.-height/max(sz.y,1.)))*(1.-winMask);
-            float dirt=0.5+0.5*bh(vec2(floor(u*0.9),floor(height*0.12))+seed); wall*=1.-0.12*dirt*(1.-smoothstep(0.,40.,height));
-            { float ah=bh(vec2(floor(u/5.),seed)); float aw=(1.-vTrim)*step(3.4,height)*step(height,4.15)*swx*step(0.3,ah)*step(style,2.5)*step(sz.y,200.)*(1.-step(1.5,style)); vec3 awc=ah<0.5?vec3(0.55,0.12,0.1):(ah<0.7?vec3(0.1,0.3,0.45):(ah<0.85?vec3(0.15,0.38,0.22):vec3(0.75,0.6,0.25))); wall=mix(wall,awc*(0.8+0.3*step(0.5,fract(u*1.2))),aw); winMask*=1.-aw; }
-            // glass: tint per building, blinds & reflections vary per window
-            float gk=fract(seed*5.7); vec3 gT=gk<0.25?vec3(0.05,0.09,0.13):(gk<0.5?vec3(0.04,0.11,0.1):(gk<0.75?vec3(0.1,0.085,0.07):vec3(0.03,0.04,0.06)));
-            vec3 glass=mix(gT,gT*2.4+vec3(0.035,0.05,0.065),clamp(f.y*0.7+0.15+0.2*fract(h1*3.3),0.,1.));
-            float blind=step(0.84,bh(cell*3.1+seed*1.7))*(1.-uNight*0.8); glass=mix(glass,vec3(0.5,0.46,0.4)*0.5,blind*(glassK?0.5:0.8)*step(0.6,aaF));
-            if(frame>0.&&!glassK) glass=mix(glass,wall*0.5,frame*0.0);
-            diffuseColor.rgb=mix(wall,glass,clamp(winMask+shopMask*0.8,0.,1.)); diffuseColor.rgb*=1.+0.18*vTrim;
-            vec3 warm=mix(vec3(1.0,0.74,0.4),vec3(0.62,0.82,1.0),step(0.72,fract(h1*9.1))); warm=mix(warm,vec3(0.9,0.5,1.0),step(0.94,fract(h1*5.3)));
-            totalEmissiveRadiance+=warm*(lit*winMask*1.05+shopMask*(0.22+uNight*0.5)*step(0.25,bh(vec2(floor(u/5.),seed+3.))))*(0.25+0.75*uNight+0.35*step(h1,0.04));
-          } else if(n.y>0.5 && vTrim<0.5){
-            vec2 rp=vec2(vOP.x*sz.x,vOP.z*sz.z); float ed=min((0.5-abs(vOP.x))*sz.x,(0.5-abs(vOP.z))*sz.z);
-            float g=0.5*bh(floor(rp*5.)+seed)+0.5*bh(floor(rp*0.9)+seed*2.); vec3 roof=vec3(0.2,0.2,0.21)*(0.9+0.2*g)*(0.85+0.3*fract(seed*3.3));
-            roof=mix(roof,roof*vec3(1.25,1.05,0.9),step(0.65,bh(floor(rp/6.)+seed*1.3)));
-            float cope=step(ed,0.5); float inner=step(ed,1.0)*(1.-cope);
-            roof=mix(roof,vec3(0.58,0.57,0.55),cope); roof=mix(roof,roof*0.55,inner);
-            if(uToy>0.5){ roof=mix(roof,diffuseColor.rgb*0.85+0.03,0.55); float P=1.6; vec2 sc=fract(rp/P)-0.5; float sd=length(sc)*P; float aaS=1.-smoothstep(0.08,0.3,fwidth(rp.x)/P); float disc=1.-smoothstep(0.46,0.52,sd); float rim=smoothstep(0.3,0.5,sd)*disc; float ld=dot(normalize(sc+vec2(1e-4)),vec2(-0.7,0.7)); roof*=1.+aaS*(disc*0.1+rim*0.3*ld-(1.-disc)*smoothstep(0.62,0.52,sd)*0.0)*step(1.0,ed); }
-            diffuseColor.rgb=roof*mix(0.9,1.,vInfo.w>0.5?1.:0.);
+          vec3 n=normalize(vON), local=vOP*vSz;
+          vec3 footprint=fwidth(local);
+          float px=max(.001,max(footprint.x,footprint.z));
+          float pixel=max(px,footprint.y);
+          float aa=.5*pixel;
+          float height=local.y, top=vSz.y-height;
+          float seed=vInfo.y, style=vInfo.x;
+          float distanceToEye=length(vViewPosition);
+          float range=mix(.52,1.,uMaterialDetail);
+          float detail=(1.-smoothstep(42.*range,108.*range,distanceToEye))*(1.-smoothstep(.09,.31,pixel));
+          vec3 eye=inverseTransformDirection(vViewPosition,viewMatrix);
+          vec3 wall=diffuseColor.rgb*(.9+.2*fract(seed*7.13));
+          if(uRuin>.5) {
+            float column=abs(n.x)>.5?local.z:local.x;
+            float cut=vSz.y*mix(1.,vInfo.z,uRuin)-7.*cityHash(vec2(floor(column/2.4),seed))*step(12.5,vSz.y);
+            if(height>cut) discard;
           }
-          diffuseColor.rgb*=uTint; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.33)))*vec3(0.85,0.7,0.65),uRuin*0.8);
-        }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,roughnessFactor*0.55,uToy); roughnessFactor=mix(roughnessFactor,0.07,clamp(winMask+shopMask,0.,1.)); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.6,uWet*0.5);')
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,0.5,winMask);');
+          if(abs(n.y)<.5) {
+            // x increases to the right of a viewer facing the wall on all four faces, like winList.
+            vec3 horizontal=vec3(n.z,0.,-n.x);
+            float along=dot(local,horizontal);
+            float u=along+seed*13.7+vSz.x*.5;
+            float kind=vInfo.w;
+            bool tower=kind<.5, stone=kind>.5 && kind<1.5, brick=kind>1.5 && kind<2.5;
+            bool industrial=style>1.5 && style<2.5;
+            vec2 bay=tower ? vec2(2.4,3.7) : industrial ? vec2(6.5,5.5) : brick ? vec2(3.,3.5) : stone ? vec2(3.2,4.1) : vec2(3.4,3.9);
+            vec2 id=floor(vec2(u,height)/bay), f=fract(vec2(u,height)/bay);
+            float baySize=min(bay.x,bay.y);
+            float bays=1.-smoothstep(.18,.52,pixel/baySize);
+            vec2 bevel=vec2(0.);
+            if(tower) {
+              // Glazed towers have continuous spandrels, light metal reveals and dark fins.
+              wall=mix(wall,vec3(.062,.103,.147),.57);
+              wall*=.72+.27*smoothstep(0.,.225,f.y);
+              if(vTrim>.5) wall=wall*.64+vec3(.021,.024,.03);
+              surfaceMetal=.28;
+              surfaceRough=.294;
+            } else if(detail>0.) {
+              // Running bond with a rounded shoulder, a narrow recessed joint, and a small
+              // difference in gloss between adjacent pieces. Narrow courses disappear first.
+              vec2 unit=brick ? vec2(1.28,.4) : stone ? vec2(1.75,.56) : industrial ? vec2(2.,.64) : vec2(1.6,.48);
+              if(uToy<.5) unit=brick ? vec2(.46,.14) : kind>3.5 ? vec2(2.6,.22) : kind>2.5 ? vec2(3.,1.6) : unit;
+              float bond=detail*(1.-smoothstep(.18,.55,pixel/unit.y));
+              float row=floor(height/unit.y);
+              vec2 q=vec2(along+.5*unit.x*mod(row,2.),height);
+              vec3 edge=cityJoint(q,unit,min(.044,unit.y*.12),aa);
+              float seam=cityLine(edge.z,min(.011,unit.y*.036),aa);
+              float hue=cityHash(floor(q/unit)+seed)-.5;
+              float shoulder=dot(edge.xy,vec2(-.105,.32));
+              vec3 block=wall*(1.+hue*(brick?.176:.09)+shoulder);
+              // A narrow sky-facing lip is visible even where the broad face is in shade.
+              float lip=max(edge.y,0.)*(1.-seam);
+              block+=vec3(.046,.048,.052)*lip*uToy;
+              if(brick) block*=mix(vec3(1.),vec3(1.13,.96,.92),uToy);
+              vec3 mortar=(brick && uToy<.5) ? vec3(.245,.207,.177) : wall*.28;
+              wall=mix(wall,mix(block,mortar,seam),bond);
+              bevel=edge.xy*(.84*bond);
+              surfaceRough+=bond*(.046*hue+.28*seam);
+            }
+            // Quarter-round corners on the ends of the shell and darker contact under the cap.
+            float side=(abs(n.x)>.5?vSz.z:vSz.x)*.5-abs(along);
+            float corner=1.-smoothstep(-.015,.085+aa,side);
+            bevel.x+=detail*.68*sign(along)*corner*(1.-vTrim);
+            wall*=mix(.65,1.,smoothstep(0.,4.,height));
+            wall*=1.-.23*(1.-smoothstep(1.4,1.94,top))*(1.-vTrim);
+            if(vTrim>.5) {
+              // The kit already supplies plinths, cornices and pilasters. Keep them solid.
+              wall=mix(wall,vec3(dot(wall,vec3(.333))),.22)*1.08;
+              wall*=height<1.1?.62:1.;
+              float cap=cityLine(top-1.37,.047,aa)*detail;
+              wall*=1.-.35*cap;
+              bevel.y+=cap*.55;
+            } else {
+              vec3 sight=vec3(dot(eye,horizontal),eye.y,dot(eye,n));
+              float face=abs(n.x)>.5 ? (n.x>.0?2.:3.) : (n.z>.0?0.:1.);
+              // Same integer hash and discrete room lighting as the real modules.
+              float room=mod(id.x*37.+id.y*113.+face*41.+floor(seed*73.),257.);
+              float rnd=mod(room*room*13.+room*17.,257.)/257.;
+              float probability=mix(.04,.50,uNight)*(.45+.55*fract(seed*3.17));
+              float lit=mix(probability,step(rnd,probability),bays);
+              if(uRuin>.5) lit*=.1;
+              vec2 windowLow=industrial ? vec2(.35,.58) : tower ? vec2(.04,.2) : vec2(.2,.25);
+              vec2 windowHigh=industrial ? vec2(.65,.82) : tower ? vec2(.96,.93) : vec2(.8,.8);
+              vec2 opening=(windowHigh-windowLow)*bay;
+              vec2 pane=(f-windowLow)*bay;
+              vec2 edges=min(pane,opening-pane);
+              float d=min(edges.x,edges.y);
+              float inside=step(3.6,height)*step(1.6,top);
+              if(uRuin>.5 && d>0. && inside>.5 && cityHash(id*1.7+seed)<.45) discard;
+              if(vReal<.5 || uRuin>.5) {
+                // Coverage of an unresolved window converges to the glazed fraction of its bay.
+                float coverage=opening.x*opening.y/(bay.x*bay.y);
+                float openingMask=inside*mix(coverage,cityFill(.069-d,aa),bays);
+                float bars=0.;
+                if(d>-.19 && detail>0. && inside>.5) {
+                  float frame=cityLine(d-.021,.061,aa);
+                  float mid=min(abs(pane.x-.5*opening.x),abs(pane.y-.5*opening.y));
+                  bars=cityLine(mid,.03,aa)*detail;
+                  float sill=cityLine(pane.y+.058,.062,aa)*cityFill(-edges.x-.09,aa);
+                  wall=mix(wall,vec3(.056,.072,.091),detail*max(frame,sill));
+                  wall+=detail*vec3(.085)*cityLine(pane.y+.009,.012,aa);
+                  bevel*=1.-frame;
+                }
+                if(openingMask>0.) {
+                  float tone=fract(seed*5.7);
+                  vec3 tint=tone<.25?vec3(.05,.09,.13):tone<.5?vec3(.04,.11,.1):tone<.75?vec3(.1,.085,.07):vec3(.03,.04,.06);
+                  float transmission;
+                  vec3 glass=cityPane(tint,pane/opening,sight,rnd,pixel/min(opening.x,opening.y),detail,transmission);
+                  glass=mix(glass,vec3(.043,.05,.063),bars);
+                  wall=mix(wall,glass,openingMask);
+                  bevel*=1.-openingMask;
+                  surfaceRough=mix(surfaceRough,.128,openingMask);
+                  surfaceMetal=mix(surfaceMetal,.51,openingMask);
+                  totalEmissiveRadiance+=cityLamp(rnd)*lit*transmission*openingMask*(1.-bars)*(.25+.83*uNight);
+                }
+              }
+              // Shopfronts: inset glazing, transom rail, base kick plate and a folded valance.
+              if(height<4.16 && style<1.5 && vSz.y>4.2 && vSz.y<200.) {
+                float shop=cityHash(vec2(floor(u/5.),floor(seed*11.)));
+                float x=mod(u,5.)-2.5;
+                float door=cityFill(abs(x)-2.14,aa)*bays*step(.27,shop);
+                if(door>0. && height>.36) {
+                  if(height<3.4) {
+                    float frame=min(abs(mod(x+.625,1.25)-.625),abs(height-2.59));
+                    float rail=max(cityLine(frame,.052,aa),cityLine(height-.68,.065,aa));
+                    float paneMask=door*(1.-rail)*smoothstep(.61,.7,height);
+                    float transmission;
+                    vec3 glass=cityPane(vec3(.053,.103,.14),vec2(x/4.28+.5,(height-.65)/2.75),sight,shop,pixel*.4,detail,transmission);
+                    wall=mix(wall,vec3(.041,.052,.062),door);
+                    wall=mix(wall,glass,paneMask);
+                    float sill=cityLine(height-.54,.023,aa)*door*detail;
+                    wall+=vec3(.092)*sill;
+                    if(detail>0.) {
+                      // Recess the shopfront behind an upper shadow and a slim metal reveal.
+                      float reveal=2.14-abs(x);
+                      float jamb=cityLine(reveal-.055,.047,aa);
+                      float glint=cityLine(reveal-.072,.009,aa);
+                      wall*=1.-.41*detail*smoothstep(2.96,3.4,height);
+                      wall=mix(wall,vec3(.043,.05,.062)+.14*glint,jamb*door*detail);
+                      float pull=cityLine(abs(x)-.112,.019,aa)*cityFill(abs(height-1.42)-.24,aa);
+                      wall=mix(wall,vec3(.4,.38,.32),pull*door*detail);
+                    }
+                    surfaceRough=mix(surfaceRough,.142,paneMask);
+                    surfaceMetal=mix(surfaceMetal,.47,paneMask);
+                    totalEmissiveRadiance+=cityLamp(shop)*transmission*paneMask*(.052+.49*uNight)*step(.39,shop);
+                    bevel*=1.-door;
+                  } else {
+                    vec3 fabric=shop<.45?vec3(.48,.103,.06):shop<.67?vec3(.048,.205,.31):shop<.87?vec3(.07,.265,.185):vec3(.66,.39,.08);
+                    float stripe=cityFill(abs(fract(x*1.5)-.5)-.22,aa*1.5);
+                    fabric*=.74+.22*stripe*detail;
+                    fabric*=.67+.47*smoothstep(3.55,4.1,height);
+                    fabric+=vec3(.105)*cityLine(height-4.105,.023,aa)*detail;
+                    fabric=mix(fabric,vec3(.68,.58,.39),cityLine(height-3.53,.025,aa)*detail);
+                    wall=mix(wall,fabric,door);
+                    bevel=mix(bevel,vec2(0.,.33),door);
+                  }
+                }
+              }
+            }
+            relief=horizontal*bevel.x+vec3(0.,bevel.y,0.);
+          } else if(n.y>.5) {
+            // On this kit the topmost roof plane can be a trim box, not the shell.
+            vec2 rp=local.xz, inset=.5*vSz.xz-abs(rp);
+            float ed=min(inset.x,inset.y);
+            bool ledge=top>.5;
+            float border=cityFill(ed-.55,aa);
+            wall=mix(vec3(.116,.132,.154),wall,.33+.39*border);
+            wall*=1.-.38*cityLine(ed-.71,.105,aa);
+            if(detail>0.) {
+              vec2 normalXZ=vec2(0.);
+              vec3 edge=cityJoint(rp,vec2(3.2),.038,aa);
+              wall*=1.-detail*.52*cityLine(edge.z,.015,aa);
+              normalXZ+=edge.xy*detail*.56;
+              if(uToy>.5) {
+                // The lowest plinths are only .15 to .18 m deep.
+                bool plinth=ledge && height<1.45;
+                float pitch=plinth?.20:(ledge?.36:(border>.5?.5:.8));
+                vec2 uv=rp;
+                if(ledge || border>.5) {
+                  float side=plinth?-.083:(ledge?-.17:.19);
+                  if(inset.x<inset.y) uv.x=(side-ed)*sign(rp.x)+pitch*.5;
+                  else uv.y=(side-ed)*sign(rp.y)+pitch*.5;
+                }
+                cityStud(uv,eye,pitch,px,detail,wall,normalXZ,surfaceRough);
+              }
+              relief=vec3(normalXZ.x,0.,normalXZ.y);
+            }
+          } else wall*=.62;
+          diffuseColor.rgb=mix(wall,vec3(dot(wall,vec3(.333)))*vec3(.85,.7,.65),uRuin*.8)*uTint;
+        }`)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(normal+mat3(viewMatrix)*relief);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=surfaceRough*(1.-.32*uWet);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=surfaceMetal;');
     };
     return mat;
   },

@@ -70,6 +70,10 @@ const SCENES = [
   }))),
   { id: 'lighting_shore', x: -60, z: -689, yaw: 0, hour: 9, w: 0, hud: false, note: 'Central Park lake from the south shore' },
   { id: 'lighting_fountain', x: 60, z: 47.5, yaw: Math.PI, hour: 16, w: 0, hud: false, note: 'Founders Plaza fountain, near the basin' },
+  // WS2 — fixed eye and target in world metres, independent of player height and yaw.
+  { id: 'ws2_asphalt', x: 42, z: 116, yaw: 0, hour: 12, w: 0, hud: false, cam: [45.84, 2.04, 115.85, 48, 0.04, 115.25], note: 'Asphalt, service cover and dashed paint at 3 m' },
+  { id: 'ws2_facade', x: 30, z: -128, yaw: Math.PI, hour: 14, w: 0, hud: false, cam: [30.5, 5.8, -133.117, 33.5, 5.8, -138.313], note: 'Brick, trim and glazing at 6 m' },
+  { id: 'ws2_kerb', x: 37, z: 111, yaw: 0, hour: 14, w: 0, hud: false, cam: [40.6, 1.74, 110.08, 42, 0.09, 108], note: 'Paving, kerb and drain at 3 m' },
 ];
 
 // WS5 shots use real menus, camera paths, collisions and damage events. No overlays added for review.

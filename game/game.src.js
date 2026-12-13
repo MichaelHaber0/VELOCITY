@@ -1751,7 +1751,9 @@ const PARK_RECT = { x0: (8 - 12) * BS + 12, z0: (2 - 12) * BS + 12, x1: (15 - 12
 const LAKE = { x: -60, z: -780, rx: 130, rz: 85 };
 const BRIDGE_Z = [-840, -360, 0, 360];
 const RIVER = { x0: 852, x1: 948 };
-const UNI = { uToy: { value: 1 }, uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
+const UNI = {
+  uMaterialDetail: { get value() { return Settings.quality === 'low' || Game.perfLight ? 0 : 1; } },
+  uToy: { value: 1 }, uNight: { value: 0 }, uRuin: { value: 0 }, uTime: { value: 0 }, uGlitch: { value: 0 }, uTint: { value: new C3(1, 1, 1) }, uWet: { value: 0 }, uParkRect: { value: new T.Vector4(PARK_RECT.x0, PARK_RECT.z0, PARK_RECT.x1, PARK_RECT.z1) }, uBlockMap: { value: null }, uLake: { value: new T.Vector4(LAKE.x, LAKE.z, LAKE.rx, LAKE.rz) } };
 
 function heightsMask(x, z) {
   const a = smooth(sat((x - 330) / 120)) * smooth(sat((-1040 - z) / 120));
@@ -1944,61 +1946,11 @@ const World = {
     const segs = 150, size = 3600; const geo = new T.PlaneGeometry(size, size, segs, segs); geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundHeight(p.getX(i), p.getZ(i))); geo.computeVertexNormals();
     const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0 });
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uWet: UNI.uWet, uTint: UNI.uTint, uRuin: UNI.uRuin, uLake: UNI.uLake, uNight: UNI.uNight, uToy: UNI.uToy });
-      sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-      sh.fragmentShader = `varying vec3 vWP; uniform sampler2D uBlockMap; uniform vec4 uParkRect; uniform vec4 uLake; uniform float uWet,uRuin,uNight,uToy; uniform vec3 uTint;
-      float studSh(vec2 p,float P,float R){ vec2 c=fract(p/P)-0.5; float d=length(c)*P; float aa=1.-smoothstep(0.1,0.35,fwidth(p.x)/P); float disc=1.-smoothstep(R*0.88,R,d); float rim=smoothstep(R*0.55,R*0.95,d)*disc; float ld=dot(normalize(c+vec2(1e-4)),vec2(-0.7,0.7)); float ring=smoothstep(R,R+0.04,d)*(1.-smoothstep(R+0.04,R+0.14,d)); return aa*(disc*0.11+rim*0.42*ld-ring*0.24); }
-      float gh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}
-      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float gRough=0.92; float gGlow=0.; float gPud=0.;
-      {
-        vec2 p=vWP.xz; vec2 cell=floor(p/120.); vec2 loc=p-cell*120.; float rx=min(loc.x,120.-loc.x), rz=min(loc.y,120.-loc.y);
-        vec2 bi=cell+12.; vec4 bm=texture2D(uBlockMap,(bi+0.5)/32.); vec3 lot=bm.rgb;
-        bool inPark = p.x>uParkRect.x && p.x<uParkRect.z && p.y>uParkRect.y && p.y<uParkRect.w;
-        bool roadX=rx<12.; bool roadZ=rz<12.;
-        float nz=gn(p*0.4)*0.5+gn(p*2.3)*0.3+gn(p*9.)*0.2;
-        vec3 col;
-        if(inPark || vWP.y>1.5 && false){ col=mix(vec3(0.05,0.15,0.045),vec3(0.085,0.2,0.06),nz)*(0.8+nz*0.4); float path=0.;
-          float c1=abs(p.y-(-780.+170.*sin(p.x*0.012)))-2.4; float c2=abs(p.x-(-60.+190.*sin(p.y*0.011)))-2.4; float c3=abs(length(p-vec2(-60.,-780.))-165.)-2.2;
-          path=1.-smoothstep(0.,0.9,min(min(c1,c2),c3)); col=mix(col,vec3(0.55,0.5,0.42)*(0.8+nz*0.3),path);
-          vec2 lq=(p-uLake.xy)/uLake.zw; float lr=length(lq); col=mix(col,vec3(0.6,0.55,0.4),smoothstep(1.25,1.0,lr)*smoothstep(0.9,1.0,lr)); gRough=0.95; }
-        else if(roadX||roadZ){
-          col=vec3(0.07,0.072,0.08)*(0.8+nz*0.5); gRough=0.62;
-          { float grain=gn(p*21.)*0.5+gn(p*53.)*0.5; col*=0.86+grain*0.3;
-            float dcl=roadX&&!roadZ?rx:(roadZ&&!roadX?rz:99.);
-            float wear=exp(-pow((dcl-3.)/1.7,2.))+exp(-pow((dcl-9.)/1.7,2.)); col*=1.-0.16*wear; gRough-=0.14*wear;
-            float pch=smoothstep(0.7,0.74,gn(p*0.11+3.7)); col*=1.-0.05*pch; gRough+=0.06*pch;
-            float crk=1.-smoothstep(0.0,0.012,abs(gn(p*0.55)-0.5)); crk*=smoothstep(0.45,0.75,gn(p*0.05)); col*=1.-0.22*crk;
-            float oil=smoothstep(0.62,0.72,gn(p*0.32+11.)); col*=1.-0.07*oil*step(dcl,10.); gRough-=0.12*oil;
-            float pud=smoothstep(0.5,0.62,gn(p*0.045)*0.55+gn(p*0.16)*0.45); gPud=pud; }
-          float ax=rx, az=rz; // distances from centre lines
-          if(roadX && !roadZ){ float dsh=step(fract(p.y/7.),0.55); if(ax<0.35||(ax>0.55&&ax<0.9)) col=vec3(0.56,0.43,0.07); if(ax>5.8&&ax<6.1) col=mix(col,vec3(0.45),dsh); if(ax>11.0&&ax<11.35) col=vec3(0.44); }
-          else if(roadZ && !roadX){ float dsh=step(fract(p.x/7.),0.55); if(az<0.35||(az>0.55&&az<0.9)) col=vec3(0.56,0.43,0.07); if(az>5.8&&az<6.1) col=mix(col,vec3(0.45),dsh); if(az>11.0&&az<11.35) col=vec3(0.44); }
-          else { // intersection: zebra crossings
-            float zx=step(fract(p.x/1.4),0.55), zz=step(fract(p.y/1.4),0.55);
-            if(rz>8.6 && rx<10.) col=mix(col,vec3(0.46),zx); if(rx>8.6 && rz<10.) col=mix(col,vec3(0.46),zz); gRough=0.7; }
-          if(vWP.y>3.0) col*=0.9;
-        } else {
-          bool sw = rx<15.6||rz<15.6; col = bm.a>0.5? vec3(0.09,0.2,0.075)*(0.7+nz*0.6) : lot*0.55*(0.8+nz*0.4);
-          if(!sw && bm.a<=0.5){ // lot surface variety, hashed per block
-            float bh=gh(bi*1.37+4.1); vec2 q=p; float fine=gn(p*3.1)*0.5+gn(p*11.)*0.5;
-            if(bh<0.38){ vec2 tc=floor(q/3.5); float tv=gh(tc+bi*7.); vec2 tf=fract(q/3.5); float seam=1.-step(0.035,min(min(tf.x,1.-tf.x),min(tf.y,1.-tf.y))*3.5/1.0); col=vec3(0.27,0.265,0.255)*(0.9+tv*0.16)*(0.92+fine*0.14); col*=1.-0.35*seam; gRough=0.85; }
-            else if(bh<0.7){ col=vec3(0.085,0.088,0.095)*(0.85+fine*0.35); float st=step(fract(q.x/3.0),0.045)*step(fract(q.y/22.),0.45); col=mix(col,vec3(0.34),st*0.8); float oil=smoothstep(0.66,0.76,gn(p*0.2+bi)); col*=1.-0.25*oil; gRough=0.7; }
-            else { col=mix(vec3(0.17,0.14,0.1),vec3(0.22,0.2,0.16),fine)*(0.85+nz*0.3); gRough=0.97; }
-            col=mix(col,col*(lot/max(0.001,dot(lot,vec3(0.333)))),0.18);
-          }
-          if(sw){ col=vec3(0.42,0.42,0.43)*(0.85+nz*0.3); float jx=step(fract(p.x/3.),0.03)+step(fract(p.y/3.),0.03); col*=1.-0.15*jx; gRough=0.8; if(rx<12.5||rz<12.5) col*=0.75; }
-        }
-        if(uToy>0.5 && !(roadX||roadZ)){ float sp=(inPark||bm.a>0.5||rx<15.6||rz<15.6)?0.5:0.8; col*=1.+studSh(p,sp,sp*0.3); col=mix(vec3(dot(col,vec3(0.333))),col,1.25); gRough*=0.7; }
-        // wet / ruin
-        col*=mix(1.,0.78,uWet)*(1.-0.35*gPud*uWet); gRough=mix(gRough,min(gRough,0.2),uWet*(0.35+0.65*gn(p*0.08))); gRough=mix(gRough,0.03,gPud*uWet);
-        col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(0.8,0.55,0.5),uRuin*0.8)*uTint;
-        diffuseColor.rgb=col;
-      }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=gRough;');
-    };
-    this.ground = new T.Mesh(geo, mat); this.ground.receiveShadow = true; this.group.add(this.ground);
+    mat.onBeforeCompile = sh => City.streetShader(sh, 'ground');
+    mat.customProgramCacheKey = () => 'street-ground';
+    this.ground = new T.Mesh(geo, mat); this.ground.receiveShadow = true;
+    // Draw the underlying terrain after opaque road tiles and buildings for early depth rejection.
+    this.ground.renderOrder = 1; this.group.add(this.ground);
   },
   interiorLit(on) { this.interiorGroup = on ? (G.interior || true) : null; },
   buildWater() {
@@ -2339,6 +2291,93 @@ const World = {
 // ============================================================================
 // CITY: procedural Meridian City — buildings, districts, landmarks, props, POIs
 // ============================================================================
+// Surface coordinates and derivatives are in metres. Take derivatives before branching, including
+// at a wrapped seam. The same mould profile is used on plates on the ground and on roof caps.
+const CITY_SURFACE = /* glsl */ `
+  uniform float uMaterialDetail;
+  float cityHash(vec2 p) {
+    vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+    q += dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+  }
+  float cityFill(float sd, float aa) {
+    return 1.-smoothstep(-aa,aa,sd);
+  }
+  float cityLine(float d, float radius, float aa) {
+    return cityFill(abs(d)-radius,aa)*min(1.,radius/aa);
+  }
+  // Return distance to joint and a rounded edge normal. Halfway through the groove the
+  // surface turns vertical, then flattens back into the plate on the opposite side.
+  vec3 cityJoint(vec2 local, vec2 size, float radius, float aa) {
+    vec2 p = (fract(local/size)-.5)*size;
+    vec2 d = .5*size-abs(p);
+    vec2 slope = sign(p)*(1.-smoothstep(vec2(0.),vec2(radius+aa),d));
+    return vec3(slope*min(1.,radius/aa),min(d.x,d.y));
+  }
+  void cityStud(vec2 q, vec3 eye, float pitch, float pixel, float amount,
+                inout vec3 albedo, inout vec2 slope, inout float glossRoughness) {
+    float aa = max(.002,.48*pixel/pitch);
+    float fade = amount*(1.-smoothstep(.075,.235,aa));
+    if(fade<=0.) return;
+    // Project the top separately from the foot. Limit the shift at eye level so that a
+    // neighbouring row cannot be sampled across a plate seam.
+    vec2 shift = eye.xz*(.088/max(abs(eye.y),.46*length(eye)+.001));
+    vec2 mid = fract(q/pitch+.5*shift)-.5;
+    vec2 top = mid+.5*shift, base = mid-.5*shift;
+    float r = length(top), rb = length(base);
+    vec2 outward = top/max(r,.001);
+    float lid = cityFill(r-.292,aa);
+    float side = cityFill(rb-.298,aa)*(1.-lid);
+    float contact = (1.-smoothstep(.29,.40+aa,rb))*(1.-lid);
+    float lip = cityLine(r-.265,.023,aa)*lid;
+    float sky = max(0.,dot(outward,vec2(-.6,.8)));
+    vec2 bevel = outward*lip + base*side*3.4;
+    albedo *= 1.+fade*(.075*lid-.28*side-.33*contact+lip*(.46*sky-.09));
+    albedo += fade*vec3(.048,.052,.06)*lip*sky*sky;
+    slope += fade*(bevel+top*.105*lid);
+    glossRoughness = mix(glossRoughness,.265,fade*lid);
+  }
+`;
+
+// Glass on the 9-slice window module and distant shader windows. Rooms are behind the pane,
+// so their edges and the lower rail of a blind move relative to the frame as the camera moves.
+// Specular reflections come from the scene's existing prefiltered environment.
+const CITY_GLASS = /* glsl */ `
+  uniform float uNight;
+  vec3 cityLamp(float id) {
+    return mix(vec3(1.,.675,.32),vec3(.54,.79,1.),step(.73,fract(id*9.1)));
+  }
+  vec3 cityPane(vec3 tint, vec2 uv, vec3 eye, float id, float pixel, float detail, out float transmission) {
+    float variation=fract(7.17*id);
+    vec3 pane=tint*(.71+.61*variation);
+    transmission=.685+.27*variation;
+    if(detail>0.) {
+      vec2 view=clamp(eye.xy/max(.2,abs(eye.z)),vec2(-2.),vec2(2.));
+      vec2 back=uv-.14*view;
+      vec2 dist=min(uv,1.-uv);
+      float recess=smoothstep(.028,.123,min(dist.x,dist.y))*(.72+.28*smoothstep(.025,.28,dist.y));
+      float top=1.-smoothstep(.78,.99,back.y);
+      float jamb=1.-smoothstep(.33,.53,abs(back.x-.5));
+      float interior=.34+.66*top*jamb;
+      float reflection=smoothstep(-.32,.47,-view.y+.16*(uv.y-.5));
+      vec3 glazed=pane*(.54+.75*interior+.36*reflection);
+      // A narrow reflected strip in the clear coat and an inset fabric/slat shade.
+      float band=cityLine(uv.x+.24*uv.y+.45*view.x-.39,.055,.045+pixel);
+      glazed+=vec3(.042,.053,.063)*band;
+      float reveal=mix(.26,.79,fract(id*11.1));
+      float blind=step(.66,fract(id*5.3))*smoothstep(reveal-pixel,reveal+pixel,back.y);
+      float slats=1.-smoothstep(.012,.043,pixel);
+      float rib=cityLine(fract(back.y*17.)-.17,.106,17.*pixel)*slats;
+      vec3 shade=mix(vec3(.154,.185,.19),vec3(.322,.265,.195),variation);
+      glazed=mix(glazed,shade*(1.-.38*rib),blind*.81);
+      glazed*=1.-.44*cityLine(back.y-reveal,.012,pixel)*step(.66,fract(id*5.3));
+      pane=mix(pane,glazed*(.44+.56*recess),detail);
+      transmission*=mix(1.,(.49+.51*interior)*(.4+.6*recess)*(1.-blind*(.43+.19*rib)),detail);
+    }
+    return pane;
+  }
+`;
+
 const PAL = {
   downtown: [0x8a97a8, 0x6f7f95, 0xa3adb8, 0x56677c, 0x9aa6b2, 0x7d8a99, 0xb7c1c9, 0x4d5f78],
   old: [0x8c4a3a, 0x9a6a4a, 0xb08a5a, 0x7a5040, 0xa07058, 0x6d6a62, 0x8a5c48],
@@ -2353,6 +2392,15 @@ const KIND_PAL = {
   2: [0x95503c, 0x7e4333, 0xa65f45, 0x6e3a2e, 0x8a4c3a, 0xb06a4c],
   3: [0x9c9b97, 0x86868a, 0xb4b1a8, 0x7a7d82, 0xa6a39a, 0x8e8b84],
   4: [0xd8c7a8, 0xb9c6cc, 0xc9a98c, 0xe2d7c4, 0x9fb0a0, 0xb8a090, 0xcfc3b0, 0x8fa0b2],
+  // Only generic palette colours are remapped. Authored landmarks keep their own colours.
+  district: {
+    old: { 1: [0xd3ac85, 0xaf9376, 0xe2c39f], 2: [0xa34830, 0x894330, 0xaf6742, 0x753d37] },
+    downtown: { 0: [0x426780, 0x688c9c, 0x405573, 0x407b83], 1: [0xbdb8ac, 0xd4c6ad, 0xa1acb7] },
+    harbor: { 2: [0x8c4b37, 0x885c46, 0xb76248], 3: [0x4e7785, 0x748899, 0x9aafa9] },
+    industrial: { 3: [0x697687, 0x8d8175, 0x757b7a, 0x8d674d] },
+    heights: { 4: [0xcdd8cd, 0xe7dcc1, 0xa7bbc4, 0xdbbb98] },
+    horizon: { 0: [0x6196a7, 0x81aeb2, 0x43698a], 1: [0xe6dfce, 0xc9d7db, 0xb2c4c6] },
+  },
   remap: new Set(),
 };
 for (const k of Object.keys(PAL)) for (const c of PAL[k]) KIND_PAL.remap.add(c);
@@ -2371,7 +2419,11 @@ const City = {
       const q = (o.seed * 0.7391) % 1, st = o.style;
       o.kind = st === 3 ? 4 : st === 2 ? 3 : st === 1 ? (q < 0.46 ? 0 : q < 0.78 ? 1 : q < 0.9 ? 3 : 2) : (q < 0.5 ? 2 : q < 0.82 ? 1 : 3);
       if (o.collide === false) o.kind = st === 3 ? 3 : o.kind;
-      if (o.collide !== false && KIND_PAL.remap.has(o.color)) { const pl = KIND_PAL[o.kind], z = (o.seed * 3.917) % 1; o.color = pl[Math.floor(z * pl.length)]; }
+      if (o.collide !== false && KIND_PAL.remap.has(o.color)) {
+        const district = districtOf(bidx(o.x), bidx(o.z));
+        const pl = KIND_PAL.district[district]?.[o.kind] || KIND_PAL[o.kind], z = (o.seed * 3.917) % 1;
+        o.color = pl[Math.floor(z * pl.length)];
+      }
     }
     if (o.collide !== false) { o.col = Col.box(o.x, o.z, o.w, o.d, o.y, o.y + o.h, { kind: 'bld', solid: !!o.solid, phase: !!o.phase, hy1: o.y + o.h }); }
     this.blds.push(o); return o;
@@ -2379,89 +2431,217 @@ const City = {
   makeBuildingMaterial(kit) {
     const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.08 });
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uToy: UNI.uToy, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
+      Object.assign(sh.uniforms, { uMaterialDetail: UNI.uMaterialDetail, uNight: UNI.uNight, uRuin: UNI.uRuin, uTime: UNI.uTime, uGlitch: UNI.uGlitch, uTint: UNI.uTint, uWet: UNI.uWet, uToy: UNI.uToy, uSref: { value: new T.Vector3(...(this.kitRef || [30, 30, 30])) } });
       const KV = kit ? 'vec3 aa=vec3(aA.x-0.5,aA.y,aA.z-0.5); transformed=position+aa*(iSz-uSref); vOP=transformed/iSz; vSz=iSz; vTrim=aA.w;' : 'vOP=position; vSz=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vTrim=0.;';
       sh.vertexShader = `attribute vec4 iInfo; attribute vec3 iSz; attribute vec4 aA; attribute float iWin; flat varying float vReal; uniform vec3 uSref; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uGlitch; uniform float uTime;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         ${KV} vON=normal; vInfo=iInfo; vReal=iWin;
         transformed.x += uGlitch*0.02*sin(uTime*6.+transformed.y*2.5+iInfo.y)*step(0.8,fract(iInfo.y*0.37+uTime*0.05));`);
-      sh.fragmentShader = `flat varying float vReal; flat varying float vTrim; varying vec3 vOP; varying vec3 vON; flat varying vec3 vSz; flat varying vec4 vInfo; uniform float uNight,uRuin,uTime,uWet,uToy; uniform vec3 uTint;
-      float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        float winMask=0.; float shopMask=0.;
+      sh.fragmentShader = CITY_SURFACE + CITY_GLASS + `
+        flat varying float vReal;
+        flat varying float vTrim;
+        varying vec3 vOP;
+        varying vec3 vON;
+        flat varying vec3 vSz;
+        flat varying vec4 vInfo;
+        uniform float uWet,uRuin,uToy;
+        uniform vec3 uTint;
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float surfaceRough=mix(.775,.38,uToy), surfaceMetal=.015;
+        vec3 relief=vec3(0.);
         {
-          vec3 n=normalize(vON); vec3 sz=vSz; float style=vInfo.x; float seed=vInfo.y; float height=vOP.y*sz.y; vec3 spx=vOP*sz; float fwU=max(fwidth(spx.x),fwidth(spx.z)); float fwH=fwidth(spx.y);
-          float topCut=sz.y*mix(1.,vInfo.z,uRuin);
-          if(uRuin>0.5){ float ju=(abs(n.x)>0.5?vOP.z*sz.z:vOP.x*sz.x); topCut-=7.*bh(vec2(floor(ju/2.4),seed))*step(0.5,sz.y-12.); if(height>topCut) discard; }
-          if(abs(n.y)<0.5){
-            float u=(abs(n.x)>0.5?vOP.z*sz.z:vOP.x*sz.x)+seed*13.7+sz.x*0.5;
-            float kind=vInfo.w; bool glassK=kind<0.5; bool stoneK=kind>0.5&&kind<1.5; bool brickK=kind>1.5&&kind<2.5; bool concK=kind>2.5&&kind<3.5; bool sideK=kind>3.5;
-            bool ind=style>1.5&&style<2.5;
-            float cw=glassK?2.4:(ind?6.5:(brickK?3.0:(stoneK?3.2:3.4))), ch=glassK?3.7:(ind?5.5:(brickK?3.5:(stoneK?4.1:3.9)));
-            vec2 cell=vec2(floor(u/cw),floor(height/ch)); vec2 f=vec2(fract(u/cw),fract(height/ch));
-            float fwA=max(fwU/cw,fwH/ch); float aaF=1.-smoothstep(0.18,0.5,fwA);
-            // --- window opening (fractions of the bay)
-            float x0=glassK?0.04:0.2, x1=glassK?0.96:0.8, y0=glassK?0.2:0.25, y1=glassK?0.93:0.8;
-            if(ind){ x0=0.35; x1=0.65; y0=0.58; y1=0.82; }
-            float wx=smoothstep(x0-0.015,x0+0.015,f.x)*(1.-smoothstep(x1-0.015,x1+0.015,f.x));
-            float wy=smoothstep(y0-0.02,y0+0.02,f.y)*(1.-smoothstep(y1-0.02,y1+0.02,f.y));
-            float inside=step(3.6,height)*step(height,sz.y-1.6);
-            winMask=wx*wy*inside*(style>2.5?0.85:1.);
-            float sf=step(0.7,height)*step(height,3.4); float swx=smoothstep(0.05,0.09,fract(u/5.))*(1.-smoothstep(0.88,0.93,fract(u/5.)));
-            shopMask=sf*swx*step(style,2.5)*step(0.3,bh(vec2(floor(u/5.),seed)))*step(sz.y,200.)*(1.-step(1.5,style)*step(style,2.5));
-            shopMask*=1.-max(step(fract(u/1.25),0.05),step(abs(height-2.5),0.07)); shopMask*=0.78+0.22*smoothstep(0.7,3.4,height);
-            float h1=bh(cell+seed*7.3); float prob=mix(0.04,0.5,uNight)*(0.45+0.55*fract(seed*3.17)); float lit=step(h1,prob);
-            winMask=mix(0.5*inside,winMask,aaF); lit=mix(prob,lit,aaF);
-            if(uRuin>0.5){ if(winMask>0.5&&bh(cell*1.7+seed)<0.45) discard; lit*=0.1; }
-            winMask*=(1.-vTrim)*(1.-vReal*(1.-step(0.5,uRuin))); shopMask*=1.-vTrim;
-            // --- wall material
-            vec3 wall=diffuseColor.rgb*(0.86+0.28*fract(seed*7.13));
-            float nz=bh(floor(vec2(u*1.3,height*1.3))+seed);
-            if(stoneK&&uToy<0.5){ vec2 bq=vec2(u/1.7,height/0.62); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float seam=step(bf.x,0.035)+step(bf.y,0.07); float sh=0.93+0.14*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
-              wall*=mix(0.95,(1.-0.16*clamp(seam,0.,1.))*sh,aaF); }
-            else if(brickK&&uToy<0.5){ vec2 bq=vec2(u/0.46,height/0.14); float row=floor(bq.y); vec2 bf=vec2(fract(bq.x+0.5*mod(row,2.)),fract(bq.y)); float mort=step(bf.x,0.06)+step(bf.y,0.14); float sh=0.82+0.3*bh(vec2(floor(bq.x+0.5*mod(row,2.)),row)+seed);
-              float aaB=1.-smoothstep(0.1,0.3,max(fwU/0.46,fwH/0.14)); wall=mix(wall*0.92,mix(wall*sh,vec3(0.62,0.6,0.56)*dot(wall,vec3(0.33))*1.6,clamp(mort,0.,1.)*0.7),aaB); }
-            else if(concK){ float pj=step(fract(u/4.),0.012)+step(fract(height/(ind?5.5:3.9)),0.014); wall*=(0.9+0.14*nz)*(1.-0.22*clamp(pj,0.,1.)*aaF); if(ind){ wall*=1.-0.12*step(fract(u/0.55),0.18)*aaF; } }
-            else if(sideK){ float ln=step(fract(height/0.2),0.12); wall*=1.-0.1*ln*aaF; wall*=0.97+0.06*nz; }
-            // toy-brick courses: chunky 2x4-style plastic bricks, running bond, bevelled edges, saturated colour
-            if(uToy>0.5&&!glassK){
-              vec2 tq=vec2(u/1.44,height/0.44); float tr=floor(tq.y); float sh2=0.5*mod(tr,2.); vec2 tf=vec2(fract(tq.x+sh2),fract(tq.y)); vec2 tid=vec2(floor(tq.x+sh2),tr);
-              float aaT=1.-smoothstep(0.1,0.32,max(fwU/1.44,fwH/0.44)); float gv=bh(tid+seed*3.1);
-              float dT=(1.-tf.y)*0.44, dB=tf.y*0.44, dL=tf.x*1.44, dR=(1.-tf.x)*1.44;
-              float groove=1.-smoothstep(0.,0.03,min(min(dB,dR),min(dT,dL)));
-              float hi=smoothstep(0.075,0.03,min(dT,dL))*(1.-groove); float lo=smoothstep(0.075,0.03,min(dB,dR))*(1.-groove);
-              vec3 bc=wall*(0.93+0.14*gv)*(1.+0.2*hi-0.18*lo)*(1.-0.5*groove);
-              wall=mix(wall,bc,aaT); float lum=dot(wall,vec3(0.333)); wall=mix(vec3(lum),wall,1.+0.3*aaT);
-            }
-            // frames, sills, lintels (only readable up close; fade at distance via aaF)
-            float frame=0.; if(!glassK&&!ind){ float ex=min(f.x-x0,x1-f.x), ey=min(f.y-y0,y1-f.y); frame=(1.-smoothstep(0.,0.05,min(ex,ey)))*step(0.,min(ex,ey)); float sill=step(y0-0.075,f.y)*step(f.y,y0)*step(x0-0.05,f.x)*step(f.x,x1+0.05); float lint=step(y1,f.y)*step(f.y,y1+0.06)*step(x0-0.03,f.x)*step(f.x,x1+0.03); wall=mix(wall,wall*1.22,sill*aaF*(1.-winMask)); wall=mix(wall,wall*0.72,lint*aaF*(1.-winMask)); }
-            if(glassK){ float spandrel=1.-smoothstep(0.,0.03,f.y-0.0)*0.; float band=step(f.y,y0)*step(0.5,inside+0.5); wall=mix(wall,vec3(dot(wall,vec3(0.33))),0.45)*0.6; float mull=step(f.x,0.045)+step(0.955,f.x); wall=mix(wall,wall*1.5,0.); }
-            // piers on masonry
-            if(stoneK||brickK){ float pier=step(mod(cell.x,3.),0.5)*(1.-smoothstep(0.0,0.2,f.x)); wall*=1.+0.08*pier*aaF; }
-            // base plinth, cornice, ambient occlusion near the ground, weathering streaks
-            float plinth=step(height,1.1); wall=mix(wall,wall*0.55,plinth); 
-            float top=sz.y-height; float corn=step(top,1.3)*step(0.0,top); wall=mix(wall,wall*(glassK?0.55:1.18),corn); winMask*=1.-corn*0.95;
-            wall*=mix(0.62,1.,smoothstep(0.,7.,height)); wall*=1.-0.16*smoothstep(0.4,1.,bh(vec2(floor(u/1.1),seed))*fract(1.-height/max(sz.y,1.)))*(1.-winMask);
-            float dirt=0.5+0.5*bh(vec2(floor(u*0.9),floor(height*0.12))+seed); wall*=1.-0.12*dirt*(1.-smoothstep(0.,40.,height));
-            { float ah=bh(vec2(floor(u/5.),seed)); float aw=(1.-vTrim)*step(3.4,height)*step(height,4.15)*swx*step(0.3,ah)*step(style,2.5)*step(sz.y,200.)*(1.-step(1.5,style)); vec3 awc=ah<0.5?vec3(0.55,0.12,0.1):(ah<0.7?vec3(0.1,0.3,0.45):(ah<0.85?vec3(0.15,0.38,0.22):vec3(0.75,0.6,0.25))); wall=mix(wall,awc*(0.8+0.3*step(0.5,fract(u*1.2))),aw); winMask*=1.-aw; }
-            // glass: tint per building, blinds & reflections vary per window
-            float gk=fract(seed*5.7); vec3 gT=gk<0.25?vec3(0.05,0.09,0.13):(gk<0.5?vec3(0.04,0.11,0.1):(gk<0.75?vec3(0.1,0.085,0.07):vec3(0.03,0.04,0.06)));
-            vec3 glass=mix(gT,gT*2.4+vec3(0.035,0.05,0.065),clamp(f.y*0.7+0.15+0.2*fract(h1*3.3),0.,1.));
-            float blind=step(0.84,bh(cell*3.1+seed*1.7))*(1.-uNight*0.8); glass=mix(glass,vec3(0.5,0.46,0.4)*0.5,blind*(glassK?0.5:0.8)*step(0.6,aaF));
-            if(frame>0.&&!glassK) glass=mix(glass,wall*0.5,frame*0.0);
-            diffuseColor.rgb=mix(wall,glass,clamp(winMask+shopMask*0.8,0.,1.)); diffuseColor.rgb*=1.+0.18*vTrim;
-            vec3 warm=mix(vec3(1.0,0.74,0.4),vec3(0.62,0.82,1.0),step(0.72,fract(h1*9.1))); warm=mix(warm,vec3(0.9,0.5,1.0),step(0.94,fract(h1*5.3)));
-            totalEmissiveRadiance+=warm*(lit*winMask*1.05+shopMask*(0.22+uNight*0.5)*step(0.25,bh(vec2(floor(u/5.),seed+3.))))*(0.25+0.75*uNight+0.35*step(h1,0.04));
-          } else if(n.y>0.5 && vTrim<0.5){
-            vec2 rp=vec2(vOP.x*sz.x,vOP.z*sz.z); float ed=min((0.5-abs(vOP.x))*sz.x,(0.5-abs(vOP.z))*sz.z);
-            float g=0.5*bh(floor(rp*5.)+seed)+0.5*bh(floor(rp*0.9)+seed*2.); vec3 roof=vec3(0.2,0.2,0.21)*(0.9+0.2*g)*(0.85+0.3*fract(seed*3.3));
-            roof=mix(roof,roof*vec3(1.25,1.05,0.9),step(0.65,bh(floor(rp/6.)+seed*1.3)));
-            float cope=step(ed,0.5); float inner=step(ed,1.0)*(1.-cope);
-            roof=mix(roof,vec3(0.58,0.57,0.55),cope); roof=mix(roof,roof*0.55,inner);
-            if(uToy>0.5){ roof=mix(roof,diffuseColor.rgb*0.85+0.03,0.55); float P=1.6; vec2 sc=fract(rp/P)-0.5; float sd=length(sc)*P; float aaS=1.-smoothstep(0.08,0.3,fwidth(rp.x)/P); float disc=1.-smoothstep(0.46,0.52,sd); float rim=smoothstep(0.3,0.5,sd)*disc; float ld=dot(normalize(sc+vec2(1e-4)),vec2(-0.7,0.7)); roof*=1.+aaS*(disc*0.1+rim*0.3*ld-(1.-disc)*smoothstep(0.62,0.52,sd)*0.0)*step(1.0,ed); }
-            diffuseColor.rgb=roof*mix(0.9,1.,vInfo.w>0.5?1.:0.);
+          vec3 n=normalize(vON), local=vOP*vSz;
+          vec3 footprint=fwidth(local);
+          float px=max(.001,max(footprint.x,footprint.z));
+          float pixel=max(px,footprint.y);
+          float aa=.5*pixel;
+          float height=local.y, top=vSz.y-height;
+          float seed=vInfo.y, style=vInfo.x;
+          float distanceToEye=length(vViewPosition);
+          float range=mix(.52,1.,uMaterialDetail);
+          float detail=(1.-smoothstep(42.*range,108.*range,distanceToEye))*(1.-smoothstep(.09,.31,pixel));
+          vec3 eye=inverseTransformDirection(vViewPosition,viewMatrix);
+          vec3 wall=diffuseColor.rgb*(.9+.2*fract(seed*7.13));
+          if(uRuin>.5) {
+            float column=abs(n.x)>.5?local.z:local.x;
+            float cut=vSz.y*mix(1.,vInfo.z,uRuin)-7.*cityHash(vec2(floor(column/2.4),seed))*step(12.5,vSz.y);
+            if(height>cut) discard;
           }
-          diffuseColor.rgb*=uTint; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.33)))*vec3(0.85,0.7,0.65),uRuin*0.8);
-        }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,roughnessFactor*0.55,uToy); roughnessFactor=mix(roughnessFactor,0.07,clamp(winMask+shopMask,0.,1.)); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.6,uWet*0.5);')
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,0.5,winMask);');
+          if(abs(n.y)<.5) {
+            // x increases to the right of a viewer facing the wall on all four faces, like winList.
+            vec3 horizontal=vec3(n.z,0.,-n.x);
+            float along=dot(local,horizontal);
+            float u=along+seed*13.7+vSz.x*.5;
+            float kind=vInfo.w;
+            bool tower=kind<.5, stone=kind>.5 && kind<1.5, brick=kind>1.5 && kind<2.5;
+            bool industrial=style>1.5 && style<2.5;
+            vec2 bay=tower ? vec2(2.4,3.7) : industrial ? vec2(6.5,5.5) : brick ? vec2(3.,3.5) : stone ? vec2(3.2,4.1) : vec2(3.4,3.9);
+            vec2 id=floor(vec2(u,height)/bay), f=fract(vec2(u,height)/bay);
+            float baySize=min(bay.x,bay.y);
+            float bays=1.-smoothstep(.18,.52,pixel/baySize);
+            vec2 bevel=vec2(0.);
+            if(tower) {
+              // Glazed towers have continuous spandrels, light metal reveals and dark fins.
+              wall=mix(wall,vec3(.062,.103,.147),.57);
+              wall*=.72+.27*smoothstep(0.,.225,f.y);
+              if(vTrim>.5) wall=wall*.64+vec3(.021,.024,.03);
+              surfaceMetal=.28;
+              surfaceRough=.294;
+            } else if(detail>0.) {
+              // Running bond with a rounded shoulder, a narrow recessed joint, and a small
+              // difference in gloss between adjacent pieces. Narrow courses disappear first.
+              vec2 unit=brick ? vec2(1.28,.4) : stone ? vec2(1.75,.56) : industrial ? vec2(2.,.64) : vec2(1.6,.48);
+              if(uToy<.5) unit=brick ? vec2(.46,.14) : kind>3.5 ? vec2(2.6,.22) : kind>2.5 ? vec2(3.,1.6) : unit;
+              float bond=detail*(1.-smoothstep(.18,.55,pixel/unit.y));
+              float row=floor(height/unit.y);
+              vec2 q=vec2(along+.5*unit.x*mod(row,2.),height);
+              vec3 edge=cityJoint(q,unit,min(.044,unit.y*.12),aa);
+              float seam=cityLine(edge.z,min(.011,unit.y*.036),aa);
+              float hue=cityHash(floor(q/unit)+seed)-.5;
+              float shoulder=dot(edge.xy,vec2(-.105,.32));
+              vec3 block=wall*(1.+hue*(brick?.176:.09)+shoulder);
+              // A narrow sky-facing lip is visible even where the broad face is in shade.
+              float lip=max(edge.y,0.)*(1.-seam);
+              block+=vec3(.046,.048,.052)*lip*uToy;
+              if(brick) block*=mix(vec3(1.),vec3(1.13,.96,.92),uToy);
+              vec3 mortar=(brick && uToy<.5) ? vec3(.245,.207,.177) : wall*.28;
+              wall=mix(wall,mix(block,mortar,seam),bond);
+              bevel=edge.xy*(.84*bond);
+              surfaceRough+=bond*(.046*hue+.28*seam);
+            }
+            // Quarter-round corners on the ends of the shell and darker contact under the cap.
+            float side=(abs(n.x)>.5?vSz.z:vSz.x)*.5-abs(along);
+            float corner=1.-smoothstep(-.015,.085+aa,side);
+            bevel.x+=detail*.68*sign(along)*corner*(1.-vTrim);
+            wall*=mix(.65,1.,smoothstep(0.,4.,height));
+            wall*=1.-.23*(1.-smoothstep(1.4,1.94,top))*(1.-vTrim);
+            if(vTrim>.5) {
+              // The kit already supplies plinths, cornices and pilasters. Keep them solid.
+              wall=mix(wall,vec3(dot(wall,vec3(.333))),.22)*1.08;
+              wall*=height<1.1?.62:1.;
+              float cap=cityLine(top-1.37,.047,aa)*detail;
+              wall*=1.-.35*cap;
+              bevel.y+=cap*.55;
+            } else {
+              vec3 sight=vec3(dot(eye,horizontal),eye.y,dot(eye,n));
+              float face=abs(n.x)>.5 ? (n.x>.0?2.:3.) : (n.z>.0?0.:1.);
+              // Same integer hash and discrete room lighting as the real modules.
+              float room=mod(id.x*37.+id.y*113.+face*41.+floor(seed*73.),257.);
+              float rnd=mod(room*room*13.+room*17.,257.)/257.;
+              float probability=mix(.04,.50,uNight)*(.45+.55*fract(seed*3.17));
+              float lit=mix(probability,step(rnd,probability),bays);
+              if(uRuin>.5) lit*=.1;
+              vec2 windowLow=industrial ? vec2(.35,.58) : tower ? vec2(.04,.2) : vec2(.2,.25);
+              vec2 windowHigh=industrial ? vec2(.65,.82) : tower ? vec2(.96,.93) : vec2(.8,.8);
+              vec2 opening=(windowHigh-windowLow)*bay;
+              vec2 pane=(f-windowLow)*bay;
+              vec2 edges=min(pane,opening-pane);
+              float d=min(edges.x,edges.y);
+              float inside=step(3.6,height)*step(1.6,top);
+              if(uRuin>.5 && d>0. && inside>.5 && cityHash(id*1.7+seed)<.45) discard;
+              if(vReal<.5 || uRuin>.5) {
+                // Coverage of an unresolved window converges to the glazed fraction of its bay.
+                float coverage=opening.x*opening.y/(bay.x*bay.y);
+                float openingMask=inside*mix(coverage,cityFill(.069-d,aa),bays);
+                float bars=0.;
+                if(d>-.19 && detail>0. && inside>.5) {
+                  float frame=cityLine(d-.021,.061,aa);
+                  float mid=min(abs(pane.x-.5*opening.x),abs(pane.y-.5*opening.y));
+                  bars=cityLine(mid,.03,aa)*detail;
+                  float sill=cityLine(pane.y+.058,.062,aa)*cityFill(-edges.x-.09,aa);
+                  wall=mix(wall,vec3(.056,.072,.091),detail*max(frame,sill));
+                  wall+=detail*vec3(.085)*cityLine(pane.y+.009,.012,aa);
+                  bevel*=1.-frame;
+                }
+                if(openingMask>0.) {
+                  float tone=fract(seed*5.7);
+                  vec3 tint=tone<.25?vec3(.05,.09,.13):tone<.5?vec3(.04,.11,.1):tone<.75?vec3(.1,.085,.07):vec3(.03,.04,.06);
+                  float transmission;
+                  vec3 glass=cityPane(tint,pane/opening,sight,rnd,pixel/min(opening.x,opening.y),detail,transmission);
+                  glass=mix(glass,vec3(.043,.05,.063),bars);
+                  wall=mix(wall,glass,openingMask);
+                  bevel*=1.-openingMask;
+                  surfaceRough=mix(surfaceRough,.128,openingMask);
+                  surfaceMetal=mix(surfaceMetal,.51,openingMask);
+                  totalEmissiveRadiance+=cityLamp(rnd)*lit*transmission*openingMask*(1.-bars)*(.25+.83*uNight);
+                }
+              }
+              // Shopfronts: inset glazing, transom rail, base kick plate and a folded valance.
+              if(height<4.16 && style<1.5 && vSz.y>4.2 && vSz.y<200.) {
+                float shop=cityHash(vec2(floor(u/5.),floor(seed*11.)));
+                float x=mod(u,5.)-2.5;
+                float door=cityFill(abs(x)-2.14,aa)*bays*step(.27,shop);
+                if(door>0. && height>.36) {
+                  if(height<3.4) {
+                    float frame=min(abs(mod(x+.625,1.25)-.625),abs(height-2.59));
+                    float rail=max(cityLine(frame,.052,aa),cityLine(height-.68,.065,aa));
+                    float paneMask=door*(1.-rail)*smoothstep(.61,.7,height);
+                    float transmission;
+                    vec3 glass=cityPane(vec3(.053,.103,.14),vec2(x/4.28+.5,(height-.65)/2.75),sight,shop,pixel*.4,detail,transmission);
+                    wall=mix(wall,vec3(.041,.052,.062),door);
+                    wall=mix(wall,glass,paneMask);
+                    float sill=cityLine(height-.54,.023,aa)*door*detail;
+                    wall+=vec3(.092)*sill;
+                    if(detail>0.) {
+                      // Recess the shopfront behind an upper shadow and a slim metal reveal.
+                      float reveal=2.14-abs(x);
+                      float jamb=cityLine(reveal-.055,.047,aa);
+                      float glint=cityLine(reveal-.072,.009,aa);
+                      wall*=1.-.41*detail*smoothstep(2.96,3.4,height);
+                      wall=mix(wall,vec3(.043,.05,.062)+.14*glint,jamb*door*detail);
+                      float pull=cityLine(abs(x)-.112,.019,aa)*cityFill(abs(height-1.42)-.24,aa);
+                      wall=mix(wall,vec3(.4,.38,.32),pull*door*detail);
+                    }
+                    surfaceRough=mix(surfaceRough,.142,paneMask);
+                    surfaceMetal=mix(surfaceMetal,.47,paneMask);
+                    totalEmissiveRadiance+=cityLamp(shop)*transmission*paneMask*(.052+.49*uNight)*step(.39,shop);
+                    bevel*=1.-door;
+                  } else {
+                    vec3 fabric=shop<.45?vec3(.48,.103,.06):shop<.67?vec3(.048,.205,.31):shop<.87?vec3(.07,.265,.185):vec3(.66,.39,.08);
+                    float stripe=cityFill(abs(fract(x*1.5)-.5)-.22,aa*1.5);
+                    fabric*=.74+.22*stripe*detail;
+                    fabric*=.67+.47*smoothstep(3.55,4.1,height);
+                    fabric+=vec3(.105)*cityLine(height-4.105,.023,aa)*detail;
+                    fabric=mix(fabric,vec3(.68,.58,.39),cityLine(height-3.53,.025,aa)*detail);
+                    wall=mix(wall,fabric,door);
+                    bevel=mix(bevel,vec2(0.,.33),door);
+                  }
+                }
+              }
+            }
+            relief=horizontal*bevel.x+vec3(0.,bevel.y,0.);
+          } else if(n.y>.5) {
+            // On this kit the topmost roof plane can be a trim box, not the shell.
+            vec2 rp=local.xz, inset=.5*vSz.xz-abs(rp);
+            float ed=min(inset.x,inset.y);
+            bool ledge=top>.5;
+            float border=cityFill(ed-.55,aa);
+            wall=mix(vec3(.116,.132,.154),wall,.33+.39*border);
+            wall*=1.-.38*cityLine(ed-.71,.105,aa);
+            if(detail>0.) {
+              vec2 normalXZ=vec2(0.);
+              vec3 edge=cityJoint(rp,vec2(3.2),.038,aa);
+              wall*=1.-detail*.52*cityLine(edge.z,.015,aa);
+              normalXZ+=edge.xy*detail*.56;
+              if(uToy>.5) {
+                // The lowest plinths are only .15 to .18 m deep.
+                bool plinth=ledge && height<1.45;
+                float pitch=plinth?.20:(ledge?.36:(border>.5?.5:.8));
+                vec2 uv=rp;
+                if(ledge || border>.5) {
+                  float side=plinth?-.083:(ledge?-.17:.19);
+                  if(inset.x<inset.y) uv.x=(side-ed)*sign(rp.x)+pitch*.5;
+                  else uv.y=(side-ed)*sign(rp.y)+pitch*.5;
+                }
+                cityStud(uv,eye,pitch,px,detail,wall,normalXZ,surfaceRough);
+              }
+              relief=vec3(normalXZ.x,0.,normalXZ.y);
+            }
+          } else wall*=.62;
+          diffuseColor.rgb=mix(wall,vec3(dot(wall,vec3(.333)))*vec3(.85,.7,.65),uRuin*.8)*uTint;
+        }`)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(normal+mat3(viewMatrix)*relief);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=surfaceRough*(1.-.32*uWet);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=surfaceMetal;');
     };
     return mat;
   },
@@ -2804,6 +2984,149 @@ City.generate_ = City.generate; City.generate = function () { this.generate_(); 
 //  - buildings: "9-slice" kits. Each vertex stores anchor fractions (COLOR_0) so cornices/plinths/fins keep real size at any
 //    footprint; the vertex shader places vertices as  pos + a*(size - SREF).  The facade shader still paints windows/materials.
 // ============================================================================
+// The kit covers most of the ground plane. Use the same world-space materials for its three
+// meshes and for terrain left uncovered by water, slopes, missing assets or park boundaries.
+const STREET_SURFACE = /* glsl */ `
+  varying vec3 vStreet;
+  uniform float uToy, uWet, uRuin;
+  uniform vec3 uTint;
+  #ifdef STREET_GROUND
+    uniform vec4 uParkRect, uLake;
+    uniform sampler2D uBlockMap;
+  #endif
+  float streetNoise(vec2 p) {
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(cityHash(i),cityHash(i+vec2(1,0)),f.x),
+               mix(cityHash(i+vec2(0,1)),cityHash(i+vec2(1)),f.x),f.y);
+  }
+  float streetBox(vec2 p, vec2 halfSize) {
+    vec2 d=abs(p)-halfSize;
+    return max(d.x,d.y);
+  }
+  // Road-local coordinates follow the existing 96 m kit, rotated 90 degrees on north/south streets.
+  // Signed distances let the ground fallback and the raised paint strips share their chipped edges.
+  void streetPaint(vec2 road, vec2 p, float aa, float detail, inout vec3 base, inout float rough) {
+    float x=road.x, y=abs(road.y);
+    float yellow=abs(y-.22)-.06;
+    float dash=max(abs(y-6.)-.07,abs(mod(x-21.,7.)-1.5)-1.5);
+    dash=max(dash,abs(x-59.5)-38.5);
+    float zebra=max(abs(abs(x-60.)-46.)-1.5, max(y-10.5,abs(mod(road.y+10.5,1.4)-.35)-.35));
+    float stopLine=min(streetBox(road-vec2(16.55,5.75),vec2(.25,5.25)),
+                       streetBox(road-vec2(103.45,-5.75),vec2(.25,5.25)));
+    float white=min(min(abs(y-11.3)-.075,dash),min(zebra,stopLine));
+    float sd=min(yellow,white);
+    if(sd>aa) return;
+    float chip=0., mottling=0.;
+    if(detail>0. && sd>-.085) {
+      float fleck=streetNoise(p*27.);
+      mottling=detail*(fleck-.5);
+      chip=detail*smoothstep(-.085,-.04,sd)*smoothstep(.54,.84,.64*streetNoise(p*7.)+.36*fleck);
+    }
+    float paint=cityFill(sd+chip*.062+mottling*.014,aa)*(1.-.65*chip);
+    float width=min(.35,max(.07,-sd));
+    paint*=min(1.,width/aa);
+    vec3 ink=yellow<white ? vec3(.74,.393,.028) : vec3(.54,.55,.535);
+    base=mix(base,ink*(.96+mottling*.12),paint);
+    rough=mix(rough,.54,paint);
+  }
+  void streetIron(vec2 road, float aa, float lod, inout vec3 base, inout vec2 slope, inout float rough) {
+    vec2 lid=road-(road.x<56. ? vec2(48.,-4.75) : vec2(63.45,-2.35));
+    vec2 grate=vec2(mod(road.x-30.,24.)-12.,abs(road.y)-11.68);
+    if(max(abs(lid.x),abs(lid.y))<.76) {
+      float r=length(lid);
+      vec2 axis=lid/max(.001,r);
+      float rim=cityLine(r-.551,.043,aa), seat=cityLine(r-.492,.016,aa);
+      vec2 ribs=abs(fract(vec2(lid.x+lid.y,lid.y-lid.x)*8.)-.5);
+      float hatch=cityLine(min(ribs.x,ribs.y)/11.31,.009,aa)*cityFill(r-.408,aa);
+      vec2 bolt=abs(lid);
+      float stud=cityFill(min(length(bolt-vec2(.39)),length(vec2(max(bolt.x,bolt.y)-.551,min(bolt.x,bolt.y))))-.027,aa);
+      float key=cityFill(streetBox(bolt-vec2(.29,0.),vec2(.024,.064))-.003,aa);
+      float face=cityFill(r-.484,aa);
+      float value=.009+.058*face+.05*hatch+.135*rim+.17*stud+.055*cityLine(r-.433,.012,aa);
+      value*=1.-.82*max(seat,key);
+      vec3 iron=vec3(.85,.94,1.)*value;
+      base=mix(base,iron,lod*cityFill(r-.625,aa));
+      slope+=lod*axis*(.55*cityLine(r-.59,.015,aa)-.5*cityLine(r-.518,.013,aa)+.4*cityLine(r-.47,.013,aa));
+      rough=mix(rough,.34,lod*max(rim,face));
+    } else if(abs(grate.x)<.67 && abs(grate.y)<.37) {
+      float d=streetBox(grate,vec2(.54,.225));
+      float rail=cityLine(d+.035,.018,aa);
+      float groove=abs(mod(grate.x+.48,.12)-.06)-.033;
+      float slots=cityFill(max(groove,abs(grate.y)-.157),aa)*cityFill(abs(grate.x)-.478,aa);
+      float bolt=cityFill(length(abs(grate)-vec2(.5,.184))-.018,aa);
+      vec3 iron=vec3(.088,.107,.124)*(1.+.78*rail+1.3*bolt-.97*slots);
+      base=mix(base,mix(vec3(.009),iron,cityFill(d,aa)),lod*cityFill(d-.03,aa));
+      slope.x+=lod*.36*cityLine(groove,.013,aa)*sign(mod(grate.x+.48,.12)-.06)*(1.-slots)*cityFill(d+.06,aa);
+      rough=mix(rough,.38,lod*cityFill(d,aa));
+    }
+  }
+  void streetAsphalt(vec2 road, vec2 p, bool junction, float aa, float lod, float fine,
+                     out vec3 base, out vec2 slope, out float rough) {
+    float x=road.x, y=abs(road.y);
+    base=vec3(.041,.044,.051);
+    rough=mix(.74,.565,uToy);
+    slope=vec2(0.);
+    if(!junction) {
+      float lane=abs(mod(y,6.)-3.);
+      float tyre=(1.-smoothstep(.08,.65,abs(lane-.88)))*smoothstep(12.,19.,min(x,120.-x))*(1.-smoothstep(.24,.8,aa));
+      base*=1.-.177*tyre-.24*smoothstep(11.42,12.,y);
+      rough-=.078*tyre;
+    }
+    if(lod>0.) {
+      if(uMaterialDetail>.5) {
+        float aggregate=(cityHash(floor(p*64.))-.5)*(1.-smoothstep(.01,.024,aa));
+        base*=1.+.108*aggregate*fine+.115*lod*(streetNoise(p*2.45)-.5);
+        rough+=.065*aggregate*fine;
+      }
+      if(!junction) {
+        // A sealed joint between pours and a sparse, branching fracture. No stain overlay.
+        float wander=uMaterialDetail>.5 ? streetNoise(vec2(x*1.7,floor(y/6.)))-.5 : 0.;
+        float tar=abs(y-5.53-.058*wander-.052*sin(.63*x));
+        float transverse=abs(x-57.6-.09*wander-.17*sin(road.y*1.31));
+        float seal=max(cityLine(tar,.022,aa),.68*cityLine(transverse,.018,aa));
+        base+=vec3(.008)*lod*cityLine(transverse-.031,.014,aa);
+        float across=x-49.2-.32*(road.y+4.);
+        float crack=0.;
+        if(uMaterialDetail>.5 && abs(across)<1.5) {
+          across-=.57*(streetNoise(vec2(road.y*1.8,5.2))-.5);
+          across+=.105*(streetNoise(vec2(road.y*15.,4.))-.5);
+          float fork=abs(across+.62*(road.y+5.))+.034*abs(road.y+4.64);
+          crack=cityLine(min(abs(across),fork),.014,aa)*(1.-smoothstep(1.3,2.4,abs(road.y+4.8)));
+        }
+        base*=1.-lod*max(.53*seal,.75*crack);
+        rough-=lod*.135*seal;
+        streetIron(road,aa,lod,base,slope,rough);
+      }
+    }
+  }
+  void streetPaver(vec2 road, vec2 across, float aa, float lod,
+                   out vec3 base, out vec2 slope, out float rough, out float studs) {
+    float ledge=min(across.x,across.y)-12.;
+    float curb=cityFill(ledge-.20,aa);
+    float border=cityFill(ledge-.6,aa);
+    base=mix(vec3(.255,.26,.28),vec3(.15,.176,.20),border);
+    base=mix(base,vec3(.425,.43,.414),curb);
+    slope=vec2(0.);
+    rough=mix(.8,.45,uToy);
+    studs=1.-border;
+    if(lod<=0.) return;
+    vec2 q=vec2(road.x,ledge);
+    vec2 size=ledge<.6?vec2(1.5,.2):vec2(1.5,1.);
+    if(ledge<.6) { size.y=ledge<.2?.2:.4; q.y-=ledge<.2?0.:.2; }
+    else { q.y-=.6; q.x+=.5*mod(floor(q.y),2.); }
+    vec3 joint=cityJoint(q,size,.04,aa);
+    float seam=cityLine(joint.z,.012,aa);
+    float shade=cityHash(floor(q/size)+11.)-.5;
+    base*=1.+lod*(.115*shade-.58*seam+.09*(joint.x-joint.y));
+    vec2 n=joint.xy*.55;
+    n.y-=1.1*(1.-smoothstep(0.,.052+aa,ledge));
+    base+=vec3(.122)*cityLine(ledge-.031,.019,aa)*lod;
+    n.y*=sign(road.y);
+    slope=lod*(across.x<across.y ? vec2(-n.y,n.x) : n);
+  }
+`;
+
 Object.assign(City, {
   kitRef: [30, 30, 30], _gl: [],
   kitOK() { return !this._noKit && ['bk_plain', 'bk_house', 'bk_mid_stone', 'bk_mid_brick', 'bk_tower_glass', 'bk_tower_slab', 'bk_ind_hall'].every((n) => Assets.has(n)); },
@@ -2867,7 +3190,7 @@ Object.assign(City, {
     const PR = PARK_RECT, CH = 480, chunks = new Map(), MN = ['asphalt', 'paver', 'concrete'];
     const parts = (n) => { const o = {}; for (const p of Assets.defs[n].parts) o[p.mat.name || p.name] = p; return o; };
     const SP = parts('road_straight'), CP = parts('road_cross'); const mats = {};
-    for (const k of MN) { const sm = (SP[k] || CP[k]).mat; mats[k] = this.roadMat(sm, k); }
+    for (const k of MN) mats[k] = this.roadMat(k);
     const chunk = (cx, cz) => { const key = cx + ',' + cz; let c = chunks.get(key); if (!c) { c = {}; for (const k of MN) c[k] = { p: [], u: [], c: [], i: [] }; chunks.set(key, c); } return c; };
     const put = (cx, cz, mn, part, tf) => { // tf: local(x,z)->world(x,z)
       const geo = part.geo, pos = geo.getAttribute('position'), uv = geo.getAttribute('uv'), col = geo.getAttribute('color'), idx = geo.index, C = chunk(cx, cz)[mn], base = C.p.length / 3;
@@ -2896,13 +3219,136 @@ Object.assign(City, {
     }
     this.group.add(grp); this.roadGroup = grp; this.roadStats = { tiles, tris, chunks: chunks.size };
   },
-  roadMat(src, kind) {
-    const m = new T.MeshStandardMaterial({ map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null, color: 0xffffff, roughness: kind === 'asphalt' ? 0.66 : 0.85, metalness: 0, vertexColors: true }); if (m.normalMap) m.normalScale.set(0.9, 0.9);
-    if (m.map) { m.map.wrapS = m.map.wrapT = T.RepeatWrapping; m.map.anisotropy = 8; m.map.needsUpdate = true; }
-    m.polygonOffset = true; m.polygonOffsetFactor = kind === 'asphalt' ? -1 : -2; m.polygonOffsetUnits = kind === 'asphalt' ? -1 : -3;
-    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWet: UNI.uWet, uTint: UNI.uTint });
-      sh.fragmentShader = 'uniform float uWet; uniform vec3 uTint;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb*=uTint*mix(1.,0.7,uWet);').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,roughnessFactor*0.4,uWet);'); };
-    m.customProgramCacheKey = () => 'kitroad'; return m;
+  // Keep the kit's raised markings and kerbs. Their vertex colours distinguish the two.
+  // Bypass the baked repair masks and grain in all three old map sets.
+  roadMat(kind) {
+    const m = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: kind === 'concrete' });
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = kind === 'asphalt' ? -1 : -2;
+    m.polygonOffsetUnits = kind === 'asphalt' ? -1 : -3;
+    m.onBeforeCompile = sh => this.streetShader(sh, kind);
+    m.customProgramCacheKey = () => 'street-' + kind;
+    return m;
+  },
+  streetShader(sh, kind) {
+    Object.assign(sh.uniforms, { uToy: UNI.uToy, uTint: UNI.uTint, uWet: UNI.uWet, uRuin: UNI.uRuin,
+      uMaterialDetail: UNI.uMaterialDetail, uBlockMap: UNI.uBlockMap, uParkRect: UNI.uParkRect, uLake: UNI.uLake });
+    sh.vertexShader = 'varying vec3 vStreet;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vStreet=(modelMatrix*vec4(transformed,1.)).xyz;');
+    sh.fragmentShader = '#define STREET_' + kind.toUpperCase() + '\n' + CITY_SURFACE + STREET_SURFACE
+      + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 streetSlope=vec2(0.);
+        float streetRough=.6;
+        {
+          vec2 p=vStreet.xz, grid=mod(p,120.), centre=mod(p+60.,120.)-60.;
+          vec2 across=abs(centre);
+          bool north=across.x<across.y;
+          vec2 road=north ? vec2(grid.y,-centre.x) : vec2(grid.x,centre.y);
+          vec2 pixel=fwidth(p);
+          float footprint=max(pixel.x,pixel.y);
+          float aa=max(.001,.5*footprint);
+          vec3 eye=cameraPosition-vStreet;
+          float dist=length(eye);
+          float range=mix(.52,1.,uMaterialDetail);
+          float lod=(1.-smoothstep(34.*range,84.*range,dist))*(1.-smoothstep(.085,.26,footprint));
+          float fine=uMaterialDetail*(1.-smoothstep(10.,28.,dist))*(1.-smoothstep(.008,.045,footprint));
+          vec3 base=vec3(.041,.044,.051);
+          float studs=0., pitch=.5, puddle=0.;
+          vec2 studUV=p;
+          bool junction=max(across.x,across.y)<12.;
+          bool isRoad=min(across.x,across.y)<12.;
+          bool sidewalk=false;
+          #ifdef STREET_GROUND
+            bool park=all(greaterThan(p,uParkRect.xy)) && all(lessThan(p,uParkRect.zw));
+            isRoad=isRoad && !park;
+            sidewalk=!park && !isRoad && min(across.x,across.y)<15.6;
+            if(!isRoad && !sidewalk) {
+              vec2 block=floor(p/120.)+12.;
+              vec4 district=texture2D(uBlockMap,(block+.5)/32.);
+              bool lawn=park || district.a>.5;
+              bool plaza=all(equal(block,vec2(12.)));
+              // Retain the original hash and thresholds so painted car parks stay on their blocks.
+              float variant=fract(sin(dot(block*1.37+4.1,vec2(127.1,311.7)))*43758.5453);
+              bool parking=!plaza && !lawn && variant>=.38 && variant<.7;
+              pitch=(lawn || plaza) ? .5 : .8;
+              studs=uToy;
+              streetRough=mix(.82,.475,uToy);
+              vec2 plate=vec2(4.);
+              if(lawn) {
+                base=vec3(.05,.184,.044);
+                streetRough+=.065;
+                if(park) {
+                  vec2 path=abs(p.yx-vec2(-780.,-60.)-vec2(170.,190.)*sin(p*vec2(.012,.011)))-2.4;
+                  float ring=abs(length(p-vec2(-60.,-780.))-165.)-2.2;
+                  float d=min(min(path.x,path.y),ring);
+                  float shore=length((p-uLake.xy)/uLake.zw);
+                  float sand=(1.-smoothstep(1.0,1.25,shore))*smoothstep(.9,1.,shore);
+                  base=mix(base,vec3(.48,.39,.25),sand);
+                  base=mix(base,vec3(.51,.445,.33),cityFill(d,aa));
+                  float edging=cityLine(d,.19,aa);
+                  base=mix(base,vec3(.235,.155,.088),edging);
+                  studs*=1.-max(edging,cityFill(d,aa));
+                  if(d<0.) plate=vec2(1.5,.75);
+                }
+              } else if(parking) {
+                base=vec3(.063,.073,.096);
+                // Four studs per bay keep the paint in the gap between rows.
+                plate=vec2(3.2,4.);
+                float stripe=cityLine(mod(p.x+1.6,3.2)-1.6,.073,aa)*cityFill(abs(mod(p.y,22.)-5.)-5.,aa);
+                base=mix(base,vec3(.46),stripe);
+                studs*=1.-stripe;
+              } else {
+                base=plaza ? vec3(.26,.237,.206) : mix(vec3(.22,.205,.19),district.rgb,.48);
+                if(!plaza && variant>=.7) { base*=vec3(1.1,.97,.83); plate=vec2(2.4,1.6); }
+              }
+              if(lod>0.) {
+                vec2 q=p;
+                if(plate.x<3.) q.x+=pitch*mod(floor(q.y/plate.y),2.);
+                vec3 seam=cityJoint(q,plate,.04,aa);
+                float tint=cityHash(floor(q/plate))-.5;
+                float joint=cityLine(seam.z,.016,aa);
+                base*=1.+lod*(tint*(lawn?.135:.085)-joint*.49+.085*(seam.x-seam.y));
+                streetSlope=seam.xy*(.6*lod);
+                if(lawn && uMaterialDetail>.5) base*=1.+lod*.15*(streetNoise(p*.49)-.5);
+              }
+            }
+          #elif defined(STREET_PAVER)
+            sidewalk=true;
+          #endif
+          #if defined(STREET_ASPHALT) || defined(STREET_GROUND)
+            if(isRoad) {
+              streetAsphalt(road,p,junction,aa,lod,fine,base,streetSlope,streetRough);
+              #ifdef STREET_GROUND
+                if(!junction) streetPaint(road,p,aa,fine,base,streetRough);
+              #endif
+              if(uWet>.01 && lod>0.) puddle=lod*smoothstep(.4,.75,streetNoise(p*.205));
+            }
+          #endif
+          #ifdef STREET_CONCRETE
+            if(vColor.r>.81) {
+              base=vec3(.041,.044,.051);
+              streetPaint(road,p,aa,fine,base,streetRough);
+            } else {
+              sidewalk=true;
+            }
+          #endif
+          if(sidewalk) {
+            streetPaver(road,across,aa,lod,base,streetSlope,streetRough,studs);
+            studUV=north ? vec2(p.x+sign(road.y)*.6,p.y) : vec2(p.x,p.y-sign(road.y)*.6);
+            #ifdef STREET_CONCRETE
+              studs=0.;
+              if(vColor.r<.75) { base*=.5; streetSlope=vec2(0.); }
+            #endif
+          }
+          if(studs>0. && uToy>.5 && lod>0.)
+            cityStud(studUV,eye,pitch,footprint,studs*lod,base,streetSlope,streetRough);
+          base*=mix(1.,.77-.22*puddle,uWet);
+          streetRough=mix(streetRough,mix(.225,.065,puddle),uWet);
+          diffuseColor.rgb=mix(base,vec3(dot(base,vec3(.333)))*vec3(.8,.55,.5),uRuin*.8)*uTint;
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=streetRough;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal=normalize(normal+mat3(viewMatrix)*vec3(streetSlope.x,0.,streetSlope.y));`);
   },
   // ---- real window geometry (Blender win_module) for buildings near the camera; far buildings keep the shader windows ----
   winInit() {
@@ -2912,10 +3358,46 @@ Object.assign(City, {
       for (let i = 0; i < c.count; i++) { a[i * 4] = c.getX(i); a[i * 4 + 1] = c.getY(i); a[i * 4 + 2] = c.getZ(i); }
       g.setAttribute('position', src.getAttribute('position')); g.setAttribute('normal', src.getAttribute('normal')); g.setAttribute('aA', new T.BufferAttribute(a, 4)); g.setIndex(src.index);
       g.setAttribute('iSz', new T.InstancedBufferAttribute(new Float32Array(CAP * 3), 3)); if (glass) g.setAttribute('iRnd', new T.InstancedBufferAttribute(new Float32Array(CAP * 2), 2));
-      const m = new T.MeshStandardMaterial(glass ? { color: 0xffffff, roughness: 0.07, metalness: 0.65 } : { color: 0xffffff, roughness: 0.6, metalness: 0.25 });
-      m.onBeforeCompile = (sh) => { this.kitDeform(sh, false); if (!glass) return; sh.uniforms.uNight = UNI.uNight;
-        sh.vertexShader = 'attribute vec2 iRnd; varying vec2 vRnd;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRnd=iRnd;');
-        sh.fragmentShader = 'uniform float uNight; varying vec2 vRnd;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float wl=step(vRnd.x,mix(0.04,0.5,uNight)*vRnd.y); totalEmissiveRadiance+=mix(vec3(1.0,0.74,0.4),vec3(0.62,0.82,1.0),step(0.75,fract(vRnd.x*9.1)))*wl*(0.25+0.75*uNight)*1.1;'); };
+      const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: glass ? .128 : .34, metalness: glass ? .51 : .21 });
+      m.onBeforeCompile = sh => {
+        this.kitDeform(sh, false);
+        sh.uniforms.uMaterialDetail = UNI.uMaterialDetail;
+        sh.uniforms.uNight = UNI.uNight;
+        sh.uniforms.uTint = UNI.uTint;
+        sh.uniforms.uWet = UNI.uWet;
+        const varyings = 'varying vec4 vPane; varying vec3 vSight;\n';
+        sh.vertexShader = varyings + (glass ? 'attribute vec2 iRnd; flat varying vec2 vRnd;\n' : '')
+          + sh.vertexShader.replace('#include <project_vertex>', `
+            vPane=vec4(transformed.x+.5*iSz.x, transformed.y, iSz.xy);
+            vec3 eye=cameraPosition-(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+            vSight=vec3(dot(eye,instanceMatrix[0].xyz),eye.y,dot(eye,instanceMatrix[2].xyz));
+            ${glass ? 'vRnd=iRnd;' : ''}
+            #include <project_vertex>`);
+        const pane = `
+          float transmission;
+          vec2 uv=vPane.xy/vPane.zw;
+          diffuseColor.rgb=cityPane(diffuseColor.rgb,uv,vSight,vRnd.x,px/min(vPane.z,vPane.w),detail,transmission);
+          float on=step(vRnd.x,mix(.04,.5,uNight)*vRnd.y);
+          totalEmissiveRadiance+=cityLamp(vRnd.x)*on*transmission*(.25+.83*uNight);`;
+        const frame = `
+          vec2 edges=min(vPane.xy,vPane.zw-vPane.xy);
+          float rim=min(edges.x,edges.y);
+          vec2 centre=abs(vPane.xy-.5*vPane.zw);
+          float bead=max(cityLine(rim-.016,.012,px*.5),cityLine(min(centre.x,centre.y)-.02,.008,px*.5));
+          float sill=cityLine(vPane.y-.018,.015,px*.5);
+          diffuseColor.rgb+=vec3(.11,.117,.12)*detail*max(bead,sill);
+          diffuseColor.rgb*=1.-detail*.28*cityLine(rim-.076,.017,px*.5);`;
+        sh.fragmentShader = CITY_SURFACE + varyings + 'uniform float uWet; uniform vec3 uTint;\n'
+          + (glass ? CITY_GLASS + 'flat varying vec2 vRnd;\n' : '')
+          + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            vec2 pixel=fwidth(vPane.xy);
+            float px=max(.001,max(pixel.x,pixel.y));
+            float range=mix(.52,1.,uMaterialDetail);
+            float detail=(1.-smoothstep(42.*range,108.*range,length(vViewPosition)))*(1.-smoothstep(.09,.31,px));
+            ${glass ? pane : frame}
+            diffuseColor.rgb*=uTint;`)
+            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor*=1.-.32*uWet;');
+      };
       m.customProgramCacheKey = () => glass ? 'kitwinG' : 'kitwinF'; const im = new T.InstancedMesh(g, m, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.name = glass ? 'win_glass' : 'win_frame'; this.group.add(im); return im;
     };
     this._wi = { f: mk(part('wframe'), false), g: mk(part('wglass'), true), cap: CAP, last: [1e9, 1e9], t: 0, on: new Set() };
@@ -2924,7 +3406,7 @@ Object.assign(City, {
     const k = b.kind, st = b.style, glassK = k === 0, ind = st === 2, brickK = k === 2, stoneK = k === 1;
     const cw = glassK ? 2.4 : ind ? 6.5 : brickK ? 3.0 : stoneK ? 3.2 : 3.4, ch = glassK ? 3.7 : ind ? 5.5 : brickK ? 3.5 : stoneK ? 4.1 : 3.9;
     let x0 = glassK ? 0.04 : 0.2, x1 = glassK ? 0.96 : 0.8, y0 = glassK ? 0.2 : 0.25, y1 = glassK ? 0.93 : 0.8; if (ind) { x0 = 0.35; x1 = 0.65; y0 = 0.58; y1 = 0.82; }
-    const ww = (x1 - x0) * cw, wh = (y1 - y0) * ch, arch = this.archetype(b), out = [], bh = (a, c) => { const v = Math.sin(a * 127.1 + c * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const ww = (x1 - x0) * cw, wh = (y1 - y0) * ch, arch = this.archetype(b), out = [];
     const fins = { mid_brick: [[-.5, -.25, 0, .25, .5], .8], tower_glass: [[-.5, -.25, 0, .25, .5], .6], tower_slab: [[-.5, -.17, .17, .5], 1.2], ind_hall: [[-.5, -.333, -.167, 0, .167, .333, .5], .6] }[arch];
     const bands = { tower_glass: [[.33, .7], [.66, .7]], mid_stone: [[.5, .45]], tower_slab: [[.5, .6]] }[arch] || [], cm = arch === 'mid_stone' ? 1.9 : 0.9, off = b.seed * 13.7;
     for (let f = 0; f < 4; f++) {
@@ -2936,7 +3418,9 @@ Object.assign(City, {
           const yb = (cv + y0) * ch, yt = (cv + y1) * ch; if (yt > b.h - 1.9) break; if (yb < 3.6) continue;
           let hit = false; for (const [fr, bw] of bands) if (Math.abs((yb + yt) / 2 - fr * b.h) < bw / 2 + wh / 2 + 0.1) { hit = true; break; } if (hit) continue;
           if (arch === 'ind_hall' && f === 0 && yb < 5) continue;
-          out.push(f, xl, b.y + yb, ww, wh, bh(cu + cv * 0.37 + f, cv + b.seed * 7.3));
+          // Match the integer room hash used by the facade at the window LOD boundary.
+          const room = ((cu * 37 + cv * 113 + f * 41 + Math.floor(b.seed * 73)) % 257 + 257) % 257;
+          out.push(f, xl, b.y + yb, ww, wh, (room * room * 13 + room * 17) % 257 / 257);
         }
       }
     }
@@ -2950,11 +3434,11 @@ Object.assign(City, {
     const GT = [[0.05, 0.09, 0.13], [0.04, 0.11, 0.1], [0.1, 0.085, 0.07], [0.03, 0.04, 0.06]]; let n = 0; const on = new Set();
     for (const [, b] of near) {
       const L = this.winList(b); if (n + L.length / 6 > W.cap) continue; on.add(b);
-      const fac = 0.45 + 0.55 * ((b.seed * 3.17) % 1), gt = GT[Math.floor(((b.seed * 5.7) % 1) * 4)], fc = col.set(b.color).multiplyScalar(0.5).clone();
+      const fac = 0.45 + 0.55 * ((b.seed * 3.17) % 1), gt = GT[Math.floor(((b.seed * 5.7) % 1) * 4)], fc = col.set(b.color).multiplyScalar(.17).addScalar(.026).clone();
       for (let i = 0; i < L.length; i += 6) {
         const f = L[i], xl = L[i + 1]; let wx, wz; if (f === 0) { wx = xl; wz = b.d / 2; } else if (f === 1) { wx = -xl; wz = -b.d / 2; } else if (f === 2) { wx = b.w / 2; wz = -xl; } else { wx = -b.w / 2; wz = xl; }
         e.set(0, RY[f], 0); q.setFromEuler(e); m.compose(p.set(b.x + wx, L[i + 2], b.z + wz), q, s); W.f.setMatrixAt(n, m); W.g.setMatrixAt(n, m); W.f.setColorAt(n, fc);
-        W.g.setColorAt(n, col.setRGB(gt[0], gt[1], gt[2]).multiplyScalar(1 + (L[i + 5] * 7 % 1) * 1.6)); fsz.setXYZ(n, L[i + 3], L[i + 4], 1); gsz.setXYZ(n, L[i + 3], L[i + 4], 1); rnd.setXY(n, L[i + 5], fac); n++;
+        W.g.setColorAt(n, col.setRGB(gt[0], gt[1], gt[2])); fsz.setXYZ(n, L[i + 3], L[i + 4], 1); gsz.setXYZ(n, L[i + 3], L[i + 4], 1); rnd.setXY(n, L[i + 5], fac); n++;
       }
     }
     for (const b of this.blds) { if (!b._km) continue; const want = on.has(b) ? 1 : 0, a = b._km.geometry.getAttribute('iWin'); if (a.array[b._ki] !== want) { a.array[b._ki] = want; a.needsUpdate = true; } }
