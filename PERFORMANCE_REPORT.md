@@ -30,7 +30,22 @@ Trees were the largest single triangle cost: the `toy_tree_*` models are 1.8k–
 | (500, 500) | 1,364k | 1,346k | 1 % |
 | (−100, −700) near the park | 3,009k | 998k | 67 % |
 
-The heaviest view fell from 3.0 M to 1.46 M triangles. Cost: the near/far split makes up to ~8 % more draw calls where a cell holds both near and far trees (e.g. 544 → 585 downtown), one `Assets.cull` pass (every 0.35 s) takes 0.16 ms on average. Visual check: park view at 1280×720, LOD on vs off (zoomed crops compared by eye) — the canopies keep their stepped-disc silhouette, only the studs vanish; no one has looked at it on a real display. Real-GPU frame time is still UNVERIFIED (`test/browser/lod.test.cjs` proves the numbers above, not the FPS).
+Same eight spots on the Low preset (what the GT 710 target gets; LOD distance 100 m) and Medium (135 m), triangles in the frustum, LOD off → on:
+
+| Spot (x, z) | Low off → on | Medium off → on |
+|---|---:|---:|
+| (122, 40) | 821k → 807k | 1,026k → 902k |
+| (0, 0) | 1,075k → 1,088k (calls 445 → 501) | 1,442k → 1,202k |
+| (300, −200) | 1,507k → 1,137k | 2,071k → 1,284k |
+| (−600, −300) | 1,274k → 791k | 1,541k → 865k |
+| (−300, 250) | 1,379k → 1,352k | 1,482k → 1,418k |
+| (200, 200) | 1,317k → 1,308k | 1,420k → 1,390k |
+| (500, 500) | 1,180k → 1,160k | 1,263k → 1,214k |
+| (−100, −700) | 1,717k → 646k | 2,430k → 780k |
+
+On Low the LOD only pays where trees are dense (park, outskirts: −35 % to −62 %); downtown it is neutral in triangles and costs about 12 % more draw calls (445 → 501), so it is no clear win there — whether it helps or hurts frame time on a GT 710 is unmeasured. What still dominates a Low-preset view after the LOD: `win_frame` instanced real windows (193–528 k triangles with up to ~6,600 instances inside the 80 m ring, not frustum-culled), the constant instanced city pools (~218 k), `road_concrete` (93–167 k). These belong to the ws2/ws4 visual workstreams (window and road geometry); a lighter far-window frame is the obvious next saving.
+
+The heaviest view fell from 3.0 M to 1.46 M triangles (High). Cost: the near/far split makes up to ~8 % more draw calls where a cell holds both near and far trees (e.g. 544 → 585 downtown), one `Assets.cull` pass (every 0.35 s) takes 0.16 ms on average. Visual check: park view at 1280×720, LOD on vs off (zoomed crops compared by eye) — the canopies keep their stepped-disc silhouette, only the studs vanish; no one has looked at it on a real display. Real-GPU frame time is still UNVERIFIED (`test/browser/lod.test.cjs` proves the numbers above, not the FPS).
 
 ## CPU-side measures that were verified in tests
 - City subtree transforms are frozen after generation (`freeze.test.cjs`: bit-exact vs full recompute over 400 sprint frames).

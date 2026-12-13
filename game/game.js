@@ -4953,7 +4953,6 @@
         const k = this.rp(kinds);
         this.props.push({ kind: k, x, z, y: groundHeight(x, z), alive: true });
       }
-      this.dressDistricts();
     },
     propMeshes() {
       const geo2 = { barrel: new T.CylinderGeometry(0.45, 0.45, 1, 10), bench: new T.BoxGeometry(1.8, 0.8, 0.6), bin: new T.CylinderGeometry(0.4, 0.35, 0.9, 8), crate2: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(0.3, 0.8, 8) };
@@ -5502,826 +5501,6 @@
       g.position.set(x, groundHeight(x, z), z);
       this.group.add(g);
       this.whMesh = g;
-    }
-  });
-  class DistrictKit {
-    constructor(parent, indoors = false) {
-      this.parent = parent;
-      this.indoors = indoors;
-      this.tiles = /* @__PURE__ */ new Map();
-      this.at(0, 0, 0);
-      if (!DistrictKit.parts) {
-        const abs = new T.MeshStandardMaterial({ roughness: 0.32, metalness: 0.08 });
-        const trim = new T.MeshStandardMaterial({ roughness: 0.29, metalness: 0.57 });
-        const lit = new T.MeshBasicMaterial({ toneMapped: false });
-        const shade = canvasTex(64, 64, (g) => {
-          const grad = g.createRadialGradient(32, 32, 3, 32, 32, 32);
-          grad.addColorStop(0, "#1813279e");
-          grad.addColorStop(0.6, "#18132760");
-          grad.addColorStop(1, "#18132700");
-          g.fillStyle = grad;
-          g.fillRect(0, 0, 64, 64);
-        });
-        const block = new T.BoxGeometry(), plate = new T.PlaneGeometry(), mould = DistrictKit.mould();
-        DistrictKit.parts = {
-          block: [block, abs],
-          brick: [mould, abs],
-          metal: [mould, trim],
-          glow: [block, lit],
-          mark: [block, new T.MeshStandardMaterial({ roughness: 0.95 })],
-          round: [new T.CylinderGeometry(1, 1, 1, 12), abs],
-          disc: [new T.CylinderGeometry(1, 1, 1, 32), abs],
-          tube: [new T.CylinderGeometry(1, 1, 1, 10), trim],
-          lens: [new T.CylinderGeometry(1, 1, 1, 12), lit],
-          shade: [plate, new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false })],
-          hoop: [new T.TorusGeometry(1, 0.105, 6, 24), abs]
-        };
-      }
-    }
-    // Six inset faces, twelve bevels and eight cut corners. A flat face retains
-    // a clean reflection, even when one axis is scaled down to plate thickness.
-    static mould() {
-      const v = [], face = (...pts) => {
-        const a = new V3(...pts[0]), b = new V3(...pts[1]), c = new V3(...pts[2]);
-        if (b.sub(a).cross(c.sub(a)).dot(a) < 0) pts.reverse();
-        for (let i = 2; i < pts.length; i++) v.push(...pts[0], ...pts[i - 1], ...pts[i]);
-      };
-      const tip = (x, y, z, axis) => [x, y, z].map((n, i) => n * (i === axis ? 0.5 : 0.445));
-      const signs = [-1, 1];
-      for (let k = 0; k < 3; k++) for (const s of signs) {
-        const u = (k + 1) % 3, w = (k + 2) % 3, p = (a, b, axis = k) => {
-          const xyz = [];
-          xyz[k] = s;
-          xyz[u] = a;
-          xyz[w] = b;
-          return tip(...xyz, axis);
-        };
-        face(p(1, 1), p(1, -1), p(-1, -1), p(-1, 1));
-        for (const t of signs) face(p(t, 1), p(t, -1), p(t, -1, u), p(t, 1, u));
-      }
-      for (const x of signs) for (const y of signs) for (const z of signs) face(...[0, 1, 2].map((k) => tip(x, y, z, k)));
-      const g = new T.BufferGeometry();
-      g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
-      g.computeVertexNormals();
-      return g;
-    }
-    at(x, y, z, angle = 0, far = false) {
-      this.x = x;
-      this.y = y;
-      this.z = z;
-      this.a = angle;
-      this.c = Math.cos(angle);
-      this.s = Math.sin(angle);
-      this.far = far;
-      const cell = far ? 240 : 96, cx = Math.floor((x + 20) / cell), cz = Math.floor((z + 20) / cell);
-      const key = this.indoors ? "room" : [cell, cx, cz].join("/");
-      if (!this.tiles.has(key)) this.tiles.set(key, { cell, far, center: [(cx + 0.5) * cell - 20, (cz + 0.5) * cell - 20], types: /* @__PURE__ */ new Map() });
-      this.tile = this.tiles.get(key);
-      return this;
-    }
-    pos(x, y, z) {
-      return new V3(this.x + x * this.c + z * this.s, this.y + y, this.z - x * this.s + z * this.c);
-    }
-    piece(type, x, y, z, w, h, d, color, ry = 0, rx = 0, rz = 0) {
-      const types = this.tile.types;
-      if (!types.has(type)) types.set(type, []);
-      const q = new Q4().setFromEuler(new T.Euler(rx, ry + this.a, rz, "YXZ"));
-      types.get(type).push(new T.Matrix4().compose(this.pos(x, y, z), q, new V3(w, h, d)), color);
-    }
-    // y is the bottom of a brick or a round plate. Angled pieces use their centre.
-    box(x, y, z, w, h, d, color, type = "block", ry = 0) {
-      this.piece(type, x, y + h / 2, z, w, h, d, color, ry);
-    }
-    round(x, y, z, r, h, color, type = "round") {
-      this.piece(type, x, y + h / 2, z, r, h, r, color);
-    }
-    stud(x, y, z, r, color) {
-      this.round(x, y, z, r, r * 0.56, color);
-    }
-    shadow(x, y, z, w, d) {
-      this.piece("shade", x, y + 0.012, z, w, d, 1, 16777215, 0, -Math.PI / 2);
-    }
-    bar(x, y, z, X, Y, Z, r, color, type = "tube") {
-      const dx = X - x, dz = Z - z;
-      this.piece(
-        type,
-        (x + X) / 2,
-        (y + Y) / 2,
-        (z + Z) / 2,
-        r,
-        Math.hypot(dx, Y - y, dz),
-        r,
-        color,
-        Math.atan2(dx, dz),
-        Math.atan2(Math.hypot(dx, dz), Y - y)
-      );
-    }
-    // A single print is reusable on several physical panels or signs.
-    print(id, x, y, z, w, h, draw, ry = 0, rx = 0, size = [512, 128]) {
-      const key = "print/" + id;
-      if (!DistrictKit.parts[key]) {
-        const map = canvasTex(size[0], size[1], draw);
-        DistrictKit.parts[key] = [new T.PlaneGeometry(), new T.MeshBasicMaterial({ map, toneMapped: false })];
-      }
-      this.piece(key, x, y, z, w, h, 1, 16777215, ry, rx);
-    }
-    sign(text, x, y, z, w, h, bg, fg = "#fff1c0", ry = 0) {
-      this.print([text, bg, fg].join("/"), x, y, z, w, h, (g, W, H) => {
-        g.fillStyle = bg;
-        g.fillRect(0, 0, W, H);
-        g.strokeStyle = fg;
-        g.lineWidth = 3;
-        g.strokeRect(8, 8, W - 16, H - 16);
-        g.fillStyle = fg;
-        g.font = "900 76px Arial,sans-serif";
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.fillText(text, W / 2, H * 0.53, W * 0.87);
-      }, ry);
-    }
-    solid(x, y, z, w, h, d, kind = "furniture") {
-      const p = this.pos(x, y, z), c = Math.abs(this.c), s = Math.abs(this.s);
-      return Col.box(p.x, p.z, w * c + d * s, d * c + w * s, p.y, p.y + h, { kind });
-    }
-    finish() {
-      const near = { cell: 96, range: 82, small: true, built: [] };
-      const far = { cell: 240, range: 660, small: false, built: [] };
-      const tint = new C3();
-      for (const tile of this.tiles.values()) {
-        const group = new T.Group();
-        group.name = "District props";
-        group.userData.c = tile.center;
-        for (const [type, data] of tile.types) {
-          const [geo2, mat] = DistrictKit.parts[type], n = data.length / 2;
-          const m = new T.InstancedMesh(geo2, mat, n);
-          for (let i = 0; i < n; i++) {
-            m.setMatrixAt(i, data[2 * i]);
-            m.setColorAt(i, tint.set(data[2 * i + 1]));
-          }
-          m.name = type;
-          m.receiveShadow = !!mat.isMeshStandardMaterial;
-          m.computeBoundingSphere();
-          group.add(m);
-        }
-        this.parent.add(group);
-        if (!this.indoors) (tile.far ? far : near).built.push(group);
-      }
-      if (!this.indoors) Assets.fields.push(near, far);
-      this.tiles.clear();
-    }
-  }
-  Object.assign(City, {
-    // A pair of waiting passengers, customers or friends is part of the regular
-    // pedestrian budget. Points are only occupied if there is room for a figure.
-    gathering(k, x, z, angle = 0) {
-      for (const s of [-1, 1]) {
-        const p = k.pos(x + s * 0.83 * Math.cos(angle), 0, z - s * 0.83 * Math.sin(angle));
-        if (!waterAt(p.x, p.z) && !this.blocked(p.x, p.z, 0.45)) {
-          this.meetups.push({ pos: p, yaw: k.a + angle + s * 1.28, mode: s > 0 ? "talk" : "idle" });
-        }
-      }
-    },
-    flowerBox(k, x, z, w = 3, paint = 15848863) {
-      k.shadow(x, 0, z, w * 1.6, 2.4);
-      k.box(x, 0, z, w - 0.18, 0.56, 1.05, 2308419, "brick");
-      k.box(x, 0.12, z, w, 0.36, 1.14, paint, "brick");
-      k.box(x, 0.53, z, w + 0.09, 0.13, 1.2, 15589059, "brick");
-      k.box(x, 0.66, z, w - 0.21, 0.17, 0.92, 2318408, "brick");
-      for (let i = 0; i < w * 2; i++) {
-        const px = x + 0.27 + i * 0.49 - w / 2, pz = z + (i % 2 ? -0.22 : 0.19), y = 0.87 + i % 3 * 0.07;
-        k.round(px, 0.79, pz, 0.26, y - 0.75, i % 2 ? 6526770 : 2786643);
-        k.round(px, y, pz, 0.18, 0.12, [16761649, 16205906, 16772066, 15028872][i % 4]);
-        k.stud(px, y + 0.12, pz, 0.078, 16764213);
-      }
-      k.solid(x, 0, z, w, 0.73, 1.1);
-    },
-    streetBench(k, x, z) {
-      k.shadow(x, 0, z, 3.8, 1.6);
-      for (const s of [-1, 1]) {
-        k.box(x + s * 0.91, 0, z, 0.16, 0.51, 0.67, 2439750, "metal");
-        k.box(x + s * 0.91, 0.4, z - 0.24, 0.14, 0.74, 0.15, 2439750, "metal");
-      }
-      for (let i = -1; i <= 1; i++) {
-        k.box(x, 0.49, z + i * 0.21, 2.45, 0.13, 0.19, 13596722, "brick");
-        k.box(x, 0.85 + i * 0.18, z - 0.15, 2.45, 0.15, 0.105, 12082212, "brick");
-      }
-      k.solid(x, 0, z, 2.42, 0.58, 0.64);
-    },
-    lantern(k, x, z, color = 1460561) {
-      k.round(x, 0, z, 0.33, 0.28, color);
-      k.round(x, 0.28, z, 0.2, 0.9, 2503493);
-      k.round(x, 1.18, z, 0.091, 3.4, color);
-      for (const h of [1.1, 3.65, 4.42]) k.round(x, h, z, 0.17, 0.11, 14854205);
-      for (const s of [-1, 1]) {
-        k.bar(x, 3.8, z, x + s * 0.74, 4.42, z, 0.07, color);
-        k.box(x + s * 0.72, 4.37, z, 0.62, 0.16, 0.62, color, "brick");
-        k.box(x + s * 0.72, 4.52, z, 0.47, 0.63, 0.47, 16769690, "glow");
-        k.box(x + s * 0.72, 5.15, z, 0.68, 0.14, 0.68, color, "brick");
-        k.stud(x + s * 0.72, 5.29, z, 0.22, color);
-      }
-    },
-    // Bake fixed trim into one vertex-coloured mesh per car type. Paint stays
-    // separately tintable, so a whole row takes two draws per model.
-    parked(k, variant, color, scale = 0.91) {
-      const name = Assets.tn("car_" + variant);
-      k.shadow(0, 0, 0, 3.5 * scale, 7 * scale);
-      if (Assets.has(name)) {
-        for (const paint of [true, false]) {
-          const id = name + (paint ? "/paint" : "/trim");
-          if (!DistrictKit.parts[id]) {
-            const geos = [];
-            for (const { geo: geo2, mat } of Assets.defs[name].parts) {
-              if (mat.name === "paint" !== paint) continue;
-              const g = geo2.index ? geo2.toNonIndexed() : geo2.clone();
-              for (const key of Object.keys(g.attributes)) if (key !== "position" && key !== "normal") g.deleteAttribute(key);
-              const rgb = new Float32Array(g.attributes.position.count * 3);
-              const c = paint ? new C3(16777215) : mat.color.clone().add(mat.emissive || new C3(0));
-              for (let i = 0; i < rgb.length; i += 3) c.toArray(rgb, i);
-              g.setAttribute("color", new T.BufferAttribute(rgb, 3));
-              geos.push(g);
-            }
-            if (!geos.length) continue;
-            DistrictKit.parts[id] = [PP.mergeGeometries(geos), new T.MeshStandardMaterial({ vertexColors: true, roughness: paint ? 0.23 : 0.36, metalness: 0.17 })];
-          }
-          k.piece(id, 0, 0, 0, scale, scale, scale, paint ? color : 16777215);
-        }
-      } else {
-        k.box(0, 0.28, 0, 1.82, 0.65, 3.9, color, "brick");
-        k.box(0, 0.93, -0.2, 1.58, 0.55, 2.3, 1585736, "brick");
-        k.box(0, 1.48, -0.2, 1.65, 0.13, 2.35, color, "brick");
-        for (const x of [-0.88, 0.88]) for (const z of [-1.3, 1.3]) k.piece("round", x, 0.33, z, 0.33, 0.24, 0.33, 1449255, 0, 0, 1.57);
-      }
-      if (!k.indoors) k.solid(0, 0, 0, 1.96 * scale, 1.37 * scale, 4.2 * scale, "parked");
-    },
-    curbLife(k) {
-      const r = mulberry32(8014), colors = [14108982, 3238570, 16758061, 15853006, 2393986, 4082023];
-      for (let i = -11; i <= 11; i++) for (let j = -11; j <= 11; j++) for (const axis of [0, 1]) {
-        const district = districtOf(i + 12, j + 12);
-        if (district === "water" || district === "park" || district === "heights" || !segValid(i, j, axis)) continue;
-        if (i === 0 && !axis && (j === 0 || j === 1)) continue;
-        const busy = district === "downtown" || district === "old";
-        if (r() > (busy ? 0.89 : 0.52)) continue;
-        const s = r() > 0.5 ? 1 : -1, t = r() < 0.5 ? 32 : 84;
-        const place = (along, off, y, a) => k.at(i * 120 + (axis ? -off * s : along), y, j * 120 + (axis ? along : off * s), a);
-        const angle = (axis ? 0 : Math.PI / 2) + (s > 0 ? 0 : Math.PI);
-        for (let n = 0, count = busy && r() < 0.62 ? 2 : 1; n < count; n++) {
-          place(t + 6.4 * n, 10.86, 0.04, angle);
-          if (this.rawWater(k.x, k.z) || groundHeight(k.x, k.z) !== 0 || this.blocked(k.x, k.z, 2.1)) continue;
-          this.parked(k, busy ? "hatch" : "sedan", colors[Math.floor(r() * colors.length)]);
-        }
-        place(t, 15.05, 0.09, angle - Math.PI / 2);
-        if (this.rawWater(k.x, k.z) || groundHeight(k.x, k.z) !== 0 || this.blocked(k.x, k.z, 2)) continue;
-        this.streetBench(k, 0, 0);
-        k.round(2, 0, 0, 0.39, 0.94, 2380374);
-        k.round(2, 0.94, 0, 0.45, 0.15, 1649467);
-        k.round(2, 1.09, 0, 0.28, 0.04, 1054757);
-        if (busy) {
-          this.gathering(k, -2.9, 0.33);
-          k.round(3, 0, 0, 0.075, 3.3, 3230290);
-          k.box(3, 2.77, 0, 1.92, 0.49, 0.16, 1276017, "brick");
-          k.sign(district === "old" ? "OLD TOWN" : "CENTRAL", 3, 3.01, 0.09, 1.85, 0.42, "#185556");
-        }
-      }
-    },
-    market(k, color, label) {
-      k.shadow(0, 0, 0, 7, 4);
-      k.box(0, 0, 0, 4.2, 1.04, 1.52, color, "brick");
-      k.box(0, 0.96, 0, 4.46, 0.16, 1.7, 15915179, "brick");
-      k.sign(label, 0, 0.55, 0.77, 3.3, 0.66, "#172f36");
-      for (const s of [-1, 1]) k.round(2 * s, 0.98, -0.49, 0.085, 2.13, 9327402);
-      for (let i = -4; i <= 4; i++) {
-        const c = i % 2 ? 16770483 : color;
-        k.piece("brick", i * 0.53, 2.97, 0, 0.53, 0.21, 2.64, c, 0, 0.21);
-        k.box(i * 0.53, 2.46, 1.26, 0.53, 0.33, 0.19, c, "brick");
-        k.stud(i * 0.53, 3.21, -0.85, 0.145, c);
-      }
-      for (let i = -1; i <= 1; i++) {
-        k.box(i * 1.23, 1.12, 0.19, 1.18, 0.19, 0.94, 11761470, "brick");
-        for (const v of [-1, 0, 1]) for (const t of [-1, 1]) k.round(i * 1.23 + v * 0.34, 1.3, 0.22 + t * 0.21, 0.15, 0.19, [16275760, 16760359, 9293624][i + 1]);
-      }
-      k.solid(0, 0, 0, 4.28, 1.13, 1.6);
-      this.gathering(k, 0, 1.8);
-      this.gathering(k, -2.3, 3.9, 0.45);
-    },
-    plazaLife(k) {
-      const teal = 1204320, gold = 14920258, cream = 16244911;
-      for (const s of [-1, 1]) {
-        this.market(k.at(60 + s * 9.8, 0, 46, Math.PI + 0.48 * s), s > 0 ? 13515060 : teal, s > 0 ? "ORCHARD" : "FRESH  \u2022  07");
-        k.at(60 + s * 6.3, 0, 42, -s * 0.15);
-        this.flowerBox(k, 0, 0, 2.6, teal);
-        this.lantern(k, s * 1.7, 0.24);
-        this.gathering(k, -s * 0.55, 2.1, s * 0.2);
-        for (const z of [54, 65, 76, 89]) {
-          k.at(60 + s * (z === 89 ? 18 : 15.5), 0, z, -s * Math.PI / 2);
-          this.streetBench(k, 0, 0);
-          this.flowerBox(k, 3, 0, 2, 10833453);
-          this.gathering(k, 0, 1.75);
-          if (z !== 89) this.lantern(k, -3.25, 0);
-        }
-        k.at(60 + s * 9.3, 0, 103);
-        this.flowerBox(k, 0, 0, 4, teal);
-        this.lantern(k, -s * 2.6, 0);
-        this.gathering(k, 0, 1.95);
-        for (let i = 0; i < 4; i++) {
-          const x = 60 + s * (6.5 + i * 7.5);
-          this.parked(
-            k.at(x, 0.04, 130.88, Math.PI / 2),
-            i % 2 ? "sedan" : "hatch",
-            [16430121, 2586773, 15000272, 12266793][s === 1 ? i : 3 - i]
-          );
-        }
-        for (let i = 0; i < 5; i++) {
-          k.at(60 + s * (3.6 + i * 3.1), 0.09, 133);
-          k.round(0, 0, 0, 0.19, 0.86, 2175809);
-          k.round(0, 0.65, 0, 0.2, 0.11, gold);
-          k.stud(0, 0.86, 0, 0.17, 1648431);
-        }
-        for (const x of [11, 24]) {
-          k.at(60 + s * x, 0, 137);
-          this.flowerBox(k, 0, 0, 3.8, 11362625);
-          this.lantern(k, -s * 2.7, 0);
-          this.gathering(k, 0, -1.5);
-          const f = this.tf[x === 11 ? 0 : 1];
-          if (f) f.add(k.x, 0.45, k.z, 0.8, 0, 0);
-        }
-      }
-      k.at(60, 0, 120);
-      for (let i = -7; i <= 7; i++) k.box(0, 0.058, i * 1.48, 5.4, 0.022, 0.76, 9604995, "mark");
-      for (const side of [-1, 1]) {
-        for (let i = -4; i <= 4; i++) k.box(i * 0.6, 0.097, side * 12.56, 0.56, 0.022, 0.64, 15051079);
-      }
-      k.at(66, 0, 136, Math.PI);
-      this.streetBench(k, 0, 0);
-      this.gathering(k, 0, 1.5);
-      this.gathering(k, 3.75, 0);
-      for (const x of [-2.48, 2.48]) k.box(x, 0, -0.6, 0.16, 3, 0.18, teal);
-      k.box(0, 2.84, 0, 5.65, 0.26, 2.3, teal, "brick");
-      k.box(0, 2.72, 1.1, 5.55, 0.12, 0.1, gold, "glow");
-      k.sign("04   \u2022   FOUNDERS", 0, 2.45, -0.56, 4.91, 0.64, "#134353");
-      k.round(-3, 0, 0, 0.41, 1.1, teal);
-      k.round(-3, 1.1, 0, 0.46, 0.1, 2175809);
-      for (const x of [9, 10, 11, 12]) {
-        k.piece("hoop", x, 0.6, 0, 0.43, 0.62, 0.43, 8425108, 1.57);
-        k.box(x, 0, 0, 0.24, 0.12, 1.22, 3885910, "metal");
-      }
-      const base = this.blds.find((b) => b.x === 60 && b.z === 180 && b.y === 0);
-      if (base) for (let i = -2; i <= 2; i++) {
-        const c = [teal, 11616309, 1458002, 12212776, 1473392][i + 2];
-        k.at(60 + 11.6 * i, 0, base.z - base.d / 2 - 0.68, Math.PI);
-        k.box(0, 0, 0, 11.24, 6.25, 0.69, 4207409, "brick");
-        for (let u = -2; u <= 2; u++) {
-          k.box(u * 2.08, 0.36, 0.38, 1.89, 3.47, 0.21, 2114905, "metal");
-          k.box(u * 2.08, 2.83, 0.5, 1.83, 0.76, 0.06, 16170353, "glow");
-          k.box(u * 2.08, 0.5, 0.5, 1.85, 0.13, 0.08, gold);
-          k.box(u * 2.08, 1.4, 0.51, 0.065, 1.45, 0.1, cream);
-        }
-        k.box(0, 4.52, 0.33, 11.5, 1.88, 0.58, c, "brick");
-        k.sign(["PAPER & INK", "RED BEAN", "CENTRAL MARKET", "CITRUS", "VINYL CLUB"][i + 2], 0, 5.48, 0.64, 9.7, 1.45, "#132d38");
-        for (let t = -7; t <= 7; t++) {
-          const a = t % 2 ? c : cream;
-          k.piece("brick", t * 0.744, 4.02, 1.2, 0.744, 0.23, 2.35, a, 0, 0.34);
-          k.box(t * 0.744, 3.27, 2.28, 0.744, 0.44, 0.16, a, "brick");
-        }
-        this.gathering(k, 0, 3.3);
-      }
-      k.at(60, 0, 60);
-      for (const [r, y, h, c] of [[9.58, 0.03, 0.26, 4214622], [9.38, 0.31, 0.71, teal], [9.5, 1.02, 0.16, gold], [8.72, 1.18, 0.12, 2534587], [3.68, 1.3, 0.35, cream], [1.07, 1.7, 2.3, 2192761], [2.12, 4, 0.37, gold]]) k.round(0, y, 0, r, h, c, "disc");
-      for (let i = 0; i < 24; i++) {
-        const a = i * Math.PI / 12, u = Math.cos(a), v = Math.sin(a);
-        k.stud(u * 9.05, 1.18, v * 9.05, 0.25, cream);
-        k.box(u * 11, 0.016, v * 11, 0.32, 0.023, 2.3, 9990975, "block", -a);
-        if (i % 3) continue;
-        for (let j = 0; j < 7; j++) {
-          const y = (t) => 4.4 + 0.85 * t - 0.185 * t * t;
-          k.bar(u * (1.7 + j * 0.79), y(j), v * (1.7 + j * 0.79), u * (2.49 + j * 0.79), y(j + 1), v * (2.49 + j * 0.79), 0.085, 9627903, "lens");
-        }
-      }
-      k.piece("hoop", 0, 6.42, 0, 2.03, 2.03, 1.65, gold);
-      k.piece("brick", 0, 6.39, 0, 1.27, 1.27, 1.27, 4185567, 0.72, 0.68, 0.7);
-    }
-  });
-  Object.assign(City, {
-    dressDistricts() {
-      this.meetups = [];
-      const k = new DistrictKit(this.group);
-      this.curbLife(k);
-      this.plazaLife(k);
-      this.civicLandmarks(k);
-      this.harbor(k);
-      this.parkWalk(k);
-      this.foundryRow(k);
-      k.finish();
-    },
-    // Bias the first few ambient spawns toward actual places to wait. The
-    // remaining population walks the normal grid. No extra persistent actors.
-    nearbyMeetup() {
-      if (!this.meetups || Player.pos.y > 4) return null;
-      const limit = Game.perfLight || Settings.quality === "low" ? 3 : 6;
-      let local = 0;
-      for (const n of G.npcs) if (!n.persistent && n.pos.distanceToSquared(Player.pos) < 33 * 33) local++;
-      if (local >= limit) return null;
-      let best = null, score = 33 * 33;
-      for (const spot of this.meetups) {
-        const d = spot.pos.distanceToSquared(Player.pos);
-        if (d < 6 * 6 || d >= score) continue;
-        let free = true;
-        for (const n of G.npcs) if (n.pos.distanceToSquared(spot.pos) < 1.35) {
-          free = false;
-          break;
-        }
-        if (free) {
-          best = spot;
-          score = d;
-        }
-      }
-      return best;
-    },
-    // Project onto a valid nearby road instead of independently rolling both
-    // a distant node and 0..120 m of additional progress along a random edge.
-    nearbyLane() {
-      const p = Player.pos, node = nearestNode(p.x, p.z);
-      let local = 0;
-      for (const c of G.cars) if (c.pos.distanceToSquared(p) < 48 * 48) local++;
-      if (local >= (Game.perfLight || Settings.quality === "low" ? 2 : 4)) return null;
-      for (let n = 0; n < 8; n++) {
-        const dir = (n + G.cars.length) % 4, [u, v] = DIRS[dir];
-        const lane = n < 4 ? 3.5 : 8.5;
-        const t = p.x * u + p.z * v - rnd(18, 38);
-        const from = Math.floor(t / BS), prog = t - from * BS;
-        const kx = u ? from * u : node.kx, kz = v ? from * v : node.kz;
-        const x = kx * BS + prog * u - v * lane, z = kz * BS + prog * v + u * lane;
-        if (Math.hypot(x - p.x, z - p.z) > 46 || !segValid(kx, kz, dir) || waterAt(x, z)) continue;
-        let clear = true;
-        for (const car of G.cars) if (Math.hypot(x - car.pos.x, z - car.pos.z) < 8) {
-          clear = false;
-          break;
-        }
-        if (clear) return { kx, kz, dir, prog, lane };
-      }
-      return null;
-    }
-  });
-  Object.assign(City, {
-    civicLandmarks(k) {
-      const gold = 14128955, ivory = 16114624, green = 1459788, ink = 1780024;
-      k.at(60, 0, -40, 0, true);
-      k.box(0, 13.9, 0, 65, 0.58, 5, gold, "brick");
-      k.box(0, 14.48, 0, 64.8, 3.7, 5, green, "brick");
-      k.box(0, 18.15, 0, 66, 0.62, 5.7, ivory, "brick");
-      k.box(0, 18.76, 0, 65, 0.37, 5.3, gold);
-      k.box(0, 14.15, 2.64, 35, 4.91, 0.46, gold, "brick");
-      k.sign("MERIDIAN TRUST BANK", 0, 16.61, 2.91, 34.5, 4.45, "#113337", "#ffda8a");
-      for (let i = -3; i <= 3; i++) {
-        const x = i * 8.5;
-        for (const [y, w, h, c] of [
-          [0, 3.6, 0.65, green],
-          [0.65, 3.1, 0.64, ivory],
-          [1.29, 2.74, 0.21, gold],
-          [12.1, 2.45, 0.26, gold],
-          [12.36, 2.78, 0.56, ivory],
-          [12.92, 3.3, 0.97, ivory]
-        ]) {
-          k.box(x, y, 0, w, h, w, c, "brick");
-        }
-        for (const t of [-0.71, 0, 0.71]) k.box(x + t, 1.48, 1.03, 0.2, 10.65, 0.18, ivory, "brick");
-        k.box(x, 4.2, 1.31, 0.65, 2.11, 0.53, green, "brick");
-        k.box(x, 4.42, 1.6, 0.46, 1.64, 0.14, 16764547, "glow");
-        if (Math.abs(i) >= 2) {
-          k.box(x, 8.08, 1.31, 2.46, 5.12, 0.19, green, "brick");
-          k.box(x, 8.2, 1.46, 2.3, 0.21, 0.13, gold);
-          k.piece("brick", x, 10.81, 1.47, 1.33, 1.33, 0.18, gold, 0, 0, Math.PI / 4);
-          k.piece("brick", x, 10.81, 1.61, 0.79, 0.79, 0.18, green, 0, 0, Math.PI / 4);
-        }
-      }
-      for (const s of [-1, 1]) {
-        const x = 4.25 * s;
-        k.box(x, 0, -1.25, 5.9, 6.9, 0.92, green);
-        for (const t of [-1, 1]) {
-          k.box(x + t * 1.25, 0.15, -0.72, 2.31, 5, 0.35, 3561844, "metal");
-          k.box(x + t * 0.43, 1.6, -0.44, 0.15, 1.46, 0.21, gold);
-        }
-        k.box(x, 5.45, -0.69, 4.85, 0.8, 0.25, 16764553, "glow");
-        this.flowerBox(k.at(60, 0, -40), 18 * s, 8, 5, green);
-        this.lantern(k, 11.7 * s, 7);
-        this.gathering(k, 9 * s, 11);
-        k.at(60, 0, -40, 0, true);
-      }
-      for (let i = 0; i < 5; i++) k.box(0, 19.13 + i * 0.77, 0, 28 - 4 * i, 0.77, 4.5, i % 2 ? green : ivory);
-      k.piece("hoop", 0, 22, 2.55, 3.52, 3.52, 2, gold);
-      k.piece("disc", 0, 22, 2.53, 3.31, 0.45, 3.31, green, 0, Math.PI / 2);
-      for (let i = -1; i <= 1; i++) k.box(i * 1.31, 20.37, 2.83, 0.83, i ? 2.81 : 4.07, 0.23, gold, "brick");
-      for (let side = 0; side < 4; side++) {
-        k.at(-660, 0, -180, side * Math.PI / 2, true);
-        k.box(0, 44, 14.5, 18, 18, 1.2, green, "brick");
-        k.piece("disc", 0, 53, 15.23, 7.82, 0.5, 7.82, ivory, 0, Math.PI / 2);
-        k.piece("hoop", 0, 53, 15.49, 8.02, 8.02, 3, gold);
-        for (let i = 0; i < 12; i++) {
-          const a = Math.PI * i / 6;
-          k.piece("block", Math.sin(a) * 6.23, 53 + Math.cos(a) * 6.23, 15.55, 0.43, 1.24, 0.18, ink, 0, 0, -a);
-        }
-        k.bar(0, 53, 15.8, -3.4, 55.3, 15.8, 0.43, ink, "round");
-        k.bar(0, 53, 15.8, 4.33, 56.2, 15.8, 0.28, ink, "round");
-        for (const s of [-1, 1]) k.box(s * 8, 63, 9, 1, 11, 0.5, gold, "brick");
-      }
-      for (let j = 0; j < 6; j++) k.box(0, 76 + j * 2.2, 0, 21 - j * 3.4, 2.24, 21 - j * 3.4, j === 0 ? gold : green, "brick");
-      k.round(0, 89, 0, 0.62, 6, gold);
-      const cyan = 6941695;
-      k.at(660, 0, -540, -Math.PI / 2, true);
-      for (const s of [-1, 1]) {
-        k.box(13 * s, 0, 43, 3, 19, 3, ink, "brick");
-        k.box(13 * s, 1, 44.52, 0.38, 16, 0.16, cyan, "glow");
-        k.box(17 * s, 172, 0, 2, 62, 36, 9815252, "metal");
-      }
-      for (let j = 0; j < 3; j++) k.piece("hoop", 0, 225 + j * 5, 0, 31 - j * 2, 31 - j * 2, 12, j === 1 ? cyan : ivory, 0, 1.57);
-      k.box(0, 9, 43.8, 25, 4.8, 3, ink);
-      k.sign("H O R I Z O N", 0, 11.4, 45.4, 24, 4.5, "#123345", "#8cf6ff");
-      k.at(660, 0, -259, 0, true);
-      for (const s of [-1, 1]) {
-        k.box(s * 5.6, 0, 0, 1.4, 8, 2.6, ink, "brick");
-        k.box(s * 5.6, 0.3, 1.32, 0.21, 7, 0.08, cyan, "glow");
-      }
-      k.box(0, 5.6, 0, 13, 2.6, 2.6, ink, "brick");
-      k.sign("SUB-LAB    /    03", 0, 6.9, 1.32, 11, 2.3, "#102235", "#65f8ff");
-      k.at(540, 0, -780, 0, true);
-      for (let i = 0; i < 24; i++) {
-        if (i === 2 || i === 3 || i === 15) continue;
-        const a = i * TAU / 24, x = Math.sin(a) * 22, y = 20 + Math.cos(a) * 22;
-        k.piece("brick", x, y, 0, 5.6, 4.2, 5, 3747409, 0, 0, -a);
-        k.piece("glow", x, y, 2.52, 4.72, 0.53, 0.16, 12614143, 0, 0, -a);
-        k.piece("metal", x * 1.13, 20 + (y - 20) * 1.13, 0, 2.2, 3.1, 5.58, 6055027, 0, 0, -a);
-      }
-    }
-  });
-  Object.assign(City, {
-    gantry(k, existing) {
-      const yellow = 16099100, steel = 2504778, red = 14636330;
-      const h = existing ? 40 : 24;
-      for (const s of [-1, 1]) {
-        const x = 5 * s;
-        for (const z of [-4, 4]) {
-          if (!existing) {
-            k.box(x, 0, z, 1.25, h, 1.25, yellow, "brick");
-            k.solid(x, 0, z, 1.25, h, 1.25, "crane");
-          }
-          k.box(x, 0, z, 2.4, 2.2, 2.6, steel, "brick");
-          for (let i = 0; i < 3; i++) k.box(x, 2.2 + i * 0.65, z, 1.39, 0.31, 1.39, red);
-        }
-        for (let i = 0; i < 3; i++) {
-          const y = 3 + (h - 3) * i / 3, top = y + (h - 3) / 3;
-          k.bar(x, y, -4, x, top, 4, 0.34, yellow, "block");
-          k.bar(x, y, 4, x, top, -4, 0.34, yellow, "block");
-          k.box(x, top, 0, 1, 0.55, 9.1, yellow);
-        }
-        k.box(x, h, 7, 1.57, 1.65, 55, yellow, "brick");
-        k.box(x, h + 4.3, 7, 0.6, 0.7, 55, yellow);
-        for (let j = -4; j < 7; j++) k.bar(x, h + (j % 2 ? 1 : 4.4), j * 5, x, h + (j % 2 ? 4.4 : 1), j * 5 + 5, 0.44, yellow, "block");
-        k.bar(x, h, -8, x, h + 13, -1, 1.08, yellow, "block");
-        k.bar(x, h, 5, x, h + 13, -1, 1.08, yellow, "block");
-        for (const z of [-19, 20, 34]) k.bar(x, h + 13, -1, x, h + 4.5, z, 0.14, steel);
-        k.box(x, h + 13, -1, 1.6, 0.61, 1.6, red, "glow");
-      }
-      k.box(0, h + 1.5, -14, 8, 4, 9, red, "brick");
-      k.box(0, h + 1.4, 12, 8.5, 3.3, 5, 16050122, "brick");
-      k.box(0, h + 2.5, 12, 8.8, 1.63, 5.3, 2116191, "metal");
-      k.box(0, h + 12, -1, 11, 1.1, 1, yellow);
-      k.box(0, h, 23, 11.7, 1.2, 3, steel);
-      for (const x of [-2.8, 2.8]) for (const z of [22, 24]) k.round(x, h - 12, z, 0.085, 12, steel);
-      k.box(0, h - 12.65, 23, 7.8, 0.75, 3.8, red, "brick");
-      for (let i = -3; i <= 3; i++) k.box(i, h - 12.6, 23, 0.48, 0.66, 3.89, yellow);
-    },
-    freight(k, paint, yard = false) {
-      const ink = 2503228, light = 13884896;
-      if (!yard) {
-        k.box(0, 0, 0, 6, 2.78, 2.82, paint, "brick");
-        k.solid(0, 0, 0, 6, 2.78, 2.82, "container");
-      }
-      for (const s of [-1, 1]) {
-        const z = s * (yard ? 3.08 : 1.43);
-        const w = yard ? 23.95 : 6;
-        for (const y of [0.07, 2.43]) k.box(0, y, z, w, 0.14, 0.14, ink);
-        for (let x = -w / 2 + 0.27; x < w / 2; x += yard ? 1.24 : 0.48) k.box(x, 0.21, z, 0.17, 2.22, 0.16, paint);
-        if (!yard) {
-          k.sign("M   /   288", -1.7, 1.77, z + s * 0.09, 1.94, 0.67, "#132f3d", "#f3d697", s === 1 ? 0 : Math.PI);
-          for (const t of [-0.94, 0, 0.94]) k.box(3 * s, 0.14, t, 0.15, 2.47, 0.094, light);
-          for (let i = -2; i <= 2; i++) k.stud(i, 2.78, s * 0.75, 0.195, paint);
-        }
-      }
-    },
-    harbor(k) {
-      const dark = 2110531, warm = 16755745, paint = [12730672, 2519177, 14784289, 1406820];
-      for (const b of Col.all) if (b.kind === "container") {
-        const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2;
-        this.freight(k.at(x, b.y1 - 2.6, z, Math.PI / 2), dark, true);
-      }
-      for (const z of [880, 920]) this.gantry(k.at(330, 0, z, 0, true), true);
-      for (const x of [309, 392, 468]) this.gantry(k.at(x, 0.9, 1216, 0, true), false);
-      for (let x = -60; x < 530; x += 10) {
-        k.at(x + 5, 0, 1216);
-        k.box(0, 0, 0, 9.99, 0.91, 8, 6846082);
-        k.solid(0, 0, 0, 10, 0.91, 8, "pier");
-        k.box(0, 0.91, 3.55, 9.95, 0.09, 0.86, dark);
-        for (let i = 0; i < 7; i++) k.box(i * 1.42 - 4.2, 1, 3.55, 0.67, 0.039, 0.91, warm, "block", 0.35);
-        k.round(0, 0.91, 2.35, 0.51, 0.15, dark);
-        k.round(0, 1.06, 2.35, 0.29, 0.68, warm);
-        k.round(0, 1.74, 2.35, 0.46, 0.17, dark);
-        k.piece("hoop", 0, 0.57, 4.15, 0.75, 0.75, 2, 1910320);
-      }
-      for (const x of [-60, 50, 160, 270, 380, 490]) {
-        k.at(x, 0.9, 1260);
-        for (let i = -12; i <= 13; i++) {
-          k.box(0, 0, i * 5, 8.98, 0.055, 4.93, i % 2 ? 10056788 : 10912352);
-          for (const s of [-1, 1]) {
-            k.box(s * 4.34, -0.23, i * 5, 0.32, 0.44, 4.96, dark);
-            k.round(s * 4.21, 0.17, i * 5, 0.19, 0.13, 12239550);
-          }
-        }
-      }
-      for (const x of [270, 380]) for (const z of [1227, 1240, 1253, 1266, 1279, 1292, 1305, 1318]) {
-        k.at(x, 0.955, z);
-        for (const s of [-1, 1]) {
-          k.round(3.57 * s, 0, 0, 0.37, 1.25, dark);
-          k.round(3.57 * s, 1.21, 0, 0.43, 0.21, warm);
-          k.stud(3.57 * s, 1.42, 0, 0.25, dark);
-          for (let j = 0; j < 3; j++) k.piece("hoop", 3.57 * s, 0.2 + j * 0.12, 0, 0.44, 0.44, 0.98, 13870955, 0, Math.PI / 2);
-        }
-        k.box(3.57, 1.3, 0, 0.16, 1.64, 0.16, dark);
-        k.piece("hoop", 3.35, 2.16, 0, 0.72, 0.72, 1.42, 16733996, -Math.PI / 2);
-        for (const s of [-1, 1]) {
-          k.box(3.35, 2.05 + s * 0.72, 0, 0.29, 0.22, 0.27, 16772560, "brick");
-          k.box(3.35, 2.02, 0.72 * s, 0.29, 0.28, 0.21, 16772560, "brick");
-        }
-      }
-      for (const x of [281, 288, 295, 323, 330, 337, 351, 358, 397, 404, 411]) {
-        for (let j = 0; j <= x % 3; j++) this.freight(k.at(x, 0.91 + j * 2.83, 1214.2), paint[(x + j) % 4]);
-      }
-      for (const x of [279, 327]) {
-        k.at(x, 0, 1181, 0, true);
-        k.box(0, 6, 0, 20, 4, 1, dark, "brick");
-        k.sign("PORT   /   " + (x === 279 ? "03" : "04"), 0, 8, 0.54, 18, 3.7, "#123446", "#ffc251");
-        for (const a of [-7, 0, 7]) {
-          k.box(a, 0, 0, 6, 5.7, 0.7, 3162960);
-          for (let i = 0; i < 9; i++) k.box(a, i * 0.55, 0.42, 5.68, 0.43, 0.23, 6978688);
-          for (const s of [-1, 1]) k.box(a + s * 3.11, 0, 0, 0.55, 5.7, 1.4, warm);
-        }
-      }
-      for (let i = 0; i < 5; i++) {
-        k.at(288 + i * 7, 0, 930);
-        this.freight(k, paint[i % 4]);
-      }
-      this.gathering(k.at(294, 0, 941), 0, 0);
-      k.at(340, 0, 1340, 0, true);
-      k.box(0, 1, 0, 22.3, 1.52, 120.2, 12334379);
-      k.box(0, 5.6, 0, 22.54, 0.45, 120.2, 15784363);
-      k.box(0, 16.5, 40, 14.3, 2.4, 18.3, 1590357);
-      k.box(0, 20, 40, 16, 1.5, 21, 15982010);
-      k.round(0, 21.5, 40, 0.25, 10.8, dark);
-      k.box(0, 29, 40, 6, 0.38, 0.68, dark);
-      for (let i = -5; i <= 5; i++) k.round(i * 1.18, 18.85, 40, 0.065, 1.17, 16309150);
-      for (const z of [-39, -9, 21]) {
-        k.round(0, 6, z, 0.52, 16, warm);
-        k.bar(0, 19, z, -12, 24, z + 2, 0.72, warm, "block");
-        k.bar(0, 22, z, -12, 24, z + 2, 0.08, dark);
-      }
-      for (let i = -8; i <= 8; i++) {
-        k.box(-11.08, 3.23, i * 6.9, 0.21, 1.05, 2.8, 5403783, "brick");
-        k.box(-11.12, 6, i * 6.9, 0.15, 0.96, 0.12, 15913641);
-      }
-      k.box(-11.12, 6.96, 0, 0.16, 0.14, 111, 15913641);
-    }
-  });
-  Object.assign(City, {
-    parkWalk(k) {
-      const red = 12798258, green = 1658695, white = 16769700;
-      k.at(31, 0, LAKE.z, 0, true);
-      for (let i = -15; i <= 15; i++) {
-        const z = i * 4.5, deck = 0.23 + 4.28 * Math.cos(i * Math.PI / 30);
-        k.box(0, deck - 0.56, z, 5, 0.56, 4.51, 7946794);
-        k.solid(0, deck - 0.56, z, 5, 0.56, 4.5, "bridge");
-        for (let j = -2; j <= 2; j++) k.box(0, deck, z + j * 0.9, 4.86, 0.06, 0.86, 11758393);
-        for (const s of [-1, 1]) {
-          const x = 2.48 * s;
-          k.box(x, deck - 0.47, z, 0.28, 0.57, 4.58, red);
-          k.box(x, deck, z, 0.24, 1.28, 0.31, red, "brick");
-          k.box(x, deck + 1.21, z, 0.41, 0.16, 0.44, white);
-          if (i < 15) {
-            const next = 0.23 + 4.28 * Math.cos((i + 1) * Math.PI / 30);
-            for (const h of [0.58, 1.14]) k.bar(x, deck + h, z, x, next + h, z + 4.5, 0.22, red, "block");
-          }
-          if (i % 3 === 0) {
-            k.round(x, -0.03, z, 0.48, deck + 0.16, green);
-            k.round(x, deck + 1.36, z, 0.35, 0.61, white, "lens");
-            k.box(x, deck + 1.97, z, 0.92, 0.18, 0.92, green, "brick");
-            k.stud(x, deck + 2.15, z, 0.2, green);
-          }
-        }
-      }
-      for (let i = -12; i < 15; i += 3) for (const s of [-1, 1]) {
-        const y = 0.23 + 4.28 * Math.cos(i * Math.PI / 30);
-        for (const t of [-1, 1]) k.bar(s * 2.48, 0.16, i * 4.5, s * 2.48, y - 0.58, i * 4.5 + t * 4, 0.34, red, "block");
-      }
-      for (const s of [-1, 1]) {
-        k.at(72, 0, -761 + s * 6.2, 1.3);
-        this.flowerBox(k, 0, 0, 3.7, red);
-        this.lantern(k, -2.28 * s, 0);
-        this.streetBench(k, -4.6 * s, 0);
-        this.gathering(k, -4.6 * s, 1.46);
-      }
-      for (let i = 0; i < 38; i++) {
-        const a = i * TAU / 38;
-        const x = LAKE.x + Math.cos(a) * (LAKE.rx + 5), z = LAKE.z + Math.sin(a) * (LAKE.rz + 5);
-        if (Math.abs(x - 31) < 6 || x > 65 && Math.abs(z + 760) < 15) continue;
-        const f = this.tf[[3, 1, 0, 2][i % 4]];
-        if (f) f.add(x, 0, z, i % 3 ? 0.85 : 1.14, a, 0);
-        k.at(x, 0, z, Math.PI / 2 - a);
-        this.flowerBox(k, 0, -2.7, 4, green);
-        if (i % 3 === 0) this.streetBench(k, 4.2, 0.7);
-        for (let j = 0; j < 6; j++) {
-          const u = j * 1.15 - 3;
-          k.box(u, 0, -4.95, 1.13, 0.32 + 0.16 * (j % 3), 1.07, j % 2 ? 8420469 : 10131081, "brick", j * 0.21);
-          k.round(u, 0.07, -7.3 - j % 3, 0.48, 0.07, 4883782);
-          if (j % 2 === 0) k.stud(u, 0.14, -7.3 - j % 3, 0.21, 16748969);
-        }
-      }
-      for (const [x, z, angle, paint] of [[51, -754, 0.6, 14440496], [44, -782, -0.46, 1208209], [54, -792, 0.3, 16100913]]) {
-        k.at(x, 0, z, angle);
-        k.box(0, 0.08, 0, 1.88, 0.42, 4.4, paint, "brick");
-        k.box(0, 0.48, 0, 1.93, 0.14, 4.55, white, "brick");
-        k.box(0, 0.6, 0, 1.54, 0.07, 3.9, green);
-        for (const s of [-1, 1]) {
-          k.box(0, 0.67, 0.86 * s, 1.73, 0.19, 0.42, 11824438, "brick");
-          k.bar(s * 0.55, 0.81, 0, s * 1.94, 0.09, 1.52, 0.066, 16108672);
-        }
-      }
-    }
-  });
-  Object.assign(City, {
-    foundryRow(k) {
-      const rust = 10172709, amber = 15831586, iron = 2700358, hot = 16751683;
-      const halls = this.blds.filter((b) => b.y === 0 && Math.abs(b.x + 1020) < 28 && Math.abs(b.z - 900) < 8);
-      for (const b of halls) {
-        const front = b.z + b.d / 2;
-        k.at(b.x, b.h, front - 11, 0, true);
-        for (const i of [-1, 0, 1]) {
-          const h = 23 + (i + 1) * 7;
-          k.round(i * 10, 0, 0, 3.3, h, rust, "disc");
-          for (let j = 0; j < 5; j++) k.round(i * 10, h * j / 5, 0, 3.43, 0.7, iron, "disc");
-          for (const y of [h - 6, h - 3]) k.round(i * 10, y, 0, 3.4, 1.38, 15192235, "disc");
-          k.round(i * 10, h, 0, 3.65, 0.78, iron, "disc");
-          k.round(i * 10, h + 0.78, 0, 3.25, 0.19, hot, "lens");
-          k.round(i * 10, h + 0.97, 0, 2.92, 0.16, 2496807);
-          k.box(i * 10 + 3, h + 0.89, 0, 0.33, 0.63, 0.31, 16726550, "glow");
-        }
-        k.at(b.x, 0, front + 0.76);
-        const west = b.x < -1020;
-        k.box(0, 0, 0, b.w - 0.75, 1.3, 0.5, iron);
-        k.box(0, b.h - 4.81, 0.1, b.w, 4.52, 1.2, rust, "brick");
-        k.box(0, b.h - 0.4, 0.1, 26.5, 4.89, 1.2, iron, "brick");
-        k.sign(west ? "FOUNDRY ROW" : "MELT SHOP   /   04", 0, b.h + 2.01, 0.73, 24.5, 4.04, "#392321", "#ffc566");
-        for (const s of [-1, 1]) {
-          k.box(5.86 * s, 0, 0.84, 1.4, b.h - 4.6, 1.65, iron, "brick");
-          for (let j = 0; j < 5; j++) k.piece("block", 5.86 * s, 0.5 + j * 0.91, 1.7, 1.26, 0.43, 0.1, amber, 0, 0, 0.31);
-          k.round(13 * s, 0, 2.8, 3.2, 8.4, 7373706, "disc");
-          k.solid(13 * s, 0, 2.8, 5.8, 8.4, 5.8, "tank");
-          for (const y of [0.25, 1.6, 6.6, 8.2]) k.round(13 * s, y, 2.8, 3.34, 0.37, iron, "disc");
-          k.round(13 * s, 8.54, 2.8, 2.71, 0.4, 9872034);
-          k.round(13 * s, 8.94, 2.8, 0.57, 2.84, amber);
-          k.bar(13 * s, 11.78, 2.8, 13 * s, 11.78, -4, 0.57, amber, "round");
-          k.box(13 * s, 3.36, 5.98, 2.7, 1.34, 0.11, rust, "brick");
-          k.box(13 * s, 3.77, 6.06, 2.1, 0.48, 0.06, hot, "glow");
-        }
-        k.box(0, 0, 0.37, 10.6, 8, 1, iron);
-        for (let i = 0; i < 12; i++) k.box(0, i * 0.62, 0.9, 10.5, 0.55, 0.19, i === 7 || i === 8 ? hot : 4609121, i === 7 || i === 8 ? "glow" : "block");
-        k.box(0, 7.8, 1.15, 13.3, 0.93, 3.85, rust, "brick");
-        k.box(0, 7.66, 2.61, 9.47, 0.15, 0.22, 16762231, "glow");
-        k.at(b.x + (west ? 1 : -1) * (b.w / 2 + 0.57), 0, b.z, (west ? 1 : -1) * Math.PI / 2);
-        for (const y of [3.36, 4.28, 6.2]) {
-          k.bar(-35, y, 0, 35, y, 0, 0.32, y < 4 ? rust : amber, "round");
-          for (let i = -5; i <= 5; i++) k.piece("tube", i * 6.65, y, 0, 0.44, 0.3, 0.44, iron, 0, 0, Math.PI / 2);
-        }
-      }
-      k.at(-1020, 0, 948);
-      for (const x of [-21, -7, 7, 21]) {
-        k.box(x, 0, 0, 0.74, 10.35, 0.83, rust, "metal");
-        k.box(x, 0, 0, 1.2, 2, 1.2, iron);
-        k.box(x, 2, 0, 0.92, 0.44, 1, amber);
-        k.solid(x, 0, 0, 0.95, 10, 1, "post");
-      }
-      for (const y of [8.48, 10.7]) k.box(0, y, 0, 43.5, 0.5, 1.67, iron);
-      for (let i = -7; i < 7; i++) k.bar(i * 3, i % 2 ? 8.9 : 10.88, 0.7, i * 3 + 3, i % 2 ? 10.88 : 8.9, 0.7, 0.33, amber, "block");
-      for (const z of [-0.65, 0.62]) k.bar(-21.6, 11.57, z, 21.6, 11.57, z, 0.48, rust, "round");
-      for (const x of [-12, 12]) {
-        k.box(x, 0.12, 2.1, 5.2, 1, 0.74, iron, "brick");
-        for (let i = -2; i <= 2; i++) k.piece("block", x + i, 0.62, 2.49, 0.45, 0.89, 0.08, amber, 0, 0, -0.5);
-        k.solid(x, 0, 2.1, 5.2, 1.12, 0.74, "barrier");
-      }
-      for (const b of Col.all) if (b.kind === "stack" || b.kind === "tower" || b.kind === "tank" && b.y1 >= 12) {
-        const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2;
-        if (x > -120 || z < 600) continue;
-        const r = b.kind === "tower" ? 14.3 : (b.x1 - b.x0) * 0.54;
-        k.at(x, 0, z, 0, true);
-        for (const y of [b.y1 * 0.19, b.y1 * 0.74, b.y1 - 0.39]) k.round(0, y, 0, r, 0.68, y > b.y1 / 2 ? rust : iron);
-        k.round(0, b.y1 + 0.29, 0, r * 0.94, 0.2, iron);
-      }
     }
   });
   const BODY_META = { "n": 32707, "t": 65394, "xc": 55, "lm": { "pelvis": [55, 52, 48], "spine": [55, 90, 50], "neck": [55, 218, 38], "head": [55, 248, 46], "top": [55, 304, 60], "shL": [-11, 202, 33], "elL": [-33, 107, 28], "wrL": [-55, 29, 58], "tipL": [-58, -14, 60], "hpL": [25, 50, 47], "knL": [24, -78, 42], "anL": [17, -190, 23], "toeL": [15, -229, 85], "shR": [121, 202, 33], "elR": [143, 107, 28], "wrR": [165, 29, 58], "tipR": [168, -14, 60], "hpR": [85, 50, 47], "knR": [86, -78, 42], "anR": [93, -190, 23], "toeR": [95, -229, 85] }, "eyeL": [45.22349365858137, 269.0858964366522, 80.50209610896796], "eyeR": [64.81611442569752, 269.05735746731676, 80.56391827445759], "ymin": -231.37924221254534, "ymax": 304.28115342265704 };
@@ -12133,7 +11312,7 @@
     }
   };
   const NPCs = {
-    targetCount: 28,
+    targetCount: 34,
     spawnT: 0,
     named: {},
     barks: { cheer: ["It's Velocity!", "Thank you!", "My hero!", "Go get em!", "We love you!", "Amazing!"], neutral: ["Whoa, was that a person?", "Did you see that?!", "Too fast...", "Wow!", "Hey, slow down!"], bad: ["Watch it!", "Reckless!", "Hey! My car!", "Somebody stop him!", "Menace!"], early: ["What was that?", "A blur... ", "Freak!"] },
@@ -12149,17 +11328,6 @@
       return n;
     },
     spawnPed(near) {
-      const spot = City.nearbyMeetup();
-      if (spot) {
-        const n = this.make(randomNPCApp(), { detail: false });
-        n.pos.copy(spot.pos);
-        n.yaw = spot.yaw;
-        n.mode = n.restMode = spot.mode;
-        n.mesh.position.copy(n.pos);
-        n.mesh.rotation.y = n.yaw;
-        G.npcs.push(n);
-        return n;
-      }
       const P = Player;
       let x, z;
       for (let k = 0; k < 8; k++) {
@@ -12213,13 +11381,13 @@
           continue;
         }
         const dist = n.pos.distanceTo(P.pos);
-        if (!n.persistent && (dist > 154 || G.interior && !n.interior)) {
+        if (!n.persistent && (dist > 230 || G.interior && !n.interior)) {
           G.scene.remove(n.mesh);
           Char.disposeFigure(n.mesh);
           G.npcs.splice(i, 1);
           continue;
         }
-        n.mesh.visible = dist < (n.persistent ? 190 : 100);
+        n.mesh.visible = dist < 190;
         if (dist > 120 && !n.persistent && n.mode !== "flee") {
           continue;
         }
@@ -12265,7 +11433,7 @@
           n.modeT -= dt;
           if (n.modeT <= 0) {
             n.modeT = void 0;
-            if (n.mode === "cheer" || n.mode === "photo") n.mode = n.restMode || "walk";
+            if (n.mode === "cheer" || n.mode === "photo") n.mode = "walk";
           }
         }
         let mode = n.mode;
@@ -12314,7 +11482,6 @@
           Col.resolve(n.pos, 0.4, 1.7, 0.5, false);
           n.pos.y = Col.groundAt(n.pos.x, n.pos.z, n.pos.y + 1, 0.3, 2);
           if (n.flee <= 0) {
-            n.restMode = null;
             n.mode = "walk";
             const nd = nearestNode(n.pos.x, n.pos.z);
             n.kx = nd.kx;
@@ -12501,42 +11668,18 @@
       return { g, L, W, H, type };
     },
     spawn(near, type) {
-      const lane = !type && City.nearbyLane();
+      const P = Player;
       for (let k = 0; k < 10; k++) {
-        let nd = lane;
-        if (!nd) {
-          const a = rnd(0, TAU), d = rnd(60, 220);
-          const x = Player.pos.x + Math.cos(a) * d, z = Player.pos.z + Math.sin(a) * d;
-          if (districtOf(bidx(x), bidx(z)) === "water") continue;
-          nd = nearestNode(x, z);
-        }
-        const dir = lane ? lane.dir : rndi(0, 3);
+        const a = rnd(0, TAU), d = rnd(60, 220);
+        const x = P.pos.x + Math.cos(a) * d, z = P.pos.z + Math.sin(a) * d;
+        const nd = nearestNode(x, z);
+        const dir = rndi(0, 3);
         if (!segValid(nd.kx, nd.kz, dir)) continue;
+        const dis = districtOf(bidx(x), bidx(z));
+        if (dis === "water") continue;
         const t = type || (Math.random() < 0.08 ? "police" : Math.random() < 0.12 ? "van" : Math.random() < 0.05 ? "truck" : "car");
         const m = this.make(t);
-        const c = {
-          g: m.g,
-          type: t,
-          L: m.L,
-          W: m.W,
-          kx: nd.kx,
-          kz: nd.kz,
-          dir,
-          prog: lane ? lane.prog : rnd(0, 110),
-          lane: lane ? lane.lane : rnd() < 0.5 ? 3.5 : 8.5,
-          speed: 0,
-          maxSpeed: rnd(9, 15) * (t === "police" ? 1.2 : 1),
-          pos: new V3(),
-          vel: new V3(),
-          yaw: 0,
-          thrown: false,
-          wreck: 0,
-          hp: 60,
-          spin: new V3(),
-          target: null,
-          honk: 0,
-          rect: {}
-        };
+        const c = { g: m.g, type: t, L: m.L, W: m.W, kx: nd.kx, kz: nd.kz, dir, prog: rnd(0, 110), lane: rnd() < 0.5 ? 3.5 : 8.5, speed: 0, maxSpeed: rnd(9, 15) * (t === "police" ? 1.2 : 1), pos: new V3(), vel: new V3(), yaw: 0, thrown: false, wreck: 0, hp: 60, spin: new V3(), target: null, honk: 0, rect: {} };
         this.attach(c);
         this.place(c, true);
         G.scene.add(c.g);
@@ -12591,7 +11734,7 @@
     },
     update(dt) {
       const P = Player;
-      const cap = Settings.quality === "low" ? 10 : 20;
+      const cap = Settings.quality === "low" ? 10 : 24;
       if (G.cars.length < cap && !G.interior && G.dimension === "city" && Math.random() < dt * 4) this.spawn();
       for (let i = G.cars.length - 1; i >= 0; i--) {
         const c = G.cars[i];
@@ -12601,7 +11744,7 @@
           G.cars.splice(i, 1);
           continue;
         }
-        c.g.visible = dist < (c.persistent || c.mode === "scripted" ? 280 : 166);
+        c.g.visible = dist < 280;
         if (c.removed) {
           G.scene.remove(c.g);
           G.cars.splice(i, 1);
@@ -12931,10 +12074,9 @@
       I.pts.entry = new V3(O.x + ex, 0.5, O.z + ez * 0.55);
       I.pts.exit = new V3(O.x + ex, 0.5, O.z + (ez >= 0 ? D / 2 - 1.6 : -D / 2 + 1.6));
       if (name === "underground") I.pts.exit = new V3(O.x - W / 2 + 2, 0.5, O.z);
-      if (name !== "apartment" && name !== "nexus") box(3.2, 3, 0.1, ex, 0, name === "underground" ? 0 : ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1, am, false);
+      box(3.2, 3, 0.1, ex, 0, name === "underground" ? 0 : ez >= 0 ? D / 2 - 0.1 : -D / 2 + 0.1, am, false);
       if (this["dress_" + name]) this["dress_" + name](I, box, am, wm, O, W, D, H, I.hbox);
       this.furnish(I, name);
-      if (name === "apartment" || name === "nexus") this.roomDetails(I);
       if (s.ruin) {
         g.traverse((m) => {
           if (m.material && m.material.color && m.isMesh && m.material !== am) m.material.color.multiplyScalar(0.7);
@@ -12961,34 +12103,15 @@
     furnish(I, name) {
       const PI = Math.PI, S2 = { solid: true };
       const L = {
-        apartment: [["shell_apartment", 0, 0, 0, {}], ["apt_bed", -6, -3.6, 0, {}], ["apt_wardrobe", 6.8, -5.2, 0, {}], ["apt_tv", -4.3, 4.84, PI, {}], ["apt_desk", 4.5, 0.5, 0, {}], ["sofa_03", -3.7, -0.19, 0, S2], ["coffee_table_round_01", -3.7, 1.62, 0, S2], ["ArmChair_01", -6.3, 3.3, 0.75, S2], ["side_table_01", -6, 0.18, 0, S2], ["wooden_bookshelf_worn", -8.45, 5, PI / 2, S2], ["dining_table", 6.3, 3.3, 0, S2], ["dining_chair_02", 5.6, 4.6, PI, S2], ["dining_chair_02", 7, 4.6, PI, S2], ["dining_chair_02", 5.6, 2, 0, S2], ["electric_stove", 8.55, 0.2, -PI / 2, S2], ["desk_lamp_arm_01", 5.3, 0.4, 0.5, { y: 0.8 }], ["drawer_cabinet", -8.5, -0.2, PI / 2, S2]],
+        apartment: [["shell_apartment", 0, 0, 0, {}], ["int_apartment", 0, 0, 0, {}], ["apt_bed", -6, -3.6, 0, {}], ["apt_wardrobe", 6.8, -5.2, 0, {}], ["apt_tv", 2, 4.6, 0, {}], ["apt_desk", 4.5, 0.5, 0, {}], ["sofa_03", -2.6, 2, 0, S2], ["coffee_table_round_01", -2.6, 3.7, 0, S2], ["ArmChair_01", -6.3, 3.3, 0.75, S2], ["side_table_01", -4.7, 4.9, 0, S2], ["wooden_bookshelf_worn", -8.45, 5, PI / 2, S2], ["dining_table", 6.3, 3.3, 0, S2], ["dining_chair_02", 5.6, 4.6, PI, S2], ["dining_chair_02", 7, 4.6, PI, S2], ["dining_chair_02", 5.6, 2, 0, S2], ["electric_stove", 8.55, 0.2, -PI / 2, S2], ["desk_lamp_arm_01", 5.3, 0.4, 0.5, { y: 0.8 }], ["drawer_cabinet", -8.5, -0.2, PI / 2, S2]],
         hospital: [["shell_hospital", 0, 0, 0, {}], ["int_hospital", 0, 0, 0, {}], ["hosp_bed", -12, -8.5, 0, {}], ["hosp_bed", -4, -8.5, 0, {}], ["hosp_bed", 4, -8.5, 0, {}], ["hosp_bed", 12, -8.5, 0, {}], ["hosp_desk", 6, 2, 0, {}], ["hosp_partition", 2, -2, 0, {}], ["plastic_monobloc_chair_01", -14, 8.6, PI, S2], ["plastic_monobloc_chair_01", -12.6, 8.6, PI, S2], ["plastic_monobloc_chair_01", -11.2, 8.6, PI, S2], ["plastic_monobloc_chair_01", -9.8, 8.6, PI, S2], ["wheelchair_01", -5.6, 7.2, 0.4, S2], ["drawer_cabinet", 16.3, -4, -PI / 2, S2], ["drawer_cabinet", 16.3, 2, -PI / 2, S2], ["metal_office_desk", 11.5, 7.8, PI, S2], ["plastic_monobloc_chair_01", 11.5, 6.3, 0, S2], ["hand_truck", 15.5, 9.6, 2.4, S2], ["side_table_01", -15.5, -9.8, 0, S2]],
         lab: [["shell_lab", 0, 0, 0, {}], ["int_lab", 0, 0, 0, {}], ["lab_platform", 0, -2, 0, {}], ["lab_console", -12, -8, 0, {}], ["lab_console", -12, -3, 0, {}], ["lab_console", -12, 2, 0, {}], ["lab_console", 12, -8, 0, {}], ["lab_console", 12, -3, 0, {}], ["lab_console", 12, 2, 0, {}], ["tool_cart", -13, -9, 0.3, S2], ["industrial_storage_cart", 13, -9, -0.2, S2], ["portable_welding_cart", -16, 3, 1.2, S2], ["portable_generator", 16, 5, -PI / 2, S2], ["metal_office_desk", -9, 12.2, PI, S2], ["plastic_monobloc_chair_01", -9, 10.7, 0.2, S2], ["metal_office_desk", 9, 12.2, PI, S2], ["desk_lamp_arm_01", 9.6, 12.2, 3.6, { y: 0.8 }], ["modern_wooden_cabinet", 0, 14.35, PI, S2], ["hand_truck", 18.6, -3, 0.5, S2], ["portable_searchlight", -17.5, -11.5, 0.7, { y: 0 }]],
-        nexus: [["shell_nexus", 0, 0, 0, {}], ["wh_shell", 0, 0, 0, {}], ["sofa_03", 17, 9, PI, S2], ["coffee_table_round_01", 15, 8, 0, S2], ["ArmChair_01", 10.5, 11.2, PI - 0.6, S2], ["wh_console", -21.45, 0, PI / 2, S2], ["wh_chair", -18.9, 0, -PI / 2, {}], ["wh_bench", 21.2, -3, -PI / 2, S2], ["wh_lockers", 17, 15.9, PI, S2], ["wh_suitstand", -17, -12.4, 0.3, {}], ["modern_wooden_cabinet", 21.2, 7, -PI / 2, S2], ["wh_lamp", -12, -8, 0, { y: 7.9 }], ["wh_lamp", 0, -8, 0, { y: 7.9 }], ["wh_lamp", 12, -8, 0, { y: 7.9 }], ["wh_lamp", -12, 8, 0, { y: 7.9 }], ["wh_lamp", 0, 8, 0, { y: 7.9 }], ["wh_lamp", 12, 8, 0, { y: 7.9 }], ["metal_office_desk", -6, 15.6, PI, S2]],
+        nexus: [["shell_nexus", 0, 0, 0, {}], ["wh_shell", 0, 0, 0, {}], ["sofa_03", 17, 9, PI, S2], ["coffee_table_round_01", 15, 8, 0, S2], ["ArmChair_01", 10.5, 11.2, PI - 0.6, S2], ["wh_console", -21.45, 0, PI / 2, S2], ["wh_chair", -18.9, 0, -PI / 2, {}], ["wh_bench", 21.2, -3, -PI / 2, S2], ["wh_lockers", 17, 15.9, PI, S2], ["wh_suitstand", -17, -12.4, 0.3, {}], ["modern_wooden_cabinet", 21.2, 7, -PI / 2, S2], ["wh_lamp", -12, -8, 0, { y: 7.9 }], ["wh_lamp", 0, -8, 0, { y: 7.9 }], ["wh_lamp", 12, -8, 0, { y: 7.9 }], ["wh_lamp", -12, 8, 0, { y: 7.9 }], ["wh_lamp", 0, 8, 0, { y: 7.9 }], ["wh_lamp", 12, 8, 0, { y: 7.9 }], ["metal_office_desk", 0, 15.6, PI, S2]],
         ruinlab: [["shell_ruinlab", 0, 0, 0, {}], ["int_ruinlab", 0, 0, 0, {}]],
         underground: [["shell_underground", 0, 0, 0, {}], ["int_underground", 0, 0, 0, {}], ["ug_track", 0, 0, 0, {}], ["ug_pillar", -28, -6.5, 0, {}], ["ug_pillar", -21, -6.5, 0, {}], ["ug_pillar", -14, -6.5, 0, {}], ["ug_pillar", -7, -6.5, 0, {}], ["ug_pillar", 0, -6.5, 0, {}], ["ug_pillar", 7, -6.5, 0, {}], ["ug_pillar", 14, -6.5, 0, {}], ["ug_pillar", 21, -6.5, 0, {}], ["ug_pillar", 28, -6.5, 0, {}], ["barrel_stove", -26, -8.2, 0, S2], ["barrel_03", -24.6, -8.6, 0, S2], ["barrel_03", -25.5, -7.4, 0, S2], ["wooden_military_crate", -14, 8.4, 0.1, S2], ["wooden_military_crate", -14, 8.4, 0.1, { y: 0.46 }], ["wooden_crate_01", 0, 8.6, 0.3, S2], ["portable_generator", 12, -8.2, 3.14, S2], ["hand_truck", 28, 8.4, 0.6, S2], ["wooden_military_crate", 30, -8.4, -0.2, S2], ["Barrel_01", 31, -7.6, 0, S2], ["tool_cart", 4, -8.4, 0, S2]],
         base: [["shell_base", 0, 0, 0, {}], ["int_base", 0, 0, 0, {}], ["base_pillar", 10, -2, 0, {}], ["base_pillar", 5, 4.928, 0, {}], ["base_pillar", -5, 4.928, 0, {}], ["base_pillar", -10, -2, 0, {}], ["base_pillar", -5, -8.928, 0, {}], ["base_pillar", 5, -8.928, 0, {}], ["wooden_military_crate", -16, 11, 0.2, S2], ["wooden_military_crate", -16, 11, 0.2, { y: 0.46 }], ["wooden_military_crate", -13.7, 12, -0.1, S2], ["Barrel_01", 16, 11.5, 0, S2], ["Barrel_01", 17.2, 12, 0, S2], ["barrel_03", 15.4, 12.4, 0, S2], ["tool_cart", 18.5, 8, -PI / 2, S2], ["portable_generator", -18.5, 4, PI / 2, S2], ["portable_searchlight", -16, 11, 0.4, { y: 0.92 }], ["industrial_storage_cart", 18.5, -4, -PI / 2, S2], ["hand_truck", -19.5, -9, 0.6, S2]]
       }[name] || [];
-      for (const [n, x, z, ry, o] of L) {
-        const g = this.deco(I, n, x, z, ry, o);
-        if (!g || name !== "apartment" && name !== "nexus") continue;
-        g.traverse((m) => {
-          if (!m.isMesh) return;
-          const key = m.material.name || "";
-          if (n === "wh_shell" && key.startsWith("wh_floor")) {
-            m.material = m.material.clone();
-            m.material.roughness = 0.27;
-            m.material.metalness = 0.27;
-          } else if (name === "apartment" && (n === "sofa_03" || n === "ArmChair_01") && /red|sofa|fabric/.test(key)) {
-            m.material = m.material.clone();
-            m.material.color.set(n === "sofa_03" ? 2651002 : 12015664);
-            m.material.roughness = 0.6;
-          } else if (/screen|neon|lamp/.test(key) && m.material.emissive) {
-            m.material = m.material.clone();
-            m.material.emissiveIntensity = 0.32;
-          }
-        });
-      }
+      for (const [n, x, z, ry, o] of L) this.deco(I, n, x, z, ry, o);
     },
     desk(I, x, z, w, mat) {
       return I.box(w, 0.9, 1.6, x, 0, z, mat);
@@ -13001,10 +12124,15 @@
       I.pts.bed = new V3(O.x - 6, 0.5, O.z - 1.8);
       hb(2.2, 2.6, 0.9, 6.8, 0, -5.2, wood);
       I.pts.wardrobe = new V3(O.x + 6.8, 0.5, O.z - 4);
-      hb(5, 0.9, 1.8, -4.3, 0, 4.84, grey);
-      I.pts.tv = new V3(O.x - 4.3, 0.5, O.z + 3.05);
+      hb(5, 0.9, 1.8, 2, 0, 4.6, grey);
+      hb(3.6, 0.7, 0.12, 2, 1.1, 5.3, grey, false);
+      I.pts.tv = new V3(O.x + 2, 0.5, O.z + 3.2);
       hb(2.4, 0.8, 1.2, 4.5, 0, 0.5, wood);
       I.pts.desk = new V3(O.x + 4.5, 0.5, O.z + 1.8);
+      const win = new T.Mesh(new T.PlaneGeometry(6, 2.4), new T.MeshBasicMaterial({ color: new C3(0.12, 0.2, 0.4).multiplyScalar(1.4), toneMapped: false }));
+      win.position.set(-8.9, 2, 1);
+      win.rotation.y = Math.PI / 2;
+      I.g.add(win);
       I.pts.window = new V3(O.x - 7.4, 0.5, O.z + 1);
     },
     dress_nexus(I, box, am, wm, O, W, D, H, hb) {
@@ -13023,13 +12151,7 @@
       hb(4, 5, 4, 0, 0, 0, IM("#10242e", 0.2, 0.8), true);
       this.deco(I, "wh_corepod", 0, 0, 0, {});
       const core = Assets.has("reactor_core_blue") ? Assets.make(Assets.tn("reactor_core_blue"), { shadow: false }) : new T.Mesh(new T.IcosahedronGeometry(1.2, 1), new T.MeshBasicMaterial({ color: new C3(0.3, 0.8, 1).multiplyScalar(3), toneMapped: false }));
-      core.traverse((m2) => {
-        if (m2.isMesh && m2.material.emissive) {
-          m2.material = m2.material.clone();
-          m2.material.emissiveIntensity = 0.45;
-        }
-      });
-      core.position.set(0, 2.58, 0);
+      core.position.set(0, 5.8, 0);
       I.g.add(core);
       I.core = core;
       I.pts.core = new V3(O.x, 0.5, O.z + 3.4);
@@ -13160,8 +12282,7 @@
       G.scene.remove(c.g);
     }
     G.cars.length = 0;
-    if (name === "apartment") Cam.dist = 2.8;
-    Player.teleport((spawn || I.pts.entry).clone().setY(I.O.y + 0.6), name === "apartment" || name === "nexus" ? 0 : Math.PI);
+    Player.teleport((spawn || I.pts.entry).clone().setY(I.O.y + 0.6), Math.PI);
     Interiors.applyLights(I);
     Interiors.populate(I);
     Snd.music(I.spec.music);
@@ -13199,276 +12320,6 @@
     Bus.emit("exitInterior", name);
     UI.zone && UI.zone(null);
   };
-  Object.assign(Interiors, {
-    roomDetails(I) {
-      const k = new DistrictKit(I.g, true), home = I.name === "apartment";
-      if (home) {
-        I.pts.exit.z = I.O.z + 5.22;
-        I.pts.entry.z = I.O.z + 0.12;
-        I.hbox(3.15, 3.35, 0.7, 0, 0, 5.65, IM("#192f40"));
-      }
-      k.at(0, 0, I.D / 2 - (home ? 0.28 : 0.59), Math.PI);
-      const ink = 1650496, trim = home ? 13867345 : 4769502;
-      k.box(0, 0, 0, 3.15, 3.35, 0.19, ink, "brick");
-      k.box(0, 0, 0.13, 2.74, 3.08, 0.14, home ? 9589300 : 4281704, "brick");
-      for (let i = 0; i < 4; i++) k.box(0, 0.22 + i * 0.66, 0.22, 2.36, 0.56, 0.084, home ? 11300674 : 1979463, "brick");
-      for (const s of [-1, 1]) k.box(1.39 * s, 0.07, 0.16, 0.06, 3.01, 0.05, trim, "glow");
-      k.box(0.93, 1.08, 0.35, 0.12, 0.46, 0.17, trim, "metal");
-      k.at(0, 0, 0);
-      if (home) this.apartmentDetails(k, I);
-      else this.warehouseDetails(k, I);
-      for (const l of I.lights) {
-        const { x, y } = l.position;
-        for (const s of [-1, 1]) k.round(x + s * 0.86, y + 0.09, 0, 0.035, I.H - y - 0.16, ink);
-        k.box(x, y + 0.07, 0, 2.37, 0.17, 0.94, home ? 11823917 : ink, "brick");
-        k.box(x, y - 0.035, 0, 2.22, 0.12, 0.79, 16771517, "glow");
-      }
-      k.finish();
-    },
-    plant(k, x, y, z, s = 1) {
-      k.round(x, y, z, 0.36 * s, 0.55 * s, 13923138);
-      k.round(x, y + 0.51 * s, z, 0.41 * s, 0.12 * s, 16768418);
-      k.round(x, y + 0.63 * s, z, 0.32 * s, 0.04 * s, 3745054);
-      for (let i = 0; i < 9; i++) {
-        const a = i * 2.4, t = 0.34 + i * 0.114;
-        k.piece(
-          "brick",
-          x + Math.sin(a) * s * t * 0.3,
-          y + (1.33 - 0.05 * i) * s,
-          z + Math.cos(a) * s * t * 0.3,
-          0.24 * s,
-          (1.48 - 0.068 * i) * s,
-          0.115 * s,
-          [1276247, 4424761, 8825924][i % 3],
-          a,
-          t
-        );
-      }
-    },
-    skyline(k, w) {
-      k.print("morning", 0, 2.1, 0, w, 2.72, (g, W, H) => {
-        const r = mulberry32(312), sky = g.createLinearGradient(0, 0, 0, H);
-        for (const [v, color] of [[0, "#4e91ba"], [0.39, "#a5cddd"], [0.69, "#ffce95"], [1, "#b37765"]]) sky.addColorStop(v, color);
-        g.fillStyle = sky;
-        g.fillRect(0, 0, W, H);
-        g.fillStyle = "#fff4c6";
-        g.beginPath();
-        g.arc(750, 136, 48, 0, TAU);
-        g.fill();
-        for (let i = 0; i < 21; i++) {
-          g.fillStyle = "rgba(255,239,204,0.29)";
-          g.fillRect(r() * W, r() * H * 0.51, 20 + r() * 153, 2 + r() * 4);
-        }
-        for (let j = 0; j < 3; j++) {
-          for (let x = -20; x < W; ) {
-            const bw = 16 + j * 22 + 47 * r(), y = 85 + 65 * j + 135 * r();
-            const c = ["#899aaa", "#506780", "#263951"][j];
-            g.fillStyle = c;
-            g.fillRect(x, y, bw, H);
-            g.fillRect(x + 4, y - 12, bw / 2, 14);
-            if (r() > 0.37) g.fillRect(x + 8, y - 42, 3, 42);
-            g.fillStyle = "#ffc88e";
-            g.fillRect(x + bw - 4, y, 4, H);
-            for (let u = x + 4; u < x + bw - 6; u += 9) for (let v = y + 6; v < H; v += 12) {
-              g.fillStyle = r() > 0.81 ? "#ffdcac" : "#a8ccda65";
-              g.fillRect(u, v, 5, 7);
-            }
-            x += bw + 4;
-          }
-        }
-      }, 0, 0, [1024, 384]);
-      for (let i = -2; i <= 2; i++) k.box(i * w / 4, 0.68, 0.12, 0.12, 2.87, 0.19, 2108724, "brick");
-      for (const y of [0.67, 2.69, 3.43]) k.box(0, y, 0.13, w + 0.2, 0.11, 0.2, 2111035, "brick");
-      k.box(0, 0.55, 0.24, w + 0.52, 0.18, 0.65, 11957827, "brick");
-      k.box(0, 3.56, 0.2, w + 1.32, 0.12, 0.16, 6111274);
-      for (const s of [-1, 1]) for (let j = 0; j < 6; j++) {
-        k.box(
-          s * (w / 2 + 0.47 - 0.21 * j),
-          0.17,
-          0.33 + j % 2 * 0.09,
-          0.24,
-          3.42,
-          0.18,
-          j % 2 ? 2318441 : 1657173,
-          "brick"
-        );
-      }
-      this.plant(k, w * 0.31, 0.74, 0.28, 0.47);
-    },
-    apartmentDetails(k, I) {
-      this.skyline(k.at(0, 0, -5.72), 7.17);
-      this.skyline(k.at(-8.7, 0, 1, Math.PI / 2), 5.35);
-      k.at(0, 0, 0);
-      k.print("kilim", -2.34, 0.025, 0.7, 8.1, 5.22, (g, W, H) => {
-        g.fillStyle = "#813427";
-        g.fillRect(0, 0, W, H);
-        for (const pad of [8, 15, 33, 40]) {
-          g.strokeStyle = pad < 20 ? "#fee0a2" : "#e39143";
-          g.lineWidth = 4;
-          g.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-        }
-        for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) {
-          g.save();
-          g.translate(93 + i * 97, 93 + j * 108);
-          g.rotate(Math.PI / 4);
-          for (const [r, c] of [[32, "#f0b377"], [26, "#215458"], [17, "#dd6c3c"], [6, "#ffdc92"]]) {
-            g.fillStyle = c;
-            g.fillRect(-r, -r, r * 2, r * 2);
-          }
-          g.restore();
-        }
-        g.fillStyle = "#fbe6c019";
-        for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1);
-      }, 0, -Math.PI / 2, [768, 512]);
-      for (const s of [-1, 1]) {
-        k.piece("brick", -3.7 + s * 0.84, 0.78, -0.17, 0.53, 0.53, 0.23, s === 1 ? 15703349 : 16767913, 0, -0.24, s * 0.22);
-        k.stud(-3.7 + s * 0.84, 0.56, 0, 0.058, 2454131);
-      }
-      k.shadow(-3.7, 0.025, -0.19, 4.1, 1.86);
-      k.shadow(-3.7, 0.025, 1.62, 2.3, 2.3);
-      k.box(-3.86, 0.49, 1.67, 0.49, 0.07, 0.37, 13845552, "brick", 0.28);
-      k.round(-3.32, 0.49, 1.41, 0.12, 0.21, 16768669);
-      k.at(4.45, 0, -5.44);
-      this.bookcase(k, 1.67, 3.16);
-      I.hbox(1.67, 3.16, 0.66, 4.45, 0, -5.44, IM("#805631"));
-      k.at(0, 0, 0);
-      this.plant(k, 3.87, 0, -4.28, 1.29);
-      this.plant(k, -7.44, 0, 4.49, 1.1);
-      this.plant(k, -2.99, 0, -4.8, 1.08);
-      k.round(-5.61, 0, -1.51, 0.4, 0.13, 2376775);
-      k.round(-5.61, 0.13, -1.51, 0.055, 1.93, 12158272);
-      k.round(-5.61, 1.87, -1.51, 0.48, 0.54, 16766604, "lens");
-      for (const y of [1.82, 2.41]) k.round(-5.61, y, -1.51, 0.49, 0.077, 10245165);
-      k.at(-4.3, 0, 4.84, Math.PI);
-      k.print("news", 0, 1.1, -0.208, 3.41, 0.97, (g, W, H) => {
-        g.fillStyle = "#153650";
-        g.fillRect(0, 0, W, H);
-        g.fillStyle = "#3d7397";
-        for (let i = 0; i < 20; i++) g.fillRect(i * 28, 28 + i * 43 % 62, 25, H);
-        g.fillStyle = "#c83822";
-        g.fillRect(0, 83, W, 45);
-        g.fillStyle = "#ffffff";
-        g.font = "bold 45px Arial";
-        g.fillText("MERIDIAN   /   07", 30, 60);
-        g.font = "bold 24px Arial";
-        g.fillText("ENGINE LAUNCH    \u2022    TONIGHT", 30, 115);
-      });
-      k.at(0, 0, 0);
-    },
-    bookcase(k, w, h) {
-      const colors = [13258293, 12419120, 2643541, 4347507, 9323590, 15718302];
-      k.box(0, 0, 0, w, h, 0.42, 5650469, "brick");
-      for (const s of [-1, 1]) k.box(s * (w / 2 - 0.06), 0, 0.18, 0.12, h, 0.51, 9720618);
-      for (let i = 0; i < 5; i++) {
-        const y = i * (h - 0.11) / 4;
-        k.box(0, y, 0.12, w, 0.11, 0.7, 12023871, "brick");
-        if (i === 4) continue;
-        for (let j = 0; j < 8; j++) {
-          const x = (j - 3.5) * 0.166, bh = 0.28 + (i * 5 + j * 3) % 7 * 0.049;
-          k.box(x, y + 0.11, 0.33, 0.15, bh, 0.25, colors[(i + j) % colors.length], "brick");
-          k.box(x, y + 0.22, 0.46, 0.13, 0.022, 0.012, 16700301);
-        }
-      }
-    }
-  });
-  Object.assign(Interiors, {
-    warehouseDetails(k, I) {
-      const blue = 2383991, navy = 1255998, steel = 7374490, orange = 16025640, ice = 6809855;
-      const screen = (x, y, z, w, h, id) => k.print(id, x, y, z, w, h, (g, W, H) => {
-        const r = mulberry32(1352);
-        g.fillStyle = "#082336";
-        g.fillRect(0, 0, W, H);
-        g.lineWidth = 1;
-        g.strokeStyle = "#1d5669";
-        for (let i = 10; i < W; i += 19) {
-          g.beginPath();
-          g.moveTo(i, 0);
-          g.lineTo(i, H);
-          g.moveTo(0, i);
-          g.lineTo(W, i);
-          g.stroke();
-        }
-        g.strokeStyle = "#60d9ef";
-        g.lineWidth = 3;
-        for (const n of [22, 47, 64, 93]) {
-          g.beginPath();
-          g.arc(137, 139, n, -n, 4.4 - n);
-          g.stroke();
-        }
-        g.fillStyle = "#a0efff";
-        g.font = "bold 24px monospace";
-        g.fillText(id, 21, 32);
-        for (let j = 0; j < 10; j++) {
-          g.fillStyle = j % 3 ? "#4fbbd1" : "#ffab4b";
-          g.fillRect(264, 59 + j * 17, 30 + r() * 178, 6);
-        }
-        g.fillStyle = "#ffbd4c";
-        g.fillRect(17, H - 19, 148, 6);
-      }, 0, 0, [512, 256]);
-      k.piece("hoop", 0, 2.66, 0, 1.89, 1.89, 1.9, orange);
-      k.piece("hoop", 0, 2.66, 0, 1.62, 1.62, 1.62, steel, 1.57);
-      for (let i = 0; i < 16; i++) {
-        const a = i * Math.PI / 8;
-        k.piece("brick", Math.sin(a) * 3.77, 0.105, Math.cos(a) * 3.77, 1.36, 0.068, 0.28, i % 2 ? ice : steel, a);
-      }
-      for (const s of [-1, 1]) {
-        k.box(s * 2.24, 0.98, 2.44, 0.16, 3.27, 0.07, ice, "glow");
-        for (let i = 0; i < 3; i++) k.box(s * 2.23, 1.08 + i * 1.47, 2.2, 0.65, 0.33, 0.64, orange, "brick");
-        k.box(s * 3.48, 0.084, 9.42, 0.13, 0.018, 10.94, ice, "glow");
-        k.box(s * 3.71, 0.084, 9.42, 0.14, 0.019, 10.94, blue);
-        for (let i = 0; i < 14; i++) k.box(s * 3.98, 0.083, 4.89 + i * 0.73, 0.36, 0.016, 0.28, orange, "block", s * 0.51);
-      }
-      for (const [name, label] of Object.entries({ suit: "SUIT", skills: "UPGRADES", board: "DISPATCH", archive: "ARCHIVE", sim: "TRAINING", news: "NETWORK" })) {
-        const p = I.pts[name];
-        k.at(p.x - I.O.x, 0.05, p.z - I.O.z - 2.2);
-        k.box(0, 0, -1.1, 5.46, 4.62, 0.56, navy, "brick");
-        for (const s of [-1, 1]) {
-          k.box(2.4 * s, 0, -0.64, 0.31, 4.55, 1.12, steel, "brick");
-          k.box(2.4 * s, 0.32, -0.06, 0.11, 3.48, 0.08, ice, "glow");
-        }
-        k.box(0, 3.36, -0.37, 5.4, 1.18, 1.32, blue, "brick");
-        k.sign(label, 0, 3.95, 0.32, 4.35, 0.97, "#112536", "#9febff");
-        screen(0, 1.98, -0.49, 3.05, 1.48, label);
-      }
-      k.at(-8.62, 0.087, 3.91, 0.49);
-      k.box(0, 0, 0, 4.42, 0.23, 6.9, navy, "brick");
-      for (const s of [-1, 1]) {
-        k.box(1.85 * s, 0.22, 0, 0.33, 0.046, 6.37, orange);
-        k.box(1.85 * s, 0.24, -1.61, 0.5, 3.02, 0.61, blue, "brick");
-        k.box(1.85 * s, 2.89, -1.61, 0.54, 0.21, 0.64, ice, "glow");
-      }
-      City.parked(k.at(-8.62, 0.327, 3.91, 0.49), "sport", 15891225, 1.14);
-      I.hbox(4.24, 1.56, 5.3, -8.62, 0.32, 3.91, IM("#152836"));
-      k.at(-8.3, 0, 0.41);
-      k.box(0, 0, 0, 6.72, 4.97, 0.36, navy, "brick");
-      k.sign("BAY   /   01", 0, 4.17, 0.21, 5.98, 1.04, "#152836", "#ffb457");
-      for (let j = 0; j < 8; j++) k.box(0, 0.26 + j * 0.415, 0.23, 6.17, 0.36, 0.21, blue, "brick");
-      k.at(8.42, 0.09, 3.08);
-      k.box(0, 0, 0, 7.73, 4.86, 0.52, navy, "brick");
-      k.box(0, 4.14, 0.15, 7.92, 0.58, 0.86, blue, "brick");
-      k.box(0, 4.06, 0.57, 7.17, 0.11, 0.15, ice, "glow");
-      k.round(-2.53, 0, 1.38, 1.1, 0.28, steel);
-      k.round(-2.53, 0.28, 1.38, 1.05, 0.084, ice, "lens");
-      if (Assets.has("wh_suitstand")) this.deco(I, "wh_suitstand", 5.89, 4.46, -0.28, { y: 0.46, s: 1.32 });
-      else {
-        k.round(-2.53, 0.36, 1.38, 0.1, 2.55, steel);
-        k.box(-2.53, 2.56, 1.38, 1.37, 0.35, 0.37, blue, "brick");
-      }
-      k.sign("SUIT    01", -2.52, 3.61, 0.28, 2.3, 0.66, "#13283a", "#9beaf8");
-      screen(0.92, 2.89, 0.28, 3.74, 1.87, "CORE   /   01");
-      k.box(1.15, 0, 0.96, 4.58, 1.13, 1.44, blue, "brick");
-      k.box(1.15, 1.13, 0.96, 4.86, 0.19, 1.62, steel, "metal");
-      for (let j = 0; j < 3; j++) for (let a = 0; a < 3; a++) {
-        k.box(-0.29 + a * 1.43, 0.12 + j * 0.33, 1.69, 1.32, 0.27, 0.084, a === 1 ? orange : navy, "brick");
-        k.box(-0.29 + a * 1.43, 0.26 + j * 0.33, 1.75, 0.63, 0.052, 0.07, steel);
-      }
-      for (let i = 0; i < 4; i++) k.round(i * 0.36, 1.32, 1.14, 0.13, 0.42, i % 2 ? orange : blue);
-      I.hbox(7.73, 3.95, 0.52, 8.42, 0, 3.08, IM("#14283a"));
-      I.hbox(4.58, 1.39, 1.44, 9.57, 0, 4.04, IM("#14283a"));
-      I.hbox(6.72, 4.97, 0.36, -8.3, 0, 0.41, IM("#14283a"));
-      k.at(0, 0, 0);
-    }
-  });
   const ABILITIES = [
     { id: "wallrun", name: "Wall Run", key: "sprint", desc: "Sprint into walls to run up them." },
     { id: "waterrun", name: "Water Running", key: "sprint", desc: "Run across water at speed." },
@@ -19635,7 +18486,7 @@ F3 hides this`;
       this.resize();
       UI.init();
       this.applyQuality();
-      window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav, Nav };
+      window.GAME = { Access, BlobShadow, Bricks, PARK_RECT, waterAt, Cut, Cinema, Cn, G, Game, Player, World, City, Missions, Prog, UI, Foes, Bosses, NPCs, Cars, Interact, Races, NPC_APPS, Input, Settings, FX, Gore, Cam, Interiors, Assets, Rep, News, Snd, Char, Col, T, randomNPCApp, Perf, PadNav, Nav, groundHeight };
       this.menu();
       requestAnimationFrame((t) => this.frame(t));
     },

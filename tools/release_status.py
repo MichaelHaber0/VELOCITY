@@ -147,7 +147,7 @@ STATUS = {
  13: {'default': (U, 'not verified'), 'items': {
      1: (F, 'props burst into generic bricks, not their own components'), 10: (P, 'Bricks ring buffer of 420 pooled instances; measured full tick 0.46 ms with 90 active (software run)'),
      12: (P, 'reassembly used for hero transformation')}},
- 14: {'default': (U, 'pre-existing; not verified by a human')},
+ 14: {'default': (U, 'pre-existing; not verified by a human'), 'items': {9: (U, 'automated placement check only: test/browser/mission_reach.test.cjs — all 198 ground-level objective positions of the 25 missions are on ground connected to the start street and none sits inside a building (11 rooftop and 27 interior/Field positions are not covered); a human still has to find and reach them')}},
  15: {'default': (U, 'pre-existing; not verified'), 'items': {
      1: (NA, 'the player has no drivable vehicles; cars are traffic and set pieces'), 2: (NA, 'same'), 3: (NA, 'same'), 7: (NA, 'same'), 8: (NA, 'same')}},
  16: {'default': (U, 'the sound exists and was measured (docs/AUDIO_REPORT.md, spectrogram sheets in docs/audio/) but nobody has listened to it; whether it sounds like toy plastic is UNVERIFIED'), 'items': {
