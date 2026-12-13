@@ -2219,6 +2219,119 @@
     shake: 0,
     flash: 0,
     speedLines: null,
+    // Fixed pool of water beads, drawn as a single set of camera-facing quads. Phase, flight
+    // time and landing radius live on the GPU, so no simulation slots or per-frame uploads.
+    fountainSpray(group, x, z) {
+      const geo2 = new T.InstancedBufferGeometry(), plane = new T.PlaneGeometry(2, 2);
+      geo2.setAttribute("position", plane.attributes.position);
+      geo2.setIndex(plane.index);
+      const params = [], path = [], rand = mulberry32(616);
+      const arc = (angle, r0, r1, y0, y1, rise, count, width) => {
+        const duration = Math.sqrt(2 * rise / 9.81) + Math.sqrt(2 * (rise + y0 - y1) / 9.81);
+        for (let i = 0; i < count; i++) {
+          params.push(angle + (rand() - 0.5) * 0.024, i / count, duration, width * (0.58 + 0.64 * rand()));
+          path.push(r0, r1 + (rand() - 0.5) * 0.21, y0, y1);
+        }
+      };
+      for (let i = 0; i < 8; i++) {
+        const a = (i + 0.5) * TAU / 8;
+        arc(a, 0.12, 6.1, 5.85, 1.24, 1.02, 76, 0.056);
+        arc(a + 0.38, 1.65, 2.73, 4.36, 1.75, 0.032, 32, 0.063);
+        arc(a, 2.95, 3.98, 1.73, 1.24, 0.06, 19, 0.055);
+        for (let j = 0; j < 7; j++) arc(a + (rand() - 0.5) * 0.084, 6.1, 5.65 + rand(), 1.25, 1.24, 0.08 + 0.34 * rand(), 3, 0.036);
+      }
+      geo2.setAttribute("jet", new T.InstancedBufferAttribute(new Float32Array(params), 4));
+      geo2.setAttribute("path", new T.InstancedBufferAttribute(new Float32Array(path), 4));
+      geo2.instanceCount = path.length / 4;
+      geo2.boundingSphere = new T.Sphere(new V3(0, 3.5, 0), 8.5);
+      const mat = new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uTime: UNI.uTime, uNight: UNI.uNight },
+        vertexShader: `
+        attribute vec4 jet,path; uniform float uTime; varying vec2 vUv; varying float vShine;
+        void main(){
+          float t=fract(jet.y+uTime/jet.z);
+          float rise=4.905*jet.z*jet.z;
+          vec2 dir=vec2(cos(jet.x),sin(jet.x));
+          vec3 p=vec3(dir.x,0.,dir.y)*mix(path.x,path.y,t);
+          p.y=mix(path.z,path.w,t)+rise*t*(1.-t);
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          vec3 dv=vec3(dir.x,0.,dir.y)*(path.y-path.x);
+          dv.y=path.w-path.z+rise*(1.-2.*t);
+          vec2 axis=normalize((mat3(modelViewMatrix)*dv).xy+vec2(.0001));
+          vec2 side=vec2(axis.y,-axis.x);
+          vec2 uv=position.xy;
+          mv.xy+=jet.w*(side*uv.x+axis*uv.y*(1.45+1.2*t));
+          gl_Position=projectionMatrix*mv; vUv=uv;
+          vShine=.5+.5*sin(jet.y*132.+t*17.+jet.x*9.);
+        }`,
+        fragmentShader: `
+        uniform float uNight; varying vec2 vUv; varying float vShine;
+        void main(){
+          float a=1.-smoothstep(.36,1.,dot(vUv,vUv));
+          vec3 col=mix(vec3(.07,.45,.62),vec3(.82,1.23,1.44),vShine);
+          col+=1.3*smoothstep(.66,1.,vShine)*(1.-smoothstep(.0,.48,abs(vUv.x+.3)));
+          gl_FragColor=vec4(col*(1.-.53*uNight),a*.78);
+        }`
+      });
+      const mesh = new T.Mesh(geo2, mat);
+      mesh.position.set(x, 0, z);
+      mesh.renderOrder = 3;
+      mesh.visible = false;
+      group.add(mesh);
+      return mesh;
+    },
+    rainSplashes(group, uniforms) {
+      const geo2 = new T.InstancedBufferGeometry(), plane = new T.PlaneGeometry(2, 2);
+      geo2.setAttribute("position", plane.attributes.position);
+      geo2.setIndex(plane.index);
+      const rand = mulberry32(898), seeds = new Float32Array(340 * 4);
+      for (let i = 0; i < seeds.length; i++) seeds[i] = rand();
+      geo2.instanceCount = seeds.length / 4;
+      geo2.setAttribute("drop", new T.InstancedBufferAttribute(seeds, 4));
+      const mat = new T.ShaderMaterial({
+        transparent: true,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+        uniforms,
+        vertexShader: `
+        attribute vec4 drop; uniform float uTime,uRain;
+        varying vec2 vUv; varying float vAlpha,vAge;
+        void main(){
+          float t=drop.z+uTime*(1.15+drop.w*.73);
+          vec2 p=mod(22.*drop.xy+floor(t)*vec2(11.1,7.97)-cameraPosition.xz+11.,22.)-11.;
+          float age=fract(t);
+          vAlpha=(1.-smoothstep(.055,.56,age))*uRain*(1.-smoothstep(8.,11.,length(p)));
+          p+=cameraPosition.xz;
+          vec2 cell=abs(mod(p+60.,120.)-60.);
+          float curb=min(cell.x,cell.y);
+          float y=curb<12. ? .056 : curb<15.6 ? .105 : .013;
+          // Rotate the break in each ripple independently, keeping the quad facing up.
+          float a=6.283*drop.x;
+          vAge=age; vUv=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy;
+          p+=vec2(position.x,-position.y)*(.036+age*(.27+.12*drop.w));
+          y+=.016*max(0.,sin(age*6.283));
+          gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);
+        }`,
+        fragmentShader: `
+        varying vec2 vUv; varying float vAlpha,vAge;
+        void main(){
+          float r=length(vUv);
+          float aa=min(.22,.65*fwidth(r));
+          float line=1.-smoothstep(.012,.055+aa,abs(r-.72));
+          float arc=.19+.68*smoothstep(.05,.7,abs(vUv.x+.24*vUv.y));
+          float crown=1.-smoothstep(.02,.13+aa,min(length(vUv-vec2(.25,.13)),length(vUv+vec2(.18,.32))));
+          gl_FragColor=vec4(vec3(.105,.19,.26),vAlpha*(line*arc+crown*(1.-smoothstep(.06,.3,vAge))));
+        }`
+      });
+      const mesh = new T.Mesh(geo2, mat);
+      mesh.renderOrder = 4;
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      group.add(mesh);
+      return mesh;
+    },
     init(scene) {
       const N = this.maxP;
       this.pos = new Float32Array(N * 3);
@@ -3605,14 +3718,13 @@
       scene.add(this.sun);
       scene.add(this.sun.target);
       const sc = this.sun.shadow.camera;
-      sc.left = -90;
-      sc.right = 90;
-      sc.top = 90;
-      sc.bottom = -90;
-      sc.near = 10;
-      sc.far = 600;
-      this.sun.shadow.bias = -4e-4;
-      this.sun.shadow.normalBias = 0.6;
+      sc.left = sc.bottom = -72;
+      sc.right = sc.top = 72;
+      sc.near = 5;
+      sc.far = 530;
+      sc.updateProjectionMatrix();
+      this.sun.shadow.bias = -35e-6;
+      this.sun.shadow.normalBias = 0.026;
       this.playerLight = new T.PointLight(6737151, 0, 18, 2);
       scene.add(this.playerLight);
       this.buildSky();
@@ -3621,7 +3733,7 @@
       this.buildRain();
       this.buildMountains();
       this.pmrem = new T.PMREMGenerator(renderer);
-      this.updateEnv(true);
+      this.lightSky(camera);
       this.setQuality(Settings.quality);
     },
     buildSky() {
@@ -3629,37 +3741,89 @@
         side: T.BackSide,
         depthWrite: false,
         fog: false,
-        uniforms: { uTop: { value: new C3(0.1, 0.3, 0.8) }, uHor: { value: new C3(0.6, 0.75, 0.95) }, uSun: { value: new V3(0, 1, 0) }, uNight: UNI.uNight, uTime: UNI.uTime, uCloud: { value: 0.3 }, uFlash: { value: 0 }, uSunCol: { value: new C3(1, 0.9, 0.7) }, uRuin: UNI.uRuin, uTint: UNI.uTint, uField: { value: 0 } },
-        vertexShader: "varying vec3 vD; void main(){ vD=normalize(position); vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_Position.z=gl_Position.w*0.99999; }",
-        fragmentShader: `varying vec3 vD; uniform vec3 uTop,uHor,uSun,uSunCol,uTint; uniform float uNight,uTime,uCloud,uFlash,uRuin,uField;
-      float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-      float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n2(p);p*=2.03;a*=.5;}return s;}
+        uniforms: {
+          uTop: { value: new C3() },
+          uHor: { value: new C3() },
+          uSun: { value: new V3(0, 1, 0) },
+          uSunCol: { value: new C3() },
+          uNight: UNI.uNight,
+          uTime: UNI.uTime,
+          uCloud: { value: 0 },
+          uFlash: { value: 0 },
+          uRuin: UNI.uRuin,
+          uTint: UNI.uTint,
+          uField: { value: 0 },
+          uProbe: { value: false }
+        },
+        vertexShader: `varying vec3 vD;
+        void main(){
+          vD=position;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          gl_Position.z=gl_Position.w*0.99999;
+        }`,
+        fragmentShader: `
+      varying vec3 vD;
+      uniform vec3 uTop,uHor,uSun,uSunCol,uTint;
+      uniform float uNight,uTime,uCloud,uFlash,uRuin,uField;
+      uniform bool uProbe;
+      float h21(vec2 p){ vec3 q=fract(p.xyx*vec3(.1031,.103,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      float noise2D(vec2 p){
+        vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);
+      }
+      float clouds(vec2 p){
+        float a=.52,s=0.;
+        for(int i=0;i<4;i++){ s+=a*noise2D(p); p=mat2(1.64,1.22,-1.22,1.64)*p; a*=.5; }
+        return s;
+      }
       void main(){
-        vec3 d=normalize(vD); float e=d.y; float t=pow(sat(1.-max(e,0.)),2.2);
-        vec3 col=mix(uTop,uHor,t);
-        float sd=max(dot(d,uSun),0.); col+=uSunCol*(pow(sd,900.)*6.+pow(sd,24.)*0.35+pow(sd,4.)*0.12)*(1.-uNight*0.8);
-        // moon
-        vec3 md=normalize(vec3(-uSun.x,abs(uSun.y)*0.6+0.35,-uSun.z)); float mm=max(dot(d,md),0.); col+=vec3(0.75,0.82,1.)*(smoothstep(0.9993,0.9997,mm)*1.5+pow(mm,60.)*0.1)*uNight;
-        // stars
-        if(e>0.){ vec2 sp=d.xz/(e+0.35)*140.; vec2 ip=floor(sp); float r=h21(ip); float s=step(0.985,r)*smoothstep(0.5,0.,length(fract(sp)-0.5)); col+=vec3(s)*uNight*(0.5+0.5*sin(uTime*2.+r*50.))*(0.8+uField*2.); }
-        // clouds
-        if(e>0.01){ vec2 cp=d.xz/(e+0.12)*1.3+vec2(uTime*0.01,uTime*0.004); float c=fbm(cp); c=smoothstep(0.55-uCloud*0.35,0.95-uCloud*0.2,c)*smoothstep(0.0,0.15,e);
-          vec3 cc=mix(vec3(1.),vec3(0.28,0.3,0.36),uCloud*0.9); cc*=mix(vec3(1.),uHor*1.5+0.2,0.35); cc=mix(cc,cc*0.15+uHor*0.2,uNight); cc+=uSunCol*pow(sd,6.)*0.4*(1.-uNight);
-          col=mix(col,cc,c*(0.5+uCloud*0.5)); }
-        col+=vec3(0.7,0.8,1.)*uFlash;
-        col=mix(col,vec3(dot(col,vec3(0.33)))*vec3(1.1,0.6,0.5),uRuin*0.75);
-        col*=uTint;
-        gl_FragColor=vec4(col,1.);
-      }`.replace(/sat\(/g, "clamp01(")
+        vec3 d=normalize(vD);
+        float e=max(d.y,0.), sd=max(dot(d,uSun),0.), clear=1.-uCloud;
+        vec3 col=mix(uTop,uHor,pow(1.-e,3.1));
+        float sun=(1.-smoothstep(.45,1.,uNight))*(.08+.92*clear);
+        col+=uSunCol*sun*(14.*smoothstep(.99952,.99986,sd)+1.9*pow(sd,340.)+.47*pow(sd,15.)+.16*pow(sd,3.));
+        float mm=max(dot(d,-uSun),0.);
+        col+=vec3(.62,.81,1.)*uNight*clear*(2.7*smoothstep(.99915,.9995,mm)+.22*pow(mm,68.));
+        if(e>.01){
+          if(uNight>.03 && !uProbe){
+            vec2 sp=d.xz/(e+.35)*160.; float r=h21(floor(sp));
+            float star=step(.985,r)*(1.-smoothstep(.04,.41,length(fract(sp)-.5)));
+            col+=star*uNight*clear*(.52+.23*sin(uTime*1.6+r*50.))*(.75+uField*2.);
+          }
+          vec2 cp=d.xz/(e+.12)*1.65+uTime*vec2(.012,.004);
+          float c=clouds(cp), cover=smoothstep(.5-.32*uCloud,.78-.23*uCloud,c);
+          vec3 light=mix(vec3(1.03,1.08,1.18),vec3(.29,.36,.46),uCloud);
+          light=mix(light*.58+uHor*.4,uHor*.46+uTop*.62,uNight);
+          float edge=cover*(1.-cover);
+          light+=(.52*pow(sd,6.)+.8*edge)*sun*uSunCol;
+          col=mix(col,light*(1.19-.55*c),cover*smoothstep(.01,.19,e)*(.78+.2*uCloud));
+        }
+        if(uProbe){
+          // A dark lower hemisphere and broken bright strips read as city reflections on curved plastic.
+          float az=atan(d.z,d.x+.000001)*3.81972;
+          float band=floor(az), seed=h21(vec2(band,4.));
+          float wall=1.-smoothstep(.10+.3*seed,.135+.3*seed,d.y);
+          float pane=smoothstep(.10,.15,fract(az))*(1.-smoothstep(.80,.86,fract(az)));
+          float bar=pane*smoothstep(.018,.22,d.y)*(1.-smoothstep(.25,.43,d.y));
+          vec3 bounce=mix(vec3(.125,.105,.097),vec3(.035,.053,.098),uNight);
+          vec3 strip=mix(vec3(.63,.83,1.),vec3(1.,.59,.24),step(.53,seed));
+          col=mix(col,bounce+bar*strip*(.10+1.05*step(.68,seed)),wall);
+          col+=vec3(.72,.88,1.)*smoothstep(.74,.81,abs(d.x))*(1.-smoothstep(.13,.21,abs(d.z)))*smoothstep(.24,.32,d.y)*3.6;
+        } else col+=vec3(.7,.8,1.)*uFlash;
+        col=mix(col,vec3(dot(col,vec3(.333)))*vec3(1.1,.6,.5),uRuin*.75);
+        gl_FragColor=vec4(col*uTint,1.);
+      }`
       });
-      m.fragmentShader = "float clamp01(float x){return clamp(x,0.,1.);}\n" + m.fragmentShader;
       this.skyMesh = new T.Mesh(new T.SphereGeometry(1, 32, 16), m);
       this.skyMesh.scale.setScalar(4e3);
-      this.skyMesh.renderOrder = -10;
+      this.skyMesh.renderOrder = 100;
       this.skyMesh.frustumCulled = false;
       this.scene.add(this.skyMesh);
       this.skyMat = m;
+      this.envScene = new T.Scene();
+      const sky = new T.Mesh(this.skyMesh.geometry, m);
+      sky.scale.setScalar(50);
+      this.envScene.add(sky);
     },
     buildGround() {
       const data = new Uint8Array(32 * 32 * 4), cols = { downtown: [105, 108, 114], old: [96, 88, 80], industrial: [78, 78, 70], harbor: [96, 104, 112], heights: [40, 82, 38], park: [36, 88, 40], horizon: [128, 134, 140], water: [30, 70, 90] };
@@ -3747,50 +3911,119 @@
       this.interiorGroup = on ? G.interior || true : null;
     },
     buildWater() {
-      const c = makeCanvas(256, 256, (g, w, h) => {
-        const im = g.createImageData(w, h);
-        const hf = new Float32Array(w * h);
-        for (let o = 0; o < 4; o++) {
-          const f = 2 << o, ph = Math.random() * 6;
-          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) hf[y * w + x] += Math.sin(x / w * TAU * f + ph + Math.sin(y / h * TAU * f * 0.5) * 2) * Math.cos(y / h * TAU * (f + 1) + ph) / (1 + o);
+      const side = 256, data = new Uint8Array(side * side * 4), random = mulberry32(607);
+      const height = new Float32Array(side * side);
+      for (let i = 0; i < 18; ++i) {
+        const a = random() * TAU, f = 2 + i * 0.83, phase = random() * TAU;
+        const dx = Math.round(Math.cos(a) * f), dy = Math.round(Math.sin(a) * f);
+        for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+          height[x + y * side] += Math.sin((x * dx + y * dy) * TAU / side + phase) / f;
         }
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          const l = hf[y * w + (x - 1 + w) % w], r = hf[y * w + (x + 1) % w], u = hf[(y - 1 + h) % h * w + x], d = hf[(y + 1) % h * w + x];
-          const k = (y * w + x) * 4;
-          im.data[k] = 128 + (l - r) * 40;
-          im.data[k + 1] = 128 + (u - d) * 40;
-          im.data[k + 2] = 255;
-          im.data[k + 3] = 255;
-        }
-        g.putImageData(im, 0, 0);
+      }
+      const at = (x, y) => height[(x + side) % side + (y + side) % side * side];
+      for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+        const i = (x + y * side) * 4;
+        data[i] = clamp(128 + 530 * (at(x - 1, y) - at(x + 1, y)), 0, 255);
+        data[i + 1] = clamp(128 + 530 * (at(x, y - 1) - at(x, y + 1)), 0, 255);
+        data[i + 2] = clamp(128 + 95 * at(x, y), 0, 255);
+        data[i + 3] = 255;
+      }
+      const tex = new T.DataTexture(data, side, side);
+      tex.wrapS = tex.wrapT = T.RepeatWrapping;
+      tex.generateMipmaps = true;
+      tex.minFilter = T.LinearMipmapLinearFilter;
+      tex.magFilter = T.LinearFilter;
+      tex.needsUpdate = true;
+      const sky = this.skyMat.uniforms;
+      const mat = this.waterMat = new T.ShaderMaterial({
+        uniforms: {
+          uTime: UNI.uTime,
+          uNight: UNI.uNight,
+          uTint: UNI.uTint,
+          uWet: UNI.uWet,
+          uHor: sky.uHor,
+          uTop: sky.uTop,
+          uFlash: sky.uFlash,
+          uCloud: sky.uCloud,
+          uLight: { value: this.sunDir },
+          uColor: { value: this.sun.color },
+          uHaze: { value: this.scene.fog.color },
+          uDensity: { value: 0 },
+          uMap: { value: tex },
+          uCheap: { value: false }
+        },
+        vertexShader: `
+        varying vec3 vWorld; varying vec2 vDisc; varying float vRadius;
+        void main(){
+          vec4 p=modelMatrix*vec4(position,1.);
+          vWorld=p.xyz; vRadius=length(modelMatrix[0].xyz); vDisc=uv*2.-1.;
+          gl_Position=projectionMatrix*viewMatrix*p;
+        }`,
+        fragmentShader: `
+        varying vec3 vWorld; varying vec2 vDisc; varying float vRadius;
+        uniform float uTime,uWet,uNight,uCloud,uFlash,uDensity;
+        uniform vec3 uLight,uColor,uHor,uTop,uTint,uHaze;
+        uniform sampler2D uMap; uniform bool uCheap;
+        void main(){
+          vec3 toEye=cameraPosition-vWorld; float dist=length(toEye);
+          vec3 view=toEye/max(.01,dist);
+          bool basin=vWorld.y>1.;
+          vec2 p=vWorld.xz*(basin ? .34 : .14);
+          vec3 a=texture2D(uMap,p+uTime*vec2(.031,-.023)).xyz-.5;
+          vec3 b=vec3(0.);
+          if(!uCheap) b=texture2D(uMap,p.yx*1.84+uTime*vec2(-.049,.036)).yxz-.5;
+          // For the polygonal bowls measure to a straight rim, not its circumscribed circle.
+          float radial=length(vDisc)*vRadius;
+          if(basin){
+            float sector=6.283185/14.;
+            radial*=cos(mod(atan(vDisc.y,vDisc.x+.000001)-1.570796,sector)-.5*sector)/cos(.5*sector);
+          }
+          vec2 slope=(a.xy+b.xy*.55)*(.40+.10*uWet);
+          if(basin) slope+=.14*sin(radial*10.-5.4*uTime)*vDisc;
+          vec3 n=normalize(vec3(slope.x,1.,slope.y));
+          vec3 r=reflect(-view,n);
+          float fresnel=.064+.71*pow(1.-clamp(dot(view,n),0.,1.),4.);
+          vec3 sky=mix(uHor,uTop,smoothstep(.0,.76,max(0.,r.y)));
+          // Darker reflections below the horizon break up the far shoreline.
+          sky*=mix(vec3(.082,.235,.31),vec3(.56,.83,.96),smoothstep(-.035,.27,r.y));
+          float glint=max(0.,dot(r,uLight));
+          sky+=uColor*(pow(glint,72.)*.56+pow(glint,480.)*5.)*(1.-uCloud);
+          float shore=vRadius>1. ? vRadius-radial : 20.;
+          float shallow=1.-smoothstep(0.,basin?1.2:6.,shore);
+          vec3 water=mix(vec3(.006,.115,.178),vec3(.018,.36,.37),shallow*.8+(basin ? .18 : 0.));
+          water*= (1.+.7*a.z+.38*b.z)*(1.-.67*uNight)*(1.-.30*uCloud);
+          vec3 col=mix(water,sky,fresnel);
+          float foam=1.-smoothstep(.03,.13+.24*(1.+a.z+b.z),shore);
+          if(!uCheap){
+            float ring=sin(shore*14.+a.z*3.+uTime*2.);
+            foam+=smoothstep(.64,.93,ring)*(1.-smoothstep(.02,.89,shore))*.42;
+            if(basin && vRadius>8.) foam+=1.-smoothstep(.0,.52,abs(radial-6.1+a.z*.48));
+          }
+          foam=clamp(foam*(.91+a.z+b.z*.66),0.,1.);
+          col=mix(col,vec3(.68,.94,1.)*(1.-.57*uNight),foam);
+          col=(col+vec3(.42,.61,.87)*uFlash)*uTint;
+          gl_FragColor=vec4(mix(uHaze,col,exp(-uDensity*uDensity*dist*dist)),1.);
+        }`
       });
-      const nm = new T.CanvasTexture(c);
-      nm.wrapS = nm.wrapT = T.RepeatWrapping;
-      nm.repeat.set(60, 60);
-      this.waterNormal = nm;
-      const mat = new T.MeshStandardMaterial({ color: 1793399, roughness: 0.1, metalness: 0.05, normalMap: nm, normalScale: new T.Vector2(0.9, 0.9), transparent: true, opacity: 0.94, envMapIntensity: 1.6 });
-      mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uTime = UNI.uTime;
-        sh.fragmentShader = "uniform float uTime;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>", `
-        { vec3 m1 = texture2D(normalMap, vNormalMapUv).xyz * 2. - 1.; vec3 m2 = texture2D(normalMap, vNormalMapUv * 2.7 + vec2(uTime * 0.012, -uTime * 0.009)).xyz * 2. - 1.;
-          vec3 mapN = normalize(vec3(m1.xy + m2.xy * 0.7, m1.z)); mapN.xy *= normalScale; normal = normalize(tbn * mapN); }`);
-      };
-      const mk = (x0, z0, x1, z1) => {
-        const m = new T.Mesh(new T.PlaneGeometry(x1 - x0, z1 - z0), mat);
+      const sheet = (geo2, x, y, z, rx = 1, rz = 1) => {
+        const m = new T.Mesh(geo2, mat);
         m.rotation.x = -Math.PI / 2;
-        m.position.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2);
+        m.scale.set(rx, rz, 1);
+        m.position.set(x, y, z);
         this.group.add(m);
         return m;
       };
-      mk(RIVER.x0, -1700, RIVER.x1, 1700);
-      mk(948, 360, 1800, 1800);
-      mk(-120, 1200, 1800, 1800);
-      const lake = new T.Mesh(new T.CircleGeometry(1, 48), mat);
-      lake.rotation.x = -Math.PI / 2;
-      lake.scale.set(LAKE.rx, LAKE.rz, 1);
-      lake.position.set(LAKE.x, 0.06, LAKE.z);
-      this.group.add(lake);
-      this.waterMat = mat;
+      const plane = (x0, z0, x1, z1) => sheet(new T.PlaneGeometry(x1 - x0, z1 - z0), (x0 + x1) / 2, 0.06, (z0 + z1) / 2);
+      plane(RIVER.x0, -1700, RIVER.x1, 1700);
+      plane(948, 360, 1800, 1800);
+      plane(-120, 1200, RIVER.x0, 1800);
+      plane(RIVER.x0, 1700, 948, 1800);
+      sheet(new T.CircleGeometry(1, 128), LAKE.x, 0.06, LAKE.z, LAKE.rx, LAKE.rz);
+      const bowl = new T.CircleGeometry(1, 14, Math.PI / 2);
+      for (const [y, radius] of [[1.24, 8.3], [1.75, 3], [4.37, 1.7]]) {
+        this.water.push(sheet(bowl, bc(12), y, bc(12), radius, radius));
+      }
+      this.spray = FX.fountainSpray(this.group, bc(12), bc(12));
     },
     buildMountains() {
       if (Assets.has("mountain_ring")) {
@@ -3820,31 +4053,74 @@
       this.group.add(m);
     },
     buildRain() {
-      const N = 3500, pos = new Float32Array(N * 6);
-      for (let i = 0; i < N; i++) {
-        const x = rnd(-40, 40), y = rnd(0, 40), z = rnd(-40, 40);
-        pos.set([x, y, z, x, y - 1.2, z], i * 6);
+      const rand = mulberry32(302), count = 2400;
+      const pos = new Float32Array(count * 6), tip = new Float32Array(count * 2);
+      for (let i = 0; i < count; i++) {
+        const x = rand() * 48, y = rand() * 23, z = rand() * 48;
+        pos.set([x, y, z, x, y, z], i * 6);
+        tip[i * 2 + 1] = 1;
       }
-      const g = new T.BufferGeometry();
-      g.setAttribute("position", new T.BufferAttribute(pos, 3));
-      this.rainLines = new T.LineSegments(g, new T.LineBasicMaterial({ color: 11191517, transparent: true, opacity: 0.35, depthWrite: false }));
+      const geo2 = new T.BufferGeometry();
+      geo2.setAttribute("position", new T.BufferAttribute(pos, 3));
+      geo2.setAttribute("tip", new T.BufferAttribute(tip, 1));
+      const uniforms = { uTime: UNI.uTime, uNight: UNI.uNight, uRain: { value: 0 }, uFlash: this.skyMat.uniforms.uFlash };
+      this.rainLines = new T.LineSegments(geo2, new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms,
+        vertexShader: `
+        attribute float tip; uniform float uTime,uRain; varying float vAlpha;
+        void main(){
+          float seed=fract(position.x*.455+position.y*.62);
+          vec3 span=vec3(48.,23.,48.);
+          vec3 wind=vec3(-.18,-1.,.036);
+          vec3 fall=position+wind*(16.+7.*seed)*uTime;
+          vec3 p=mod(fall-cameraPosition+span*.5,span)-span*.5;
+          float d=length(p);
+          vAlpha=(.23+.33*seed)*(.34+.66*tip)*uRain*smoothstep(1.7,5.,d)
+            *(1.-smoothstep(16.,24.,d))*(1.-smoothstep(8.,11.5,abs(p.y)));
+          p+=wind*(.36+.63*seed)*tip;
+          gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
+        }`,
+        fragmentShader: `
+        uniform float uFlash,uNight; varying float vAlpha;
+        void main(){ gl_FragColor=vec4(vec3(.53,.78,1.)*(1.-.38*uNight+uFlash),vAlpha); }`
+      }));
       this.rainLines.frustumCulled = false;
       this.rainLines.visible = false;
+      this.rainLines.renderOrder = 5;
       this.scene.add(this.rainLines);
+      this.splashes = FX.rainSplashes(this.group, uniforms);
+    },
+    updateWater(cam, rain) {
+      const cheap = Settings.quality === "low" || Game.perfLight, reduced = Settings.reduceFx;
+      const u = this.waterMat.uniforms;
+      u.uCheap.value = cheap;
+      u.uDensity.value = this.scene.fog.density;
+      const pos = cam.position, d2 = pos.distanceToSquared(this.spray.position);
+      this.spray.visible = !cheap && !reduced && d2 < 125 * 125;
+      for (let i = 0; i < this.water.length; i++) this.water[i].visible = !cheap && d2 < 150 * 150;
+      const lines = this.rainLines;
+      lines.visible = rain > 0.03 && !this.interiorGroup;
+      this.splashes.visible = lines.visible && !cheap && !reduced && pos.y > 0 && pos.y < 12;
+      if (lines.visible) {
+        lines.material.uniforms.uRain.value = Math.sqrt(rain);
+        lines.geometry.setDrawRange(0, cheap || reduced ? 1500 : 4800);
+      }
     },
     setQuality(q) {
       Settings.quality = q;
-      const r = this.renderer;
-      const pr = Math.min(window.devicePixelRatio || 1, q === "ultra" ? 2 : q === "high" ? 1.5 : q === "medium" ? 1 : 0.75) * (Settings.scale || 1);
-      r.setPixelRatio(pr);
-      const sq = Settings.shadowQ;
-      const sz = sq === "high" ? 4096 : sq === "medium" ? 2048 : sq === "low" ? 1024 : q === "ultra" ? 4096 : q === "high" ? 2048 : 1024;
-      this.sun.shadow.mapSize.set(sz, sz);
-      if (this.sun.shadow.map) {
-        this.sun.shadow.map.dispose();
-        this.sun.shadow.map = null;
+      const r = this.renderer, cap = q === "ultra" ? 2 : q === "high" ? 1.5 : q === "medium" ? 1 : 0.75;
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap) * (Settings.scale || 1));
+      const sq = Settings.shadowQ, shadow = this.sun.shadow;
+      const auto = q === "ultra" ? 4096 : q === "high" ? 2048 : 1024;
+      const sz = sq === "high" ? 4096 : sq === "medium" ? 2048 : sq === "low" ? 1024 : auto;
+      this.sun.castShadow = Settings.shadows && !Settings.perfLight && q !== "low";
+      if (shadow.map && (shadow.mapSize.x !== sz || !this.sun.castShadow)) {
+        shadow.map.dispose();
+        shadow.map = null;
       }
-      this.sun.castShadow = Settings.shadows && q !== "low";
+      shadow.mapSize.set(sz, sz);
       r.shadowMap.enabled = this.sun.castShadow;
       this.drawScale = q === "low" ? 0.6 : q === "medium" ? 0.8 : 1;
       if (Game.composer) Game.resize();
@@ -3861,45 +4137,64 @@
       { h: 19.8, top: [0.03, 0.05, 0.14], hor: [0.14, 0.12, 0.25], sun: 0, amb: 0.42, fog: [0.1, 0.1, 0.2] },
       { h: 24, top: [0.012, 0.02, 0.07], hor: [0.04, 0.06, 0.14], sun: 0, amb: 0.38, fog: [0.03, 0.05, 0.1] }
     ],
+    // Reuse the interpolated colours. Values are scene-linear, including the horizon and haze.
+    daylight: { top: new C3(), hor: new C3(), fog: new C3(), sun: 0, amb: 0 },
     sample(h) {
-      const K = this.KEYS;
-      let a = K[0], b = K[1];
-      for (let i = 0; i < K.length - 1; i++) if (h >= K[i].h && h <= K[i + 1].h) {
-        a = K[i];
-        b = K[i + 1];
-        break;
-      }
-      const t = (h - a.h) / Math.max(1e-4, b.h - a.h), l = (x, y) => x.map((v, i) => lerp(v, y[i], t));
-      return { top: l(a.top, b.top), hor: l(a.hor, b.hor), sun: lerp(a.sun, b.sun, t), amb: lerp(a.amb, b.amb, t), fog: l(a.fog, b.fog) };
+      const K = this.KEYS, s = this.daylight;
+      let i = 1;
+      while (i < K.length - 1 && h > K[i].h) i++;
+      const a = K[i - 1], b = K[i], t = smooth(sat((h - a.h) / (b.h - a.h)));
+      s.top.fromArray(a.top).lerp(this._key.fromArray(b.top), t);
+      s.hor.fromArray(a.hor).lerp(this._key.fromArray(b.hor), t);
+      s.fog.fromArray(a.fog).lerp(this._key.fromArray(b.fog), t);
+      s.sun = lerp(a.sun, b.sun, t);
+      s.amb = lerp(a.amb, b.amb, t);
+      return s;
     },
+    _key: new C3(),
     setTime(h) {
       this.hour = (h % 24 + 24) % 24;
       this.envT = 99;
     },
     setWeather(w, instant) {
       this.targetWeather = w;
-      if (instant) this.weather = w;
+      if (instant) {
+        if (w !== this.weather) this.envT = 99;
+        this.weather = w;
+        UNI.uWet.value = smooth(sat(w - 1));
+      }
     },
-    // Reflection quality = size and refresh rate of the sky environment map used for reflections / image-based light.
+    // In r170 PMREM.fromScene always uses 256px faces. A reusable cube makes reflection quality
+    // affect the real work and keeps the output texture stable across sky refreshes.
+    reflections: { low: { size: 64, every: 40 }, medium: { size: 128, every: 20 }, high: { size: 256, every: 12 } },
     reflCfg() {
-      const t = Settings.reflQ, q = Settings.quality, k = t === "low" || t === "medium" || t === "high" ? t : q === "low" ? "low" : q === "medium" ? "medium" : "high";
-      return k === "low" ? { size: 64, every: 40 } : k === "medium" ? { size: 128, every: 20 } : { size: 256, every: 12 };
+      const q = Settings.quality, cfg = this.reflections;
+      if (q === "low" || Settings.perfLight) return cfg.low;
+      return cfg[Settings.reflQ] || (q === "medium" ? cfg.medium : cfg.high);
     },
     updateEnv(force) {
       const cf = this.reflCfg();
-      if (!force && this.envT < cf.every) return;
+      if (!this.pmrem || !force && this.envT < cf.every) return;
       this.envT = 0;
-      if (!this.pmrem) return;
-      const s = new T.Scene();
-      const sky = new T.Mesh(this.skyMesh.geometry, this.skyMat);
-      sky.scale.setScalar(50);
-      s.add(sky);
-      const rt = this.pmrem.fromScene(s, 0.02, 0.1, 1e3, { size: cf.size });
-      this.envSize = cf.size;
-      if (this.envRT) this.envRT.dispose();
-      this.envRT = rt;
-      this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = this.envInt || 0.8;
+      if (this.envSize !== cf.size) {
+        if (this.envCube) {
+          this.envCube.dispose();
+          this.envRT.dispose();
+          this.envRT = null;
+        }
+        this.envSize = cf.size;
+        this.envCube = new T.WebGLCubeRenderTarget(cf.size, { type: T.HalfFloatType, depthBuffer: false });
+        this.envCamera = new T.CubeCamera(0.1, 100, this.envCube);
+      }
+      const probe = this.skyMat.uniforms.uProbe;
+      probe.value = true;
+      try {
+        this.envCamera.update(this.renderer, this.envScene);
+      } finally {
+        probe.value = false;
+      }
+      this.envRT = this.pmrem.fromCubemap(this.envCube.texture, this.envRT);
+      this.scene.environment = this.envRT.texture;
     },
     setDimension(name) {
       this.dimension = name;
@@ -3922,6 +4217,62 @@
       if (field) {
         this.setTime(2);
         this.setWeather(0, true);
+      }
+    },
+    _sunRight: new V3(),
+    _sunUp: new V3(),
+    followSun(p) {
+      const dir = this.sunDir, target = this.sun.target.position.copy(p);
+      if (this.sun.castShadow) {
+        const shadow = this.sun.shadow, step = 2 * shadow.camera.right / shadow.mapSize.x;
+        const right = this._sunRight.set(dir.z, 0, -dir.x).normalize();
+        const up = this._sunUp.crossVectors(dir, right);
+        const x = p.dot(right), y = p.dot(up);
+        target.addScaledVector(right, Math.round(x / step) * step - x);
+        target.addScaledVector(up, Math.round(y / step) * step - y);
+      }
+      this.sun.position.copy(target).addScaledVector(dir, 280);
+    },
+    lightSky(cam) {
+      const sm = this.sample(this.hour), u = this.skyMat.uniforms;
+      const cloud = sat(this.weather * 0.52), storm = sat(this.weather - 2), rain = sat(this.weather - 1);
+      const cheap = Game.perfLight || Settings.quality === "low";
+      const inside = !!this.interiorGroup;
+      const a = (this.hour - 6.2) * Math.PI / 12, h = Math.sin(a), east = Math.cos(a);
+      const night = 1 - smooth(sat((h + 0.34) / 0.52)), gold = 1 - smooth(sat(h / 0.75));
+      UNI.uNight.value = night;
+      u.uSun.value.set(0.34 * east - 0.67 * h, 0.702 * h + 0.13 * east * east, -0.94 * east - 0.242 * h).normalize();
+      u.uSunCol.value.setRGB(1, 0.895 - 0.47 * gold, 0.716 - 0.56 * gold);
+      u.uCloud.value = 0.08 + 0.75 * cloud + 0.17 * storm;
+      const sky = u.uTop.value.copy(sm.top), horizon = u.uHor.value.copy(sm.hor);
+      const fog = this.scene.fog.color.copy(sm.fog);
+      sky.lerp(this._key.setRGB(0.112, 0.212, 0.37).multiplyScalar(1 - 0.92 * night), cloud * 0.78);
+      horizon.lerp(this._key.setRGB(0.435, 0.585, 0.77).multiplyScalar(1 - 0.89 * night), cloud * 0.84);
+      fog.lerp(this._key.setRGB(0.35, 0.51, 0.67).multiplyScalar(1 - 0.88 * night), cloud * 0.82);
+      sky.multiplyScalar(1 - 0.4 * storm);
+      horizon.multiplyScalar(1 - 0.31 * storm);
+      this.scene.fog.density = (12e-4 + 111e-5 * cloud + 134e-5 * rain + 48e-5 * night) * (this.dimension === "ruin" ? 2.2 : 1) * (inside ? 0.2 : 1) * (cheap ? 1.4 : 1);
+      this.scene.background = null;
+      this.skyMesh.position.copy(cam.position);
+      const moon = smooth(sat((-h - 0.165) / 0.25));
+      this.sunDir.copy(u.uSun.value).multiplyScalar(1 - 2 * moon);
+      this.sunDir.y = Math.max(0.19, this.sunDir.y);
+      this.sunDir.z -= 0.3 * moon * (1 - moon);
+      this.sunDir.normalize();
+      this.sun.color.copy(u.uSunCol.value).lerp(this._key.setRGB(0.84, 0.91, 1), cloud * 0.8).lerp(this._key.setRGB(0.39, 0.6, 1), moon);
+      const key = sm.sun * (1.19 + 0.17 * gold) * smooth(sat((h + 0.238) / 0.165));
+      this.sun.intensity = inside ? 0 : (key * (1 - cloud * 0.78) + 1.65 * moon * (1 - 0.57 * cloud)) * (this.dimension === "field" ? 0.5 : 1);
+      this.sun.shadow.intensity = (1 - 0.27 * cloud) * (1 - 0.2 * moon);
+      this.scene.environmentIntensity = inside ? 0.08 : this.envInt ?? 0.52 + 0.12 * cloud + 0.22 * night;
+      this.hemi.color.setRGB(0.43, 0.64, 1).lerp(this._key.setRGB(0.7, 0.82, 1), cloud * 0.75).lerp(this._key.setRGB(0.26, 0.48, 0.84), night);
+      this.hemi.groundColor.setRGB(0.44, 0.31, 0.245).lerp(this._key.setRGB(0.23, 0.205, 0.26), night);
+      this.hemi.intensity = lerp(sm.amb * (0.8 + 0.84 * cloud), 1.34 + 0.22 * rain, night) * (inside ? 0.2 : 1) * (cheap ? 1.14 : 1);
+      if (City.lampPool) {
+        const power = inside ? 0 : night * (1 - 0.6 * UNI.uRuin.value);
+        City.lampPool.material.opacity = power * 0.53;
+        City.lampPool.visible = power > 0.015;
+        if (City.lampHaze) City.lampHaze.visible = City.lampPool.visible && !cheap;
+        if (City.lampF) City.lampMat.color.setRGB(1 + 4 * power, 0.8 + 2.05 * power, 0.5 + 0.59 * power);
       }
     },
     update(dt, cam, player) {
@@ -3947,8 +4298,6 @@
         City._wi = null;
       }
       UNI.uTime.value += dt;
-      this.waterNormal.offset.x += dt * 4e-3;
-      this.waterNormal.offset.y += dt * 25e-4;
       if (!this.freezeTime && G.state !== "menu") this.hour = (this.hour + this.timeRate * dt) % 24;
       else if (G.state === "menu") this.hour = (this.hour + this.timeRate * 0.5 * dt) % 24;
       this.envT += dt;
@@ -3958,46 +4307,8 @@
         this.targetWeather = pick([0, 0, 1, 2, 3, 0, 1]);
       }
       this.weather = damp(this.weather, this.targetWeather, 0.35, dt);
-      const sm = this.sample(this.hour), wc = sat(this.weather / 3) * 0.8 + (this.weather > 0.5 ? 0.15 : 0), cloud = clamp(this.weather / 2, 0, 1), rain = sat((this.weather - 1.2) / 1.2);
-      const grey = (a, k) => {
-        const m = (a[0] + a[1] + a[2]) / 3 * 0.8;
-        return [lerp(a[0], m, k), lerp(a[1], m, k), lerp(a[2], m, k)];
-      };
-      const top = grey(sm.top, wc).map((v) => v * (1 - wc * 0.3)), hor = grey(sm.hor, wc).map((v) => v * (1 - wc * 0.25)), fog = grey(sm.fog, wc).map((v) => v * (1 - wc * 0.25));
-      const u = this.skyMat.uniforms;
-      u.uTop.value.setRGB(...top);
-      u.uHor.value.setRGB(...hor);
-      u.uCloud.value = clamp(0.25 + cloud * 0.7, 0, 1);
-      const ang = (this.hour - 6) / 12 * Math.PI, el2 = Math.sin(ang);
-      const az = 0.6;
-      const sx = Math.cos(ang) * Math.cos(az), sz = Math.cos(ang) * Math.sin(az);
-      this.sunDir.set(sx, Math.max(el2, -0.3), sz).normalize();
-      if (this.hour < 6 || this.hour > 18) this.sunDir.set(-sx * 0.5 + 0.3, 0.7, -sz * 0.5 + 0.2).normalize();
-      u.uSun.value.copy(this.sunDir);
-      const night = sat((-el2 + 0.05) * 6 + (this.hour < 6 || this.hour > 18 ? 1 : 0));
-      UNI.uNight.value = night;
-      u.uNight.value = night;
-      if (City.lampPool) {
-        City.lampPool.material.opacity = night * 0.6;
-        City.lampPool.visible = night > 0.02;
-      }
-      u.uSunCol.value.setRGB(1, lerp(0.55, 0.95, sat(el2 * 2)), lerp(0.3, 0.85, sat(el2 * 2.2)));
-      const isNight = night > 0.5;
-      this.sun.color.copy(isNight ? new C3(0.45, 0.55, 0.95) : new C3(1, lerp(0.62, 0.95, sat(el2 * 2)), lerp(0.4, 0.88, sat(el2 * 2))));
-      this.sun.intensity = (isNight ? 6.5 : sm.sun) * (1 - wc * 0.65) * (this.dimension === "field" ? 0.5 : 1);
-      this.scene.environmentIntensity = this.interiorGroup ? 0.08 : this.envInt || 0.8;
-      if (this.interiorGroup) this.sun.intensity = 0;
-      this.hemi.intensity = sm.amb * (1 + night * 1.6) * (this.interiorGroup ? 0.2 : 1) * (1 - wc * 0.1) * (Game.perfLight ? 1.5 : 1.1);
-      {
-        const dk = sat(el2 * 3) * (1 - night), sk = [top[0] * 1.7 + 0.12, top[1] * 1.7 + 0.12, top[2] * 1.7 + 0.14], mn = (sk[0] + sk[1] + sk[2]) / 3;
-        this.hemi.color.setRGB(lerp(sk[0], mn, 0.32), lerp(sk[1], mn, 0.32), lerp(sk[2], mn, 0.32));
-        this.hemi.groundColor.setRGB(0.1 + 0.22 * dk, 0.095 + 0.18 * dk, 0.1 + 0.13 * dk);
-      }
-      const fogc = new C3(fog[0], fog[1], fog[2]);
-      this.scene.fog.color.copy(fogc);
-      this.scene.fog.density = (55e-5 + wc * 16e-4 + night * 3e-4) * (this.dimension === "ruin" ? 2.2 : 1) * (this.interiorGroup ? 0.2 : 1) * (Game.perfLight || Settings.quality === "low" ? 1.8 : 1);
-      this.scene.background = null;
-      this.skyMesh.position.copy(cam.position);
+      const rain = sat((this.weather - 1.15) / 1.15), u = this.skyMat.uniforms;
+      this.lightSky(cam);
       if (this.weather > 2.2 && !this.interiorGroup) {
         this.lightningT -= dt;
         if (this.lightningT <= 0) {
@@ -4008,34 +4319,12 @@
       this.flash = Math.max(0, this.flash - dt * 3.2);
       u.uFlash.value = this.flash * 0.9;
       this.hemi.intensity += this.flash * 3;
-      UNI.uWet.value = damp(UNI.uWet.value, rain > 0.1 ? 1 : 0, 0.08, dt);
+      UNI.uWet.value = damp(UNI.uWet.value, smooth(sat(this.weather - 1)), rain > 0.05 ? 0.62 : 0.08, dt);
       UNI.uToy.value = Settings.toy === false ? 0 : 1;
-      this.rainLines.visible = rain > 0.05 && !this.interiorGroup;
-      if (this.rainLines.visible) {
-        this.rainLines.material.opacity = 0.15 + rain * 0.3;
-        const p = this.rainLines.geometry.attributes.position.array, sp = (40 + rain * 20) * dt, wind = 6 * dt;
-        for (let i = 0; i < p.length; i += 6) {
-          p[i + 1] -= sp;
-          p[i + 4] -= sp;
-          p[i] -= wind;
-          p[i + 3] -= wind;
-          if (p[i + 1] < -2) {
-            const x = rnd(-40, 40), z = rnd(-40, 40), y = 38 + rnd(0, 4);
-            p[i] = x;
-            p[i + 1] = y;
-            p[i + 2] = z;
-            p[i + 3] = x + 0.3;
-            p[i + 4] = y - 1.4;
-            p[i + 5] = z;
-          }
-        }
-        this.rainLines.geometry.attributes.position.needsUpdate = true;
-        this.rainLines.position.set(cam.position.x, cam.position.y - 10, cam.position.z);
-      }
+      this.updateWater(cam, rain);
       this.rain = rain;
       const pp = player ? player.pos : cam.position;
-      this.sun.target.position.set(Math.round(pp.x / 4) * 4, 0, Math.round(pp.z / 4) * 4);
-      this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 280);
+      this.followSun(pp);
       if (this.playerLight && player) {
         this.playerLight.position.set(pp.x, pp.y + 1.5, pp.z);
       }
@@ -4442,7 +4731,7 @@
       const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const m = new T.InstancedMesh(geo2, mat, n), M = new T.Matrix4(), Q = new T.Quaternion(), S2 = new T.Vector3(15, 1, 15), Pp = new T.Vector3();
       for (let i = 0; i < n; i++) {
-        Pp.set(P[i * 3], P[i * 3 + 1] + 0.07, P[i * 3 + 2]);
+        Pp.set(P[i * 3], P[i * 3 + 1] + 0.11, P[i * 3 + 2]);
         M.compose(Pp, Q, S2);
         m.setMatrixAt(i, M);
       }
@@ -4451,6 +4740,41 @@
       m.renderOrder = 2;
       this.lampPool = m;
       this.group.add(m);
+      const halo = new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        uniforms: { uNight: UNI.uNight, uWet: UNI.uWet, uRuin: UNI.uRuin, uBulb: { value: this.lampF ? 6.14 : 8.1 } },
+        vertexShader: `
+        varying vec2 vLamp; varying float vFade; uniform float uBulb;
+        void main(){
+          vec4 center=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+          vFade=1.-smoothstep(48.,138.,-center.z);
+          if(vFade<=0.){ gl_Position=vec4(2.,2.,2.,1.); return; }
+          vLamp=vec2(position.x*8.,(uv.y-.5)*10.-2.);
+          center.xyz+=mat3(modelViewMatrix)*vec3(0.,uBulb+vLamp.y,0.);
+          center.x+=vLamp.x;
+          gl_Position=projectionMatrix*center;
+        }`,
+        fragmentShader: `
+        varying vec2 vLamp; varying float vFade;
+        uniform float uNight,uWet,uRuin;
+        void main(){
+          float q=dot(vLamp,vLamp);
+          float glow=exp(-q*.72)*.19+exp(-q*4.)*.45;
+          float down=clamp(-vLamp.y/6.1,0.,1.);
+          float cone=1.-smoothstep(.03,.58+down*3.2,abs(vLamp.x));
+          cone*=smoothstep(.0,.11,down)*(1.-smoothstep(.16,1.,down));
+          float a=(glow+.082*cone)*uNight*(.58+uWet*.72)*vFade*(1.-uRuin*.8);
+          gl_FragColor=vec4(vec3(1.,.55,.19),a);
+        }`
+      });
+      this.lampHaze = new T.InstancedMesh(geo2, halo, n);
+      this.lampHaze.instanceMatrix = m.instanceMatrix;
+      this.lampHaze.frustumCulled = false;
+      this.lampHaze.renderOrder = 3;
+      this.lampHaze.visible = false;
+      this.group.add(this.lampHaze);
     },
     lamp(x, gy, z, head) {
       (this.lampPts = this.lampPts || []).push(x, gy, z);
@@ -18328,55 +18652,189 @@ F3 hides this`;
     };
   })();
   const POST_SHADER = {
-    uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvVP: { value: new T.Matrix4() }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uAO: { value: 0 }, uTanH: { value: 0.7 }, uSpeed: { value: 0 }, uVision: { value: 0 }, uDamage: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFx: { value: new T.Vector4(0, 0, 0, 0) }, uAsp: { value: 1 }, uGlitch: { value: 0 }, uSunS: { value: new T.Vector3(0.5, 0.5, 0) }, uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) }, uQ: { value: 1 } },
+    uniforms: {
+      uFocus: { value: 0 },
+      uUp: { value: new T.Vector4() },
+      uEye: { value: new V3() },
+      uReflection: { value: new V3() },
+      uLake: UNI.uLake,
+      uPark: UNI.uParkRect,
+      tDiffuse: { value: null },
+      tDepth: { value: null },
+      uInvVP: { value: new T.Matrix4() },
+      uPrevVP: { value: new T.Matrix4() },
+      uMB: { value: 0 },
+      uAO: { value: 0 },
+      uTanH: { value: 0.7 },
+      uSpeed: { value: 0 },
+      uVision: { value: 0 },
+      uDamage: { value: 0 },
+      uFlash: { value: 0 },
+      uTime: { value: 0 },
+      uFx: { value: new T.Vector4(0, 0, 0, 0) },
+      uAsp: { value: 1 },
+      uGlitch: { value: 0 },
+      uSunS: { value: new T.Vector3(0.5, 0.5, 0) },
+      uTexel: { value: new T.Vector2(1 / 1920, 1 / 1080) },
+      uQ: { value: 1 }
+    },
     vertexShader: "varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
     fragmentShader: `
     uniform sampler2D tDiffuse, tDepth; uniform mat4 uInvVP, uPrevVP; uniform float uMB, uAO, uTanH; uniform float uSpeed,uVision,uDamage,uFlash,uTime,uAsp,uGlitch,uQ; uniform vec4 uFx; uniform vec3 uSunS; uniform vec2 uTexel; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-    float lz(vec2 q){ float d=texture2D(tDepth,q).r; return 2.*0.1*5000./(5000.1-(d*2.-1.)*4999.9); }
+    // A projected reflection ray above the receiver plane. Once it crosses a depth sample,
+    // solve again for that surface's distance, then soften along the direction of the ripple.
+    // Only visible, wet, level streets and the lake use this path. No auxiliary scene render.
+    uniform vec4 uUp; uniform float uFocus;
+    uniform vec3 uEye, uReflection;
+    uniform vec4 uLake, uPark;
+    float luma(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
+    float depthZ(float d){ return .1/(1.-d*.99998); }
+    float lz(vec2 q){ return depthZ(texture2D(tDepth,q).r); }
+    float hash2(vec2 p){
+      vec3 q=fract(p.xyx*vec3(.1031,.103,.0973)); q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    float ripple(vec2 p){
+      vec2 q=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash2(q),hash2(q+vec2(1.,0.)),f.x),mix(hash2(q+vec2(0.,1.)),hash2(q+1.),f.x),f.y);
+    }
+    vec3 reflectCity(vec3 col,vec2 uv,float depth,float z){
+      vec4 wp=uInvVP*vec4(uv*2.-1.,depth*2.-1.,1.);
+      vec3 p=wp.xyz/wp.w;
+      if(abs(p.y-.05)>.075+z*z*.000002 || uEye.y<.18) return col;
+      bool lake=length((p.xz-uLake.xy)/uLake.zw)<1.;
+      bool park=all(greaterThan(p.xz,uPark.xy))&&all(lessThan(p.xz,uPark.zw));
+      float wet=lake ? .90 : uReflection.x;
+      if(wet<.02 || (park&&!lake)) return col;
+      float height=uEye.y-p.y;
+      float graze=1.-clamp(height/length(p-uEye),0.,1.);
+      float pool=ripple(p.xz*.51);
+      float fresnel=.085+.59*graze*graze;
+      float weight=wet*fresnel*(1.-smoothstep(42.,96.,z));
+      if(!lake) weight*=mix(.28,1.,smoothstep(.16,.74,pool));
+      if(weight<.018) return col;
+      vec2 stepUV=(uUp.xy-(2.*uv-1.)*uUp.w)*height;
+      float slope=2.*height*uUp.w;
+      vec2 hit=uv; float confidence=0.;
+      // The march is linear in projected distance, not world distance.
+      for(int i=1;i<=7;i++){
+        float f=float(i)*.136;
+        vec2 tc=uv+stepUV*f/(z+slope*f);
+        // March to the screen boundary as well as the regular sample positions.
+        tc=clamp(tc,vec2(.001),vec2(.999));
+        float scene=lz(tc), d=(z+slope*f)/(1.-f);
+        if(scene<d && scene>z+.12){
+          float k=(scene-z)/max(.1,scene+slope);
+          hit=uv+stepUV*k/(z+slope*k);
+          confidence=(1.-smoothstep(.14,.26,abs(k-f)))*(1.-smoothstep(.81,.96,k));
+          break;
+        }
+      }
+      if(confidence<=0.) return col;
+      float wave=ripple(p.xz*vec2(4.,16.)+vec2(.17,.48)*uTime)-.5;
+      float grain=hash2(floor(p.xz*54.))-.5;
+      vec2 smear=vec2(.003,.019)*(lake?1.5:1.);
+      hit+=smear*vec2(wave,2.*wave+grain);
+      vec2 edge=min(hit,1.-hit);
+      confidence*=smoothstep(0.,.065,min(edge.x,edge.y));
+      vec3 refl=texture2D(tDiffuse,hit).rgb*.5+
+        (texture2D(tDiffuse,hit+smear*.46).rgb+texture2D(tDiffuse,hit-smear*.46).rgb)*.25;
+      refl=min(refl,vec3(1.85));
+      if(lake) return mix(col,refl*vec3(.39,.67,.74),.83*weight*confidence);
+      return col*(1.-.36*weight*confidence)+refl*weight*confidence*(.78+.55*uReflection.y);
+    }
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r=length(c*vec2(uAsp,1.));
       if(uGlitch>0.01){ float g=step(0.985,h(vec2(floor(uv.y*40.),floor(uTime*8.)))); uv.x+=g*0.03*uGlitch; }
-      float ca=0.00025+uSpeed*0.006+uVision*0.002+uDamage*0.004; vec3 col;
+      float ca=uSpeed*.003+uVision*.0015+uDamage*.002; vec3 col;
       // radial speed blur
       float bl=uSpeed*uSpeed*0.075; vec3 acc=vec3(0.); float tw=0.;
-      if(bl<0.002){ vec2 q0=c; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
+      if(ca<.00001) col=texture2D(tDiffuse,uv).rgb;
+      else if(bl<0.002){ vec2 q0=uv-.5; col=vec3(texture2D(tDiffuse,0.5+q0*(1.+ca*2.)).r,texture2D(tDiffuse,0.5+q0).g,texture2D(tDiffuse,0.5+q0*(1.-ca*2.)).b); }
       else {
       for(int i=0;i<8;i++){ float f=float(i)/7.; float s=1.-bl*f*smoothstep(0.08,0.6,r); vec2 q=0.5+c*s; float w=1.-f*0.6;
         acc+=vec3(texture2D(tDiffuse,0.5+(q-0.5)*(1.+ca*2.)).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,0.5+(q-0.5)*(1.-ca*2.)).b)*w; tw+=w; }
       col=acc/tw; }
-      float vmz=lz(vUv); bool vm=vmz<1.1; // first-person arms live in the depth buffer; keep blur / AO off them
+      float depth=texture2D(tDepth,uv).r, vmz=depthZ(depth);
+      bool vm=vmz<1.1;
+      if(uQ>.5 && bl<.002){
+        // Never add an unbounded sharpen residual across a silhouette. Measure contrast
+        // in compressed light so a single HDR window cannot wash out its neighbours.
+        vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb;
+        vec3 e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
+        vec3 lo=min(min(n,s),min(e,w)), hi=max(max(n,s),max(e,w));
+        float mn=luma(min(lo,col)), mx=luma(max(hi,col));
+        float edge=smoothstep(.045,.28,(mx-mn)/(mx+.12));
+        vec3 avg=.25*(n+s+e+w);
+        vec3 sharp=clamp(col+.16*(col-avg),min(lo,col),max(hi,col));
+        vec3 along=abs(luma(n-s))<abs(luma(e-w))?(n+s)*.5:(e+w)*.5;
+        col=mix(sharp,mix(col,min(along,col*1.8+.026),.27),edge);
+      }
+      if(uReflection.z>.5 && vmz>1.1 && vmz<96.) col=reflectCity(col,uv,depth,vmz);
+      if(uAO>.001 && !vm && vmz<110.){
+        // Inverse depth is affine on planar faces. Extrapolate the quieter neighbour on
+        // each axis to avoid reading a foreground silhouette as a giant occluder.
+        vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
+        float dl=depth-texture2D(tDepth,uv-dx).r, dr=texture2D(tDepth,uv+dx).r-depth;
+        float dd=depth-texture2D(tDepth,uv-dy).r, du=texture2D(tDepth,uv+dy).r-depth;
+        vec2 grad=vec2(abs(dr)<abs(dl)?dr:dl,abs(du)<abs(dd)?du:dd);
+        float radius=clamp(.38/(vmz*uTanH*uTexel.y),3.,.068/uTexel.y);
+        float angle=6.283185*fract(.75487766*gl_FragCoord.x+.56984029*gl_FragCoord.y);
+        vec2 dir=vec2(cos(angle),sin(angle));
+        float occ=0.;
+        for(int i=0;i<12;i++){
+          float f=(float(i)+.7)/12.;
+          vec2 px=floor(dir*(1.+radius*f*f)+.5);
+          float zs=lz(uv+px*uTexel);
+          float expected=depthZ(min(.999999,depth+dot(grad,px)));
+          float dz=expected-zs;
+          float blocked=smoothstep(.009+.019*f,.046+.072*f,dz);
+          occ+=blocked*(1.-smoothstep(.24,.96,abs(zs-vmz)))*(1.-.35*f);
+          dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
+        }
+        col*=1.-min(.58,occ*.158)*uAO*(1.-smoothstep(36.,110.,vmz));
+      }
+      // Short focus for close third-person cameras, leaving the subject and HUD crisp.
+      // Reject foreground neighbours before blurring distant scenery into the background.
+      if(uFocus>0. && vmz>uFocus+1.){
+        float coc=smoothstep(1.,7.,vmz-uFocus)*(1.-smoothstep(1.1,3.6,uFocus));
+        vec2 radius=vec2(1./uAsp,1.)*.00245*coc;
+        vec2 dir=vec2(1.,0.);
+        vec3 sum=col*1.6; float weight=1.6;
+        for(int i=0;i<6;i++){
+          vec2 tap=uv+dir*radius;
+          float valid=smoothstep(uFocus+.5,uFocus+2.,lz(tap));
+          sum+=texture2D(tDiffuse,tap).rgb*valid; weight+=valid;
+          dir=mat2(.5,.866025,-.866025,.5)*dir;
+        }
+        col=sum/weight;
+      }
       if(uMB>0.001&&!vm){ // camera motion blur: reproject depth into last frame's view and smear along the screen-space velocity
-        float d=texture2D(tDepth,vUv).r; vec4 wp=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
+        vec4 wp=uInvVP*vec4(uv*2.-1.,depth*2.-1.,1.); wp/=wp.w; vec4 pp=uPrevVP*wp; vec2 pu=pp.xy/pp.w*0.5+0.5; vec2 v=(vUv-pu)*0.5*uMB; float vl=length(v); if(vl>0.04) v*=0.04/vl; vl=min(vl,0.04);
         if(vl>0.0006){ vec3 ac=col; float wsum=1.; for(int i=1;i<=8;i++){ float f=float(i)/8.-0.5; ac+=texture2D(tDiffuse,vUv+v*f*2.).rgb; wsum+=1.; } col=mix(col,ac/wsum,clamp(vl*60.,0.,1.)*(1.-uSpeed*0.4)); }
       }
-      if(uAO>0.001&&!vm){ // slope-aware screen-space ambient occlusion from the depth buffer (contact shadows at building bases, under cars, in corners)
-        float d0=texture2D(tDepth,vUv).r;
-        if(d0<0.99995){ float z0=2.*0.1*5000./(5000.1-(d0*2.-1.)*4999.9);
-          float zl=lz(vUv-vec2(uTexel.x,0.)), zr=lz(vUv+vec2(uTexel.x,0.)), zu=lz(vUv+vec2(0.,uTexel.y)), zd=lz(vUv-vec2(0.,uTexel.y));
-          float gx=abs(zr-z0)<abs(z0-zl)?zr-z0:z0-zl; float gy=abs(zu-z0)<abs(z0-zd)?zu-z0:z0-zd;
-          float rw=1.1; vec2 ru=vec2(rw/(2.*z0*uTanH)/uAsp, rw/(2.*z0*uTanH)); ru=clamp(ru,uTexel*3.,vec2(0.07/uAsp,0.07));
-          vec2 px=gl_FragCoord.xy; float dith=mod(floor(px.x),4.)*4.+mod(floor(px.y),4.); dith=fract(dith*0.382+mod(floor(px.x)+floor(px.y)*2.,4.)*0.25); float ang=dith*6.2832; float cs=cos(ang), sn=sin(ang); float occ=0.;
-          for(int i=0;i<16;i++){ float fi=float(i); float rr=sqrt((fi+0.5)/16.); float a=fi*2.39996; vec2 o=vec2(cos(a),sin(a))*rr; o=vec2(o.x*cs-o.y*sn,o.x*sn+o.y*cs); vec2 t=o*ru/uTexel;
-            float zs=lz(vUv+o*ru); float ex=z0+gx*t.x+gy*t.y; float df=ex-zs; occ+=smoothstep(0.08,0.25,df)*(1.-smoothstep(0.7,2.4,df)); }
-          float ao=1.-occ/16.*1.2; col*=mix(1.,clamp(ao,0.4,1.),uAO*smoothstep(700.,150.,z0)); }
+      if(uSunS.z>.01){
+        vec2 d=(uSunS.xy-uv)/8., q=uv;
+        float sh=0.;
+        for(int i=0;i<8;i++){
+          q+=d;
+          float sky=step(.99997,texture2D(tDepth,q).r);
+          sh+=sky*(1.-float(i)*.125);
+        }
+        col+=vec3(1.,.68,.34)*sh*.022*uSunS.z*(1.-smoothstep(.05,.85,length((uSunS.xy-uv)*vec2(uAsp,1.))));
       }
-      if(uQ>0.5){ // edge-aware AA + sharpen
-        vec3 n=texture2D(tDiffuse,uv+vec2(0.,uTexel.y)).rgb, s=texture2D(tDiffuse,uv-vec2(0.,uTexel.y)).rgb, e=texture2D(tDiffuse,uv+vec2(uTexel.x,0.)).rgb, w=texture2D(tDiffuse,uv-vec2(uTexel.x,0.)).rgb;
-        float ln=dot(n,vec3(0.299,0.587,0.114)), ls=dot(s,vec3(0.299,0.587,0.114)), le=dot(e,vec3(0.299,0.587,0.114)), lw=dot(w,vec3(0.299,0.587,0.114)), lc=dot(col,vec3(0.299,0.587,0.114));
-        float cn=max(max(ln,ls),max(le,lw))-min(min(ln,ls),min(le,lw)); vec3 av=(n+s+e+w)*0.25;
-        col=mix(col+(col-av)*0.28*(1.-uSpeed), mix(col,(n+s+e+w+col)*0.2,0.55), smoothstep(0.1,0.35,cn)*(1.-uSpeed*0.5));
-      }
-      if(uSunS.z>0.01){ // sun shafts: radial march toward the sun on bright pixels
-        vec2 d=(uSunS.xy-uv)/10.; vec2 q=uv; float sh=0.; for(int i=0;i<10;i++){ q+=d; vec3 t=texture2D(tDiffuse,q).rgb; sh+=smoothstep(1.1,2.2,dot(t,vec3(0.3,0.5,0.2)))*(1.-float(i)/10.); }
-        col+=vec3(1.,0.82,0.55)*sh*0.022*uSunS.z*smoothstep(1.4,0.1,length((uSunS.xy-uv)*vec2(uAsp,1.)));
-      }
-      // grade
-      float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,1.1+uVision*0.0); col=pow(max(col,0.),vec3(0.98)); col=max((col-0.16)*1.07+0.16,0.); col*=mix(vec3(0.95,0.985,1.05),vec3(1.05,1.0,0.94),smoothstep(0.05,1.1,l));
+      // Keep the low end continuous down to zero before OutputPass applies ACES.
+      float l=luma(col);
+      float bright=smoothstep(.085,.88,l);
+      col=max(mix(vec3(l),col,1.075),vec3(0.));
+      col*=mix(vec3(.91,1.,1.095),vec3(1.085,1.014,.923),bright);
+      col*=mix(vec3(1.),mix(vec3(.88,1.,1.08),vec3(1.09,.995,.87),bright),uReflection.y);
+      col*=1.+.16*bright+.21*(1.-smoothstep(.015,.16,l));
       col=mix(col,vec3(l)*vec3(0.55,0.75,1.1),uVision*0.55); col*=1.-uVision*0.12;
       col+=vec3(0.9,0.05,0.02)*uDamage*smoothstep(0.25,0.8,r)*0.7; col+=vec3(uFlash)*0.7;
       col=mix(col,uFx.rgb,uFx.a*(0.35+0.4*r));
-      float vig=smoothstep(0.95,0.25,r); col*=mix(0.62,1.,vig);
+      float vig=smoothstep(.31,1.08,r); col*=1.-.23*vig;
       gl_FragColor=vec4(col,1.);
     }`
   };
@@ -18448,7 +18906,7 @@ F3 hides this`;
       const comp = this.composer = new PP.EffectComposer(r, rt);
       this.renderPass = new PP.RenderPass(scene, cam);
       comp.addPass(this.renderPass);
-      this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.95);
+      this.bloom = new PP.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), 0.28, 0.32, 1.05);
       comp.addPass(this.bloom);
       this.post = new PP.ShaderPass(POST_SHADER);
       comp.addPass(this.post);
@@ -18491,23 +18949,14 @@ F3 hides this`;
       requestAnimationFrame((t) => this.frame(t));
     },
     applyQuality() {
-      const q = Settings.quality;
-      const r = this.renderer;
-      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * Settings.scale * (this._dyn || 1));
-      this.bloom.enabled = Settings.bloom && q !== "low";
-      World.setQuality && World.setQuality(q);
-      r.shadowMap.enabled = Settings.shadows;
-      if (World.sun) World.sun.castShadow = Settings.shadows;
+      const q = Settings.quality, r = this.renderer;
       this.perfLight = !!Settings.perfLight;
-      if (this.perfLight) {
-        r.shadowMap.enabled = false;
-        if (World.sun) World.sun.castShadow = false;
-        this.bloom.enabled = false;
-      }
+      this.bloom.enabled = Settings.bloom && q !== "low" && !this.perfLight;
+      World.setQuality(q);
       BlobShadow.sync(r, World.sun);
       this.setMSAA(this.msaaFor());
       this.applyTexQuality();
-      World.updateEnv && World.pmrem && World.updateEnv(true);
+      if (World.envSize !== World.reflCfg().size) World.updateEnv(true);
       this.resize();
       if (G.interior && Interiors.active) Interiors.applyLights(Interiors.active);
     },
@@ -18942,18 +19391,17 @@ F3 hides this`;
       G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - raw * 1.6);
       u.uDamage.value = Math.max(G.hurtFlash || 0, P.hp < P.maxHp * 0.25 && st === "play" ? 0.35 + Math.sin(G.time * 5) * 0.1 : 0);
       u.uFlash.value = Math.min(1, FX.flash + World.flash * 0.6);
-      u.uQ.value = Settings.quality === "low" || this.perfLight ? 0 : 1;
-      {
-        const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2()));
-        u.uTexel.value.set(1 / rr.x, 1 / rr.y);
-        const sv = this._sv || (this._sv = new T.Vector3());
-        sv.copy(this.camera.position).addScaledVector(World.sunDir, 800);
-        const fwd = sv.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new T.Vector3()));
-        sv.project(this.camera);
-        const vis = fwd > 0 && !G.interior && Settings.quality !== "low" && !this.perfLight && st !== "menu" ? Math.max(0, 1 - UNI.uNight.value * 1.5) * Math.max(0, 1 - World.weather * 0.7) * Math.max(0, World.sunDir.y * 1.6) : 0;
-        u.uSunS.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, damp(u.uSunS.value.z, vis, 3, raw));
-      }
-      u.uTime.value = performance.now() / 1e3;
+      const high = Settings.quality === "high" || Settings.quality === "ultra";
+      const cheap = Settings.quality === "low" || this.perfLight;
+      const outside = !cr && !G.interior;
+      u.uQ.value = cheap ? 0 : 1;
+      const rr = this.renderer.getDrawingBufferSize(this._v2 || (this._v2 = new T.Vector2()));
+      u.uTexel.value.set(1 / rr.x, 1 / rr.y);
+      const night = outside ? UNI.uNight.value : 0;
+      this.bloom.threshold = high ? 1.04 - night * 0.51 : 1.05;
+      this.bloom.strength = high ? 0.235 + night * 0.105 : 0.18;
+      this.bloom.radius = 0.28 + night * 0.12;
+      u.uTime.value = UNI.uTime.value;
       u.uGlitch.value = World.dimension === "alt" ? 1 : 0;
       G.phaseTint = Math.max(0, (G.phaseTint || 0) - raw * 0.8);
       G.rewindFx = Math.max(0, (G.rewindFx || 0) - raw * 1.1);
@@ -18980,16 +19428,31 @@ F3 hides this`;
         vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
         const sig2 = G.state + (Cam.override ? "o" : "") + (Cam.lookOverride ? "l" : "");
         const cut = sig2 !== this._pvSig || !this._pvOK || cam.position.distanceTo(pp) > 40 || cam.quaternion.angleTo(pq) > 0.7 || G.state !== "play" && G.state !== "cutscene" && G.state !== "menu";
-        u.uMB.value = cr || cut || !Settings.motion ? 0 : Settings.mblur === void 0 ? 0.6 : Settings.mblur;
+        const sun = this._sv || (this._sv = new V3());
+        sun.copy(World.sunDir).transformDirection(cam.matrixWorldInverse);
+        const shafts = outside && high && !cheap && st !== "menu" && sun.z < -0.25 && night < 0.4;
+        if (shafts) {
+          sun.applyMatrix4(cam.projectionMatrix);
+          const edge = smooth(sat((1.22 - Math.max(Math.abs(sun.x), Math.abs(sun.y))) * 4));
+          u.uSunS.value.set(0.5 + sun.x * 0.5, 0.5 + sun.y * 0.5, edge * sat(1 - World.weather) * sat(1 - 2.5 * night));
+        } else u.uSunS.value.z = 0;
+        const close = high && !cheap && !cr && !Cam.fp && st !== "menu" && !Settings.reduceFx && Settings.motion && P.hum.group.visible;
+        const focus = close ? Math.hypot(cam.position.x - P.pos.x, cam.position.y - P.pos.y - 1.25, cam.position.z - P.pos.z) : 0;
+        u.uFocus.value = focus > 0.65 && focus < 3.6 ? focus : 0;
+        u.uEye.value.copy(cam.position);
+        u.uUp.value.fromArray(vp.elements, 4);
+        const lake = Math.abs(cam.position.x - LAKE.x) < LAKE.rx + 100 && Math.abs(cam.position.z - LAKE.z) < LAKE.rz + 100;
+        const wet = UNI.uWet.value;
+        u.uReflection.value.set(wet, night, outside && high && !cheap && (wet > 0.02 || lake) ? 1 : 0);
+        u.uMB.value = cr || cheap || cut || !Settings.motion ? 0 : Settings.mblur === void 0 ? 0.6 : Settings.mblur;
         u.uPrevVP.value.copy(this._pvOK ? pv : vp);
         u.uInvVP.value.copy(vp).invert();
-        u.uAO.value = cr || Settings.quality === "low" || this.perfLight || Settings.ao === false ? 0 : 0.7;
+        u.uAO.value = cr || cheap || Settings.ao === false ? 0 : high ? 1 : 0.65;
         u.uTanH.value = Math.tan(cam.fov * Math.PI / 360);
         const rbuf = this.composer.readBuffer;
         if (rbuf && rbuf.depthTexture) u.tDepth.value = rbuf.depthTexture;
         else {
-          u.uMB.value = 0;
-          u.uAO.value = 0;
+          u.uMB.value = u.uAO.value = u.uFocus.value = u.uSunS.value.z = u.uReflection.value.z = 0;
         }
         pv.copy(vp);
         pp.copy(cam.position);
