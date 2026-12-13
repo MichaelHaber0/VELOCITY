@@ -6,7 +6,9 @@ const { open, startPlay } = require('./harness.cjs');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
   const { b, p, errors } = await open(480, 270); await startPlay(p);
-  await p.evaluate(() => { const g = GAME, P = g.Player; P.setHero(true, true); g.G.prog.flags.suit = 1; g.G.prog.mission = 10; g.G.prog.tier = 0; g.Settings.view = 'third'; g.Settings.shake = 1; });
+  await p.evaluate(() => { const g = GAME, P = g.Player; P.setHero(true, true); g.G.prog.flags.suit = 1; g.G.prog.mission = 10; g.G.prog.tier = 0; g.Settings.view = 'third'; g.Settings.shake = 1;
+    // random traffic crossing the road can knock a sprinting player (34 -> 22 m/s, seen once in the merged-tree chain run) and then the distance check measures the knock, not the camera: park the cars
+    g.Cars.update = () => {}; for (const c of g.G.cars) c.pos.set(9e4, 0, 9e4); });
 
   // ---- 1. wall hugging: camera never inside a solid, never closer than 0.7 m to the head ----
   const W = await p.evaluate(() => {
