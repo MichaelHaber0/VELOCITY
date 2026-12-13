@@ -2,6 +2,7 @@
 // photographs a fixed list of scenes from fixed positions / times of day, so successive iterations can be compared like for like. The images come from the real game
 // renderer (no offline renders). Software GL means colours/lighting are the real shader output but frame timing is meaningless.
 // usage: node tools/capture_quality.cjs --out quality-review/baseline [--w 1920 --h 1080] [--only street_day,combat] [--toy 0] [--pre "GAME.World.envInt=1"]
+//   --stats: write STATS.json for all passes of the measured frame (never compare FPS on software GL).
 //   --pre: JS run once in the page after the game starts (for lighting/material experiments; the committed baseline never uses it)
 const path = require('path'); const fs = require('fs');
 const { open, startPlay } = require(path.join(__dirname, '..', 'test', 'browser', 'harness.cjs'));
@@ -18,12 +19,12 @@ const SCENES = [
   { id: 'hero_closeup', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: false, cam: 'close', note: 'benchmark: hero three-quarter close-up (head to hips), noon' },
   { id: 'civilian_front', x: 60, z: 112, yaw: Math.PI, hour: 12, w: 0, hud: false, cam: 'front', civ: true, note: 'civilian outfit close-up' },
   { id: 'crowd_street', x: 60, z: 40, yaw: Math.PI, hour: 15, w: 0, hud: true, settle: 240, note: 'street with NPCs and traffic, mid-afternoon' },
-  { id: 'dusk_bank', x: 60, z: -13 + 30, yaw: Math.PI, hour: 18.6, w: 0, hud: true, note: 'bank exterior at dusk' },
+  { id: 'dusk_bank', x: 53, z: -7, yaw: -0.22, cam: [48, 3.6, -1, 60, 10, -42], hour: 18.6, w: 0, hud: true, note: 'bank exterior at dusk' },
   { id: 'night_rain', x: 60, z: 112, yaw: 0, hour: 22.2, w: 2, hud: true, note: 'plaza at night in rain' },
-  { id: 'aerial_downtown', x: 60, z: 112, yaw: Math.PI, hour: 10, w: 0, hud: false, cam: 'aerial', note: 'aerial over downtown' },
-  { id: 'park_lake', x: 90, z: -740, yaw: Math.PI, hour: 9, w: 0, hud: true, note: 'Central Park lake' },
-  { id: 'docks', x: 300, z: 920, yaw: Math.PI, hour: 17, w: 0, hud: true, note: 'Harbor Docks' },
-  { id: 'industrial', x: -1020, z: 920, yaw: Math.PI, hour: 16, w: 1, hud: true, note: 'Foundry Row, overcast' },
+  { id: 'aerial_downtown', x: 60, z: 112, yaw: Math.PI, hour: 10, w: 0, hud: false, cam: [124, 324, 215, 42, 15, 18], note: 'aerial over downtown' },
+  { id: 'park_lake', x: 75, z: -761, yaw: 1.21, cam: [80, 4.1, -758, 22, 1.3, -780], hour: 9, w: 0, hud: true, note: 'Central Park lake' },
+  { id: 'docks', x: 270, y: 1, z: 1222, yaw: -1.57, cam: [258, 6.4, 1224, 311, 10, 1224], hour: 17, w: 0, hud: true, note: 'Harbor Docks' },
+  { id: 'industrial', x: -1007, z: 961, yaw: 0.38, cam: [-1003, 3.2, 968, -1024, 9, 924], hour: 16, w: 1, hud: true, note: 'Foundry Row, overcast' },
   { id: 'combat', x: 60, z: 112, yaw: Math.PI, hour: 13, w: 0, hud: true, combat: true, settle: 70, note: 'fight against five enemies' },
   { id: 'interior_apartment', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'apartment', note: 'player apartment interior' },
   { id: 'interior_base', x: 0, z: 0, yaw: 0, hour: 12, w: 0, hud: true, interior: 'nexus', note: 'warehouse HQ interior' },
@@ -46,6 +47,14 @@ const SCENES = [
     note: ['Creator heads, 8 styles front/back/top','Creator masks, 6 options front/side/back/top',
       'Creator faces, 5 expressions by 7 skin tones'][i],
   })),
+  // WS4 environment — additional checks from the original alley, landmark approaches and rooms.
+  { id: 'ws4_living', x: 0, z: 0, yaw: 0, cam: [6001.1, 2.05, 3.23, 5995.1, 1.55, -0.79], hour: 12, w: 0, hud: false, interior: 'apartment', note: 'Apartment, fixed view of the living area' },
+  { id: 'ws4_workshop', x: 0, z: 0, yaw: 0, cam: [6202.1, 2.08, 10.1, 6208.4, 2.04, 3.1], hour: 12, w: 0, hud: false, interior: 'nexus', note: 'Warehouse, fixed view of the suit and workbench' },
+  { id: 'ws4_alley', x: -1020, z: 920, yaw: Math.PI, hour: 16, w: 1, hud: true, note: 'Foundry Row, original alley' },
+  { id: 'ws4_clock', x: -660, z: -131, yaw: 0, cam: [-647, 5, -114, -660, 33, -180], hour: 17, w: 0, hud: false, note: 'Old Meridian clock' },
+  { id: 'ws4_horizon', x: 606, z: -534, yaw: -1.57, cam: [596, 3, -526, 627, 7, -541], hour: 17, w: 0, hud: false, note: 'Horizon west entrance' },
+  { id: 'ws4_engine', x: 540, z: -729, yaw: 0, cam: [550, 5, -726, 540, 10, -780], hour: 19, w: 0, hud: false, note: 'Engine ruins' },
+  { id: 'ws4_lab', x: 660, z: -251, yaw: 0, cam: [665, 3, -245, 660, 4, -262], hour: 14, w: 0, hud: false, note: 'Sub-lab gates' },
 ];
 
 (async () => {
@@ -53,7 +62,7 @@ const SCENES = [
   const { b, p, errors } = await open(W, H); await startPlay(p);
   if (!toy) await p.evaluate(() => { GAME.Settings.toy = false; });
   if (arg('pre', '')) await p.evaluate(arg('pre', ''));
-  const log = [];
+  const log = [], stats = {}, measure = process.argv.includes('--stats');
   const originalSuit = await p.evaluate(() => GAME.G.prog.flags.suit);
   for (const sc of SCENES) {
     if (ONLY.length && !ONLY.includes(sc.id)) continue;
@@ -68,7 +77,7 @@ const SCENES = [
       if (sc.interior) g.World.enterInterior(sc.interior); else {
         // Keep portrait backgrounds constant after correcting the toy rig's world-facing axis.
         const portrait = sc.cam && sc.cam !== 'aerial' && P.hum.toy;
-        P.teleport(new V(sc.x, 0, sc.z), sc.yaw + (portrait ? Math.PI : 0));
+        P.teleport(new V(sc.x, sc.y || 0, sc.z), sc.yaw + (portrait ? Math.PI : 0));
       } g.Cam.yaw = P.yaw; g.Game._pvOK = false; /* camera cut: no motion-blur smear between unrelated scenes */
       document.getElementById('ui').style.display = sc.hud ? '' : 'none'; if (sc.hud) g.UI.showHud(true);
       if (g.UI.click) g.UI.click.classList.add('hidden'); /* the pointer-lock prompt is a headless artefact here; a real player sees it only until the first click */
@@ -165,12 +174,28 @@ const SCENES = [
     }, sc.inspect);
     else if (sc.cam) await p.evaluate((cam) => { const g = GAME, V = g.T.Vector3, P = g.Player; const yaw = P.yaw + (P.hum.toy && cam !== 'aerial' ? P.hum.pelvis.rotation.y : 0);
       const f = new V(Math.sin(yaw), 0, Math.cos(yaw)), s = new V(f.z, 0, -f.x); const c = P.pos.clone(); const look = c.clone().add(new V(0, 1.05, 0)); let pos;
-      if (cam === 'distance') pos = look.clone().addScaledVector(f,8);
+      if (Array.isArray(cam)) { pos = new V().fromArray(cam); look.fromArray(cam, 3); }
+      else if (cam === 'distance') pos = look.clone().addScaledVector(f,8);
       else if (cam === 'front') pos = c.clone().add(f.clone().multiplyScalar(2.3)).add(new V(0, 1.25, 0)); else if (cam === 'side') pos = c.clone().add(s.clone().multiplyScalar(2.3)).add(new V(0, 1.2, 0)); else if (cam === 'close') { pos = c.clone().add(f.clone().multiplyScalar(1.15)).add(s.clone().multiplyScalar(0.55)).add(new V(0, 1.45, 0)); look.copy(c).add(new V(0, 1.3, 0)); } else if (cam === 'back') pos = c.clone().add(f.clone().multiplyScalar(-2.3)).add(new V(0, 1.3, 0));
       else { pos = c.clone().add(new V(0, 70, 0)).add(f.clone().multiplyScalar(-90)); look.copy(c).add(f.clone().multiplyScalar(60)); }
       g.Cam.override = { pos, look }; for (let i = 0; i < 8; i++) g.Game.tick(1 / 60); P.hum.group.visible = true; g.Game.render(1 / 60); }, sc.cam);
     else await p.evaluate(() => GAME.Game.render(1 / 60));
-    const f = path.join(OUT, sc.id + '.jpg'); await p.screenshot({ path: f, type: 'jpeg', quality: 90 }); log.push(sc.id + ' — ' + sc.note);
+    // WS4 — full-frame draw-call / triangle sample (needs --stats); the composer resets the counters on each pass, so render once more with autoReset off.
+    if (measure && !sc.lineup && !sc.inspect) {
+      const sample = await p.evaluate(() => {
+        const { Game, G, Player, Settings } = GAME;
+        const info = Game.renderer.info, reset = info.autoReset;
+        info.autoReset = false; info.reset();
+        try {
+          Game.render(1 / 60);
+          const near = (a) => a.filter(o => o.pos.distanceTo(Player.pos) <= 30).length;
+          return { quality: Settings.quality, lite: !!Game.perfLight, calls: info.render.calls, triangles: info.render.triangles,
+            people: G.npcs.length, people30m: near(G.npcs), vehicles: G.cars.length, vehicles30m: near(G.cars) };
+        } finally { info.autoReset = reset; }
+      });
+      stats[sc.id] = sample; fs.writeFileSync(path.join(OUT, 'STATS.json'), JSON.stringify(stats, null, 2) + '\n');
+    }
+    const f = path.join(OUT, sc.id + '.jpg'); await p.screenshot({ path: f, type: 'jpeg', quality: 90, timeout: 120000 }); log.push(sc.id + ' — ' + sc.note);
     if (sc.suit && !originalSuit) await p.evaluate((value) => {
       if (value === undefined) delete GAME.G.prog.flags.suit;
       else GAME.G.prog.flags.suit = value;

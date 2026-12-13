@@ -1,0 +1,162 @@
+{
+  "street_day": {
+    "quality": "high",
+    "lite": false,
+    "calls": 573,
+    "triangles": 1461351,
+    "people": 8,
+    "people30m": 6,
+    "vehicles": 9,
+    "vehicles30m": 3
+  },
+  "crowd_street": {
+    "quality": "high",
+    "lite": false,
+    "calls": 981,
+    "triangles": 1430707,
+    "people": 27,
+    "people30m": 6,
+    "vehicles": 20,
+    "vehicles30m": 0
+  },
+  "dusk_bank": {
+    "quality": "high",
+    "lite": false,
+    "calls": 763,
+    "triangles": 1323423,
+    "people": 28,
+    "people30m": 5,
+    "vehicles": 20,
+    "vehicles30m": 3
+  },
+  "aerial_downtown": {
+    "quality": "high",
+    "lite": false,
+    "calls": 1309,
+    "triangles": 2561585,
+    "people": 28,
+    "people30m": 8,
+    "vehicles": 20,
+    "vehicles30m": 1
+  },
+  "park_lake": {
+    "quality": "high",
+    "lite": false,
+    "calls": 672,
+    "triangles": 1696659,
+    "people": 4,
+    "people30m": 4,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "docks": {
+    "quality": "high",
+    "lite": false,
+    "calls": 289,
+    "triangles": 670837,
+    "people": 7,
+    "people30m": 0,
+    "vehicles": 6,
+    "vehicles30m": 1
+  },
+  "industrial": {
+    "quality": "high",
+    "lite": false,
+    "calls": 379,
+    "triangles": 1038507,
+    "people": 9,
+    "people30m": 1,
+    "vehicles": 3,
+    "vehicles30m": 2
+  },
+  "interior_apartment": {
+    "quality": "high",
+    "lite": false,
+    "calls": 130,
+    "triangles": 135579,
+    "people": 0,
+    "people30m": 0,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "interior_base": {
+    "quality": "high",
+    "lite": false,
+    "calls": 230,
+    "triangles": 161439,
+    "people": 1,
+    "people30m": 1,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "ws4_living": {
+    "quality": "high",
+    "lite": false,
+    "calls": 135,
+    "triangles": 139785,
+    "people": 1,
+    "people30m": 0,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "ws4_workshop": {
+    "quality": "high",
+    "lite": false,
+    "calls": 207,
+    "triangles": 153103,
+    "people": 1,
+    "people30m": 1,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "ws4_alley": {
+    "quality": "high",
+    "lite": false,
+    "calls": 347,
+    "triangles": 743525,
+    "people": 9,
+    "people30m": 0,
+    "vehicles": 6,
+    "vehicles30m": 0
+  },
+  "ws4_clock": {
+    "quality": "high",
+    "lite": false,
+    "calls": 500,
+    "triangles": 1183227,
+    "people": 9,
+    "people30m": 1,
+    "vehicles": 8,
+    "vehicles30m": 3
+  },
+  "ws4_horizon": {
+    "quality": "high",
+    "lite": false,
+    "calls": 432,
+    "triangles": 1154169,
+    "people": 10,
+    "people30m": 1,
+    "vehicles": 9,
+    "vehicles30m": 3
+  },
+  "ws4_engine": {
+    "quality": "high",
+    "lite": false,
+    "calls": 456,
+    "triangles": 979095,
+    "people": 12,
+    "people30m": 0,
+    "vehicles": 14,
+    "vehicles30m": 3
+  },
+  "ws4_lab": {
+    "quality": "high",
+    "lite": false,
+    "calls": 409,
+    "triangles": 1071135,
+    "people": 9,
+    "people30m": 0,
+    "vehicles": 9,
+    "vehicles30m": 2
+  }
+}

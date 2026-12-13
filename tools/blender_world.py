@@ -83,27 +83,25 @@ def creator_stage():  # radius 1.6 stage, top at y=0
     for k in range(4): a = k * TAU / 4 + TAU / 8; B(p, math.cos(a) * 1.75, -0.18, math.sin(a) * 1.75, 0.2, 0.3, 0.2, 'steel'); S(p, math.cos(a) * 1.75, 0.15, math.sin(a) * 1.75, 0.06, 0.06, 0.06, 'neon', 6, 3)
     return p
 @model
-def mountain_ring():  # ring r 1750..3300 around the origin, ridged noise, rock bands + snow caps
-    p = PM('mountain_ring'); rng = np.random.default_rng(11)
-    NA, NR = 480, 14; ph = rng.uniform(0, TAU, 9)
-    def H(a, f):
-        base = math.sin(a * 7 + ph[0]) * 90 + math.sin(a * 17 + ph[1]) * 50 + math.sin(a * 3 + ph[2]) * 120 + 170
-        ridge = (1 - abs(math.sin(a * 41 + ph[3] + f * 5))) ** 2 * 70 + (1 - abs(math.sin(a * 83 + ph[4] - f * 7))) ** 2 * 25
-        env = math.sin(min(1.0, f * 2.2) * math.pi * 0.5) * (1.0 if f < 0.75 else max(0.0, 1 - (f - 0.75) * 3.0) ** 0.7)
-        return (base + ridge) * env
-    mats = ['foot', 'rockd', 'rockl', 'snow']
-    P = np.zeros((NA + 1, NR + 1, 3))
-    for i in range(NA + 1):
-        a = i * TAU / NA
-        for j in range(NR + 1):
-            f = j / NR; r = 1750 + f * 1550; P[i, j] = (math.cos(a) * r, H(a, f), math.sin(a) * r)
-    for i in range(NA):
-        for j in range(NR):
-            q = [P[i, j], P[i + 1, j], P[i + 1, j + 1], P[i, j + 1]]; y = sum(v[1] for v in q) / 4
-            nrm = np.cross(q[1] - q[0], q[3] - q[0]); nrm = nrm / (np.linalg.norm(nrm) + 1e-9)
-            if nrm[1] < 0: nrm = -nrm; q = q[::-1]
-            m = 'snow' if y > 260 and nrm[1] > 0.55 else ('rockl' if y > 150 else ('rockd' if y > 50 else 'foot'))
-            p.quad(q, tuple(nrm), None, None, p.m(m))
+def mountain_ring():
+    # Stack overlapping courses on an inset circle. Alternate the joints and
+    # recess each successive course so the terraces read from the waterfront.
+    p = PM('mountain_ring')
+    count = 92
+    for i in range(count):
+        a = TAU * i / count
+        ridge = 3.4 + 1.55 * math.sin(7 * a) + 1.35 * math.cos(13 * a) + 0.85 * math.sin(23 * a)
+        layers = max(1, round(ridge))
+        for j in range(layers):
+            t = a + (0.014 if j % 2 else 0)
+            r = 2120 + 64 * j + 17 * math.cos(i * 5)
+            x, z = math.cos(t) * r, math.sin(t) * r
+            mat = 'foot' if j == 0 else 'rockd' if j <= 2 else 'rockl' if j < 5 else 'snow'
+            # A little variation in course height prevents coplanar intersections.
+            y = j * 75 - 12 + (i % 2) * 1.2
+            B(p, x, y, z, 215, 76, 215, mat, skip=('-y',))
+            if j + 1 == layers and i % 2 == 0:
+                Y(p, x, y + 76, z, 36, 19, mat, 8)
     return p
 def run():
     for n, f in MODELS.items():
