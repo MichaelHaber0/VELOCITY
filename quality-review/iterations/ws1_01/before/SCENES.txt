@@ -1,0 +1,3 @@
+1920x1080, toy=true, base 522528a
+hero_front, hero_side, hero_back, hero_closeup, civilian_front, combat — original capture scenes at story start.
+hero_suit_front, hero_suit_side, hero_suit_back, hero_suit_closeup — same four portrait scenes, unlocked via --pre "GAME.G.prog.flags.suit=1; GAME.Player.rebuild()". Filenames prefixed to match the new suit scenes.
