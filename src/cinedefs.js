@@ -6,20 +6,32 @@
 // ============================================================================
 const CINE_TOWER = () => (City.blds.reduce((b, o) => (o.h > (b ? b.h : 0) && Math.abs(o.x - 60) < 2 && Math.abs(o.z - 180) < 2 ? o : b), null)) || { x: 60, z: 180, w: 48, d: 44, h: 163, y: 9 };
 const CINE_CROWN = () => { const t = CINE_TOWER(); let best = null; for (const b of Col.near(t.x, t.z, 4, [])) if (!best || b.y1 > best.y1) best = b; return best || { x0: t.x - 14, x1: t.x + 14, z0: t.z - 13, z1: t.z + 13, y1: t.y + t.h }; };
+// The Blender kit has a solid coping slab above the structural collider.
+// Keep the staged figure and lens on its visible surface without moving the city.
+const cineRoof = c => {
+  const k = CINE_CROWN();
+  if (City.kitMat) {
+    const building = City.blds.find(b => b.col === k);
+    const type = building && City.archetype(building);
+    const height = { tower_glass: 1.74, tower_slab: 1.14, mid_stone: 1.04, mid_brick: .94 }[type];
+    if (height) { c.roof = k; c.capHeight = height; }
+  }
+  return k;
+};
 const flashStrike = (pos, col = 0xbfe6ff) => { const top = pos.clone().add(new V3(rnd(-3, 3), 90, rnd(-3, 3))); FX.bolt(top, pos.clone().add(new V3(0, 0.2, 0)), col, 0.5, 4); FX.bolt(top, pos.clone().add(new V3(0, 0.2, 0)), 0xffffff, 0.3, 2); FX.flashScreen(0.9); FX.addShake(1.2); Snd.sfx('thunder', 1); Snd.sfx('zap'); FX.ring(pos, col, 14, 0.9, 0.2); FX.spark(pos.clone().add(new V3(0, 1, 0)), col, 40, 14, 0.25, 0.9); };
-const crackle = (n = 2, col = 0x66ddff) => { const p = Player.pos; for (let i = 0; i < n; i++) { const a = new V3(p.x + rnd(-0.4, 0.4), p.y + rnd(0.2, 1.8), p.z + rnd(-0.4, 0.4)); const b = a.clone().add(new V3(rnd(-1.6, 1.6), rnd(-0.6, 1.2), rnd(-1.6, 1.6))); FX.bolt(a, b, col, 0.1, 0.5); } };
+const crackle = (n = 2, col = 0x66ddff) => { const p = Player.pos; for (let i = 0; i < n; i++) { const a = new V3(p.x + rnd(-0.4, 0.4), p.y + Cinema.lift + rnd(0.2, 1.8), p.z + rnd(-0.4, 0.4)); const b = a.clone().add(new V3(rnd(-1.6, 1.6), rnd(-0.6, 1.2), rnd(-1.6, 1.6))); FX.bolt(a, b, col, 0.1, 0.5); } };
 
 // ---------------------------------------------------------------------------
 Cinema.define({
   id: 'awakening', title: 'The Awakening', desc: 'The top of the world. A thunderstorm. Something answers.', len: 42, hour: 23.2, weather: 3, music: 'night', tier: 3,
-  stage() { const k = CINE_CROWN(); return { x: (k.x0 + k.x1) / 2, z: k.z1 - 6, y: k.y1 + 0.1, yaw: 0 }; },
+  stage() { const k = CINE_CROWN(); return { x: k.x1 - 5.8, z: k.z1 - 6, y: k.y1 + 0.1, yaw: 0 }; },
   script(c) {
-    const P = Player, k = CINE_CROWN(), top = k.y1, cx = (k.x0 + k.x1) / 2, cz = (k.z0 + k.z1) / 2; const roof = (x, z) => new V3(cx + x, top, cz + z);
+    const P = Player, k = cineRoof(c), top = k.y1, cx = (k.x0 + k.x1) / 2, cz = (k.z0 + k.z1) / 2; const roof = (x, z) => new V3(cx + x, top, cz + z);
     c.cap(1.2, 'Three months in a coma. The Meridian Engine took everything — and gave something back.', 5);
     c.shot(0, 7.5, Cn.dolly(() => roof(-60, 70).add(new V3(0, 46, 0)), () => roof(-11, 14).add(new V3(0, 2.5, 0)), () => Cn.hp(1.5), { fov0: 72, fov1: 42, shake: 0.03 }));
-    c.at(6.3, () => { flashStrike(P.pos.clone()); P.castT = 1.2; });
-    c.span(6.3, 12.8, () => { P.hum.a.mode = 'cast'; if (Math.random() < 0.7) crackle(2); if (Math.random() < 0.08) FX.bolt(Cn.hp(0.2).add(new V3(0, 90, 0)), Cn.hp(0.2), 0xbfe6ff, 0.3, 3); });
-    c.shot(7.5, 13, Cn.orbit(() => Cn.hp(0), 4.6, 3.3, 1.56, 1.32, .54, 1.82, { lh: 1.29, fov0: 41, fov1: 35, shake: .024 }));
+    c.at(6.3, () => { flashStrike(Cn.hp(Cinema.lift)); P.castT = 1.2; });
+    c.span(6.3, 12.8, () => { P.hum.a.mode = 'cast'; if (Math.random() < 0.7) crackle(2); if (Math.random() < 0.08) FX.bolt(Cn.hp(.2+Cinema.lift).add(new V3(0, 90, 0)), Cn.hp(.2+Cinema.lift), 0xbfe6ff, 0.3, 3); });
+    c.shot(7.5, 13, Cn.orbit(() => Cn.hp(0), 5.2, 3.9, 1.86, 1.18, .76, 2.14, { lh: 1.19, fov0: 42, fov1: 38, shake: .024 }));
     c.at(9.8, () => { FX.flashScreen(0.5); Snd.sfx('thunder', 0.7); });
     c.cap(8.6, 'My hands… they’re shaking. No — the whole world is slowing down.', 4.2, 'YOU', '#fff');
     c.at(13, () => { P.hum.a.mode = 'idle'; });
@@ -63,7 +75,7 @@ Cinema.define({
   id: 'wallrun', title: 'Vertical', desc: 'Run at a two-hundred-and-eighty-metre tower. Don’t stop.', len: 38, hour: 18.2, weather: 0, music: 'action', tier: 4, clearTraffic: 100,
   stage() { const t = CINE_TOWER(); return { x: t.x, z: t.z + t.d / 2 + 62, yaw: 0 }; },
   script(c) {
-    const P = Player, t = CINE_TOWER(), k = CINE_CROWN(), topY = k.y1;
+    const P = Player, t = CINE_TOWER(), k = cineRoof(c), topY = k.y1;
     c.cap(0.6, 'Gravity is a suggestion. Momentum is the rule.', 3.2);
     const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 }); const js = {};
     c.span(0, 40, () => {
@@ -72,7 +84,7 @@ Cinema.define({
       if (js.a && P.grounded && P.pos.y < 20) { go(); c.speed(0.3); return; } if (js.a) { c.key('forward'); return; }
       c.speed(0.3); if (Cinema.T > 1.2) { c.key('forward'); c.key('sprint'); } });
     c.shot(0, 2.1, Cn.dolly(() => P.pos.clone().add(new V3(-2.4, .62, 5)), () => P.pos.clone().add(new V3(-1.5, .94, 3.6)), () => Cn.hp(1.15), { fov: 42 }));
-    c.shot(2.1, 6.3, (u) => { const p = P.pos; return { pos: new V3(p.x-6-u*2, p.y+.8+u*2, p.z+6.8), look: new V3(p.x,p.y+1.9,p.z), fov: 45+u*6, roll: -.08, shake: .025 }; });
+    c.shot(2.1, 6.3, (u) => { const p = P.pos; return { pos: new V3(p.x-4.3-u*1.2, p.y+.9+u*1.4, p.z+5.3), look: new V3(p.x,p.y+1.75,p.z+.68), fov: 41+u*6, roll: -.08, shake: .025 }; });
     c.shot(6.3, 9.5, (u, st, cc, dt) => { const p = P.pos; st.y = st.y === undefined ? p.y : damp(st.y, p.y, 10, dt); return { pos: new V3(p.x + 3, st.y - 4 + u * 5, p.z + 15), look: new V3(p.x, p.y + 5, p.z - 2), fov: 66, shake: 0.05 }; });
     c.cap(3.4, 'Every window is a handhold at this speed.', 3.2, 'YOU', '#fff');
     c.cap(7, 'Higher.', 1.6, 'YOU', '#fff');
@@ -117,7 +129,7 @@ Cinema.define({
     c.span(0, 22, () => { Cam.yaw = 0; c.speed(0.17); const T = Cinema.T; if (T > 1.4 && T < 9) { c.key('forward'); c.key('sprint'); } else if (T >= 9) c.key('brake'); if (!st.ph && P.pos.z < t.z + t.d / 2 + 16) { st.ph = 1; P.phase(P.stats()); } });
     c.shot(0, 1.8, Cn.dolly(() => P.pos.clone().add(new V3(2.2, 0.5, 4.4)), () => P.pos.clone().add(new V3(1.4, 0.7, 3.2)), () => Cn.hp(1.1), { fov: 40 }));
     c.shot(1.8, 3.45, Cn.rel(5.4, 3.5, 1.86, { fov: 49, lag: 17, ahead: 2 }));
-    c.shot(4.3, 3.45, 6.4, (u) => {
+    c.shot(3.45, 6.4, (u) => {
       // Travel through the threshold beside the actor, never wait outside
       // looking back at a solid wall for the entire crossing.
       const p = P.pos;
@@ -143,7 +155,7 @@ Cinema.define({
     c.at(0.1, () => { P.hum.a.mode = 'idle'; });
     c.cap(0.8, 'Five armed men. One storm.', 3);
     c.shot(0, 4.5, Cn.dolly(() => new V3(PLAZA.x-20, 10, PLAZA.z-26), () => new V3(PLAZA.x-9, 3, PLAZA.z-23), () => new V3(PLAZA.x, 1.45, PLAZA.z+4), { fov0: 58, fov1: 43 }));
-    c.shot(4.5, 10, Cn.rel(5.3, 2.35, 2.65, { fov: 47, lag: 14, ahead: 2.75, lh: 1.55 }));
+    c.shot(4.5, 10, Cn.rel(5.8, 2.35, 3.8, { fov: 48, lag: 14, ahead: 1.5, lh: 1.49 }));
     c.bolt(5.0, () => F[0]); c.bolt(6.4, () => F[1]); c.bolt(7.8, () => F[2]);
     c.at(4.7, () => { for (const e of F) { e.still = false; e.aware = true; e.state = 'approach'; } });
     c.shot(10, 15, Cn.orbit(() => Cn.hp(0), 5, 7, 0.8, 2.4, 3.8, 5.2, { fov: 48, lh: 1.5 }));
@@ -231,7 +243,7 @@ Cinema.define({
     c.foe('merc', PLAZA.x, PLAZA.z + 30, { aware: true });
     const proj = () => { let b = null, bd = 1e9; for (const q of Proj.list) { if (q.reflected) continue; const d = q.pos.distanceTo(P.pos); if (d < bd) { bd = d; b = q; } } return b; };
     c.cap(0.8, 'Muzzle flash. Now.', 2.4, 'YOU', '#fff');
-    c.shot(0, 6, Cn.rel(4.3, 1.64, 1.8, { fov0: 48, fov1: 39, lag: 14, ahead: 2, lh: 1.26 }));
+    c.shot(0, 6, Cn.rel(4.8, 1.64, 1.54, { fov0: 48, fov1: 39, lag: 14, ahead: .9, lh: 1.09 }));
     c.at(3.2, () => P.setVision(true));
     c.shot(6, 13, (u, st, cc, dt) => { const q = proj(); if (!q) return Cn.orbit(() => Cn.hp(0), 6, 8, 1.4, 3, 0.3, 2.5, { fov: 50 })(u, st, cc, dt); const look = q.pos.clone(); const dir = q.vel.clone().normalize(); const pos = q.pos.clone().addScaledVector(dir, -4.5).add(new V3(2.2, 0.6, 0)); st.p = st.p ? st.p.lerp(pos, 1 - Math.exp(-6 * dt)) : pos; return { pos: st.p.clone(), look, fov: 38 }; });
     c.cap(7, 'Bullets, hanging in the air like fruit. I could just… walk.', 4.2, 'YOU', '#fff');
@@ -307,7 +319,7 @@ Cinema.define({
       if (st.hit) c.key('brake');
     });
     c.shot(0, 3.4, Cn.dolly(() => new V3(110, 1.6, Z + 14), () => new V3(118, 2.2, Z + 8), () => new V3(121, 1.5, Z + 40), { fov0: 40, fov1: 28 }));
-    c.shot(3.4, 5.2, Cn.dolly(() => P.pos.clone().add(new V3(-5,1.7,2.4)), () => P.pos.clone().add(new V3(-3.7,1.24,1.4)), () => Cn.hp(1.2), { fov0: 45, fov1: 36 }));
+    c.shot(3.4, 5.2, Cn.dolly(() => P.pos.clone().add(new V3(-5,1.7,-2.1)), () => P.pos.clone().add(new V3(-3.7,1.24,-.6)), () => Cn.hp(1.2), { fov0: 45, fov1: 36 }));
     c.shot(5.2, 8.6, Cn.orbit(() => new V3(121, 0, Z), 12, 9, 2.0, 2.6, 1.6, 3.4, { fov: 50, lh: 1.4 }));
     c.shot(8.6, 17, Cn.orbit(() => Cn.hp(0), 7, 9, 1.4, 3.2, 3.2, 5.2, { fov: 52 }));
     c.cap(9, 'Everyone alright? Good. Maybe walk the other way.', 3.6, 'YOU', '#fff');
@@ -341,7 +353,7 @@ Cinema.define({
   id: 'finale', title: 'Velocity Master', desc: 'Dawn over Meridian. Sprint, climb, leap, and run on.', len: 40, hour: 5.9, weather: 0, music: 'epic', tier: 7, clearTraffic: 140,
   stage() { const t = CINE_TOWER(); return { x: t.x, z: t.z + t.d / 2 + 170, yaw: 0 }; },
   script(c) {
-    const P = Player, t = CINE_TOWER(), k = CINE_CROWN(), topY = k.y1, js = {};
+    const P = Player, t = CINE_TOWER(), k = cineRoof(c), topY = k.y1, js = {};
     const go = c.path([new V3(122, 0, 38), new V3(122, 0, -900)], { stop: 6 });
     c.cap(0.8, 'Three months in a coma. Three more learning to stand.', 3.4, 'YOU', '#fff');
     c.cap(4.6, 'Now I outrun the sound of my own name.', 3.2, 'YOU', '#fff');

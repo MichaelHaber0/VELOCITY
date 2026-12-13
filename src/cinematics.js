@@ -103,10 +103,11 @@ const Cinema = {
     return c;
   },
   // ---------------------------------------------------------------- per-frame
-  ray: new V3(), eye: new V3(), key: new V3(),
+  lift: 0, ray: new V3(), eye: new V3(), key: new V3(),
   blocksLens(box) { return box.kind === 'bld' || box.kind === 'prop' || box.kind === 'rail'; },
   frame(sp,shot,time) {
     const pos = sp.pos, look = sp.look, cam = Cam, dt = this.c.rdt;
+    if (this.lift) { pos.y += this.lift; look.y += this.lift; }
     const cut = this.lastShot !== shot;
     if (cut) { this.lastShot = shot; Game._pvOK = false; }
     if (!sp.free) {
@@ -125,7 +126,7 @@ const Cinema = {
       if (sp.follow) {
         // A fast runner can overtake a lagged dolly within one frame.
         const eye = this.eye.copy(Player.pos);
-        eye.y += 1.17;
+        eye.y += 1.17 + this.lift;
         const distance = eye.distanceTo(pos);
         if (distance < 2.7) {
           dir.subVectors(pos,eye);
@@ -149,11 +150,18 @@ const Cinema = {
   },
   // Re-aim the existing suit light after World.update has placed it inside
   // the character. No extra lights, scene-wide exposure edits or shadow maps.
-  stageLight() {
+  stageActors() {
+    if (this.lift) Player.hum.group.position.y += this.lift;
+    // The tower's raised mullions extend past the flat collision box.
+    // Compensate only on the rendered stand-in during a gallery wall run.
+    // Player.updateModel resets this transform from physics every tick.
+    if (Player.mode === 'wallrun' && Player.wallN && City.kitMeshes) {
+      Player.hum.group.position.addScaledVector(Player.wallN,.78);
+    }
     const light = World.playerLight, shot = Cam.override;
     if (!light || !shot || Game.perfLight || Settings.quality === 'low') return;
     const bossPortrait = G.boss && this.T < 6.5 && this.cur.id.startsWith('boss_');
-    const target = bossPortrait ? G.boss.pos : Player.pos;
+    const target = bossPortrait ? G.boss.pos : Player.hum.group.position;
     const k = this.key.subVectors(shot.pos,target);
     k.y = 0; k.normalize();
     light.position.set(target.x+2*k.x+1.75*k.z,target.y+2.65,target.z+2*k.z-1.75*k.x);
@@ -162,6 +170,10 @@ const Cinema = {
   },
   update(dt, raw) {
     if (!this.active) return; const c = this.c, P = Player, d = this.cur; this.T += raw; const T = this.T;
+    const roof = c.roof, p = P.pos;
+    this.lift = roof && P.mode !== 'wallrun' && p.x > roof.x0 && p.x < roof.x1 &&
+      p.z > roof.z0 && p.z < roof.z1 && p.y >= roof.y1-.1 ?
+      Math.max(0,roof.y1+c.capHeight-p.y) : 0;
     P.hp = P.maxHp; P.en = P.maxEn; P.downed = false; P.invuln = 0; if (P.mode === 'crash') { P.mode = 'normal'; P.crashT = 0; }
     Input.mouse.lp = Input.mouse.rp = Input.mouse.l = Input.mouse.r = false; Input.mouse.dx = Input.mouse.dy = 0; Input.wheel = 0;
     c.keys = {}; c.taps = []; c.mouse = { l: false, r: false }; c.rdt = raw;
@@ -193,7 +205,7 @@ const Cinema = {
     if (P.vision) { P.vision = false; } G.timeScale = 1; G.playerScale = 1; P.rewinding = 0; P.phaseT = 0; P.mode = 'normal'; G.rewindFx = 0; G.phaseTint = 0; G.frozenFx = 0; G.stasisFx = 0; Game.slowS = 1; Game.slowT = 0;
     p.xp = s.xp; p.level = s.level; p.sp = s.sp; p.tier = s.tier; p.skills = s.skills; p.abilities = s.abilities; p.flags.suit = s.suit; try { const st = JSON.parse(s.stats); for (const k of Object.keys(G.stats)) delete G.stats[k]; Object.assign(G.stats, st); } catch (e) { }
     Cam.override = null; Cam.lookOverride = null; Cam.fovT = null; Cam.fp = s.fp; World.timeRate = s.rate; World.setTime(s.hour); World.setWeather(s.weather, true); World.targetWeather = s.tw; World.stormLock = s.storm;
-    this.lastShot = null; Game._pvOK = false;
+    this.lastShot = null; this.lift = 0; Game._pvOK = false; SpeedWake.clear();
     World.playerLight.position.copy(s.lightPos); World.playerLight.color.copy(s.lightCol); World.playerLight.intensity = s.lightPower;
     UI.cinema(false); this.el.style.display = 'none'; this.eEnd.style.opacity = 0; P.throttle = s.thr; P.locked = s.lock;
     if (this.mode === 'menu') { const dn = this.done; this.done = null; Game.menu(); dn && dn(); return; }

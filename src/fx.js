@@ -177,7 +177,10 @@ const StrikeFX = {
   },
   update(dt) {
     if (G.state === 'play' || G.state === 'cutscene') this.combat(dt);
-    if (Settings.reduceFx || G.state === 'menu') this.live = this.cursor = this.mesh.count = 0;
+    if (Settings.reduceFx || G.state === 'menu') {
+      for (let i=0;i<this.live;i++) this.pool[i].t = 0;
+      this.live = this.cursor = this.mesh.count = 0;
+    }
     if (!this.live) return;
     const d = this.d, limit = this.low() ? this.LOW : this.COUNT;
     if (this.live > limit) { for (let i=limit;i<this.live;i++) this.pool[i].t=0; this.live = limit; }
@@ -229,7 +232,7 @@ const SpeedWake = {
         void main(){
           float edge=abs(ribbon.y), core=1.-smoothstep(.055,.195,edge), glow=pow(1.-edge,2.);
           float alpha=opacity*(1.-smoothstep(.06,1.,ribbon.x))*smoothstep(0.,.046,ribbon.x);
-          gl_FragColor=vec4(tint*(.28+glow*2.5)+core*2.,alpha*(.23+.7*glow+.2*core)*(1.-smoothstep(.56,1.,edge)));
+          gl_FragColor=vec4(tint*(.23+glow*1.1)+core*.75,alpha*(.23+.7*glow+.2*core)*(1.-smoothstep(.56,1.,edge)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
@@ -252,15 +255,24 @@ const SpeedWake = {
     if (!P.hero || !(G.state === 'play' || G.state === 'cutscene') || Settings.reduceFx || !Settings.motion ||
         P.downed || Cam.fp || P.swim || k < .045) { this.clear(); return; }
     const q = this.points, pos = P.pos, low = StrikeFX.low(), n = low ? 9 : this.steps;
+    // Let the speed light trail the suit. A light inside the head bleaches
+    // the figure and the wet street at the lens-facing end of a turn.
+    if (!Cinema.active && P.castT <= 0 && World.playerLight) {
+      const v = P.vel, behind = -1.55 / Math.max(18,Math.hypot(v.x,v.z));
+      World.playerLight.position.set(pos.x+v.x*behind,pos.y+1.2,pos.z+v.z*behind);
+    }
     const dist = Math.hypot(q[0]-pos.x,q[1]-pos.y,q[2]-pos.z);
-    if (dist > 18) this.count = 0; // teleport or cut
+    if (dist > 18) this.clear();
     if (!this.count || dist > .045) {
       q.copyWithin(3,0,q.length-3); this.count = Math.min(this.count+1,n);
     }
     q[0] = pos.x; q[1] = pos.y; q[2] = pos.z;
     if (this.count < 2) { this.mesh.visible = false; return; }
     const attr = this.position, opacity = clamp(k*1.32*Settings.motion,0,1), uniforms = this.mesh.material.uniforms;
-    uniforms.tint.value.set(G.prog.app.lightning); uniforms.opacity.value = opacity;
+    if (this.tint !== G.prog.app.lightning) {
+      this.tint = G.prog.app.lightning; uniforms.tint.value.set(this.tint);
+    }
+    uniforms.opacity.value = opacity;
     const size = Math.min(this.count,n), bands = low ? 1 : 3;
     for (let i=0;i<this.steps;i++) {
       const u = i/(this.steps-1), s = u*(size-1), f = s-Math.floor(s);
@@ -406,7 +418,8 @@ const FX = {
   extinguishNear(p, r) { let c = 0; for (const f of this.fires) if (f.on && f.p.distanceTo(p) < r) { f.on = false; c++; } return c; },
   ghost(src, color = 0x66ccff, life = 0.5) { /* afterimage handled by Player */ },
   update(dt) {
-    if (Cinema.active) Cinema.stageLight();
+    if (Cinema.active) Cinema.stageActors();
+    if (!Settings.flashing) G.hurtFlash = 0;
     StrikeFX.update(dt); SpeedWake.update(Player);
     // particles
     for (let i = 0; i < this.n;) {
