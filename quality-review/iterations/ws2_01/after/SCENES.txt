@@ -1,0 +1,15 @@
+1920x1080, toy=true
+street_day — Founders Plaza, hero, default third-person camera, noon
+hero_front — hero close-up, front
+hero_side — hero close-up, side
+crowd_street — street with NPCs and traffic, mid-afternoon
+dusk_bank — bank exterior at dusk
+night_rain — plaza at night in rain
+aerial_downtown — aerial over downtown
+park_lake — Central Park lake
+docks — Harbor Docks
+industrial — Foundry Row, overcast
+ws4_alley — Foundry Row, original alley
+ws2_asphalt — Asphalt, service cover and dashed paint at 3 m
+ws2_facade — Brick, trim and glazing at 6 m
+ws2_kerb — Paving, kerb and drain at 3 m

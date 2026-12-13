@@ -1,0 +1,142 @@
+{
+  "street_day": {
+    "quality": "high",
+    "lite": false,
+    "calls": 534,
+    "triangles": 1452291,
+    "people": 7,
+    "people30m": 6,
+    "vehicles": 7,
+    "vehicles30m": 2
+  },
+  "hero_front": {
+    "quality": "high",
+    "lite": false,
+    "calls": 608,
+    "triangles": 1501957,
+    "people": 14,
+    "people30m": 6,
+    "vehicles": 14,
+    "vehicles30m": 4
+  },
+  "hero_side": {
+    "quality": "high",
+    "lite": false,
+    "calls": 657,
+    "triangles": 1502889,
+    "people": 18,
+    "people30m": 6,
+    "vehicles": 20,
+    "vehicles30m": 4
+  },
+  "crowd_street": {
+    "quality": "high",
+    "lite": false,
+    "calls": 961,
+    "triangles": 1479905,
+    "people": 28,
+    "people30m": 6,
+    "vehicles": 20,
+    "vehicles30m": 0
+  },
+  "dusk_bank": {
+    "quality": "high",
+    "lite": false,
+    "calls": 722,
+    "triangles": 1330793,
+    "people": 28,
+    "people30m": 2,
+    "vehicles": 20,
+    "vehicles30m": 1
+  },
+  "night_rain": {
+    "quality": "high",
+    "lite": false,
+    "calls": 991,
+    "triangles": 1943793,
+    "people": 28,
+    "people30m": 6,
+    "vehicles": 20,
+    "vehicles30m": 1
+  },
+  "aerial_downtown": {
+    "quality": "high",
+    "lite": false,
+    "calls": 1232,
+    "triangles": 2198673,
+    "people": 28,
+    "people30m": 6,
+    "vehicles": 20,
+    "vehicles30m": 0
+  },
+  "park_lake": {
+    "quality": "high",
+    "lite": false,
+    "calls": 671,
+    "triangles": 1702477,
+    "people": 4,
+    "people30m": 4,
+    "vehicles": 0,
+    "vehicles30m": 0
+  },
+  "docks": {
+    "quality": "high",
+    "lite": false,
+    "calls": 285,
+    "triangles": 674967,
+    "people": 6,
+    "people30m": 0,
+    "vehicles": 6,
+    "vehicles30m": 1
+  },
+  "industrial": {
+    "quality": "high",
+    "lite": false,
+    "calls": 431,
+    "triangles": 1086217,
+    "people": 8,
+    "people30m": 0,
+    "vehicles": 7,
+    "vehicles30m": 2
+  },
+  "ws4_alley": {
+    "quality": "high",
+    "lite": false,
+    "calls": 387,
+    "triangles": 785321,
+    "people": 13,
+    "people30m": 0,
+    "vehicles": 10,
+    "vehicles30m": 0
+  },
+  "ws2_asphalt": {
+    "quality": "high",
+    "lite": false,
+    "calls": 380,
+    "triangles": 1257949,
+    "people": 10,
+    "people30m": 6,
+    "vehicles": 6,
+    "vehicles30m": 3
+  },
+  "ws2_facade": {
+    "quality": "high",
+    "lite": false,
+    "calls": 509,
+    "triangles": 1303267,
+    "people": 7,
+    "people30m": 4,
+    "vehicles": 14,
+    "vehicles30m": 2
+  },
+  "ws2_kerb": {
+    "quality": "high",
+    "lite": false,
+    "calls": 578,
+    "triangles": 1404755,
+    "people": 10,
+    "people30m": 7,
+    "vehicles": 17,
+    "vehicles30m": 4
+  }
+}

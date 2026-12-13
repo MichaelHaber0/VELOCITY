@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VELOCITY · Material review</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; padding:clamp(14px,3vw,44px); background:#0b1017; color:#edf3fa; font:16px/1.45 system-ui,sans-serif }
+  main { max-width:min(1600px,calc((100svh - 215px) * 16 / 9)); min-width:min(100%,690px); margin:auto }
+  header, nav, footer, .modes { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+  header, footer { justify-content:space-between }
+  header { margin-bottom:18px }
+  strong { color:#ffc654; font:bold 13px/1.4 ui-monospace,monospace; letter-spacing:.16em }
+  h1 { font-size:clamp(23px,2.2vw,34px); margin:0; letter-spacing:-.035em }
+  button, select { color:inherit; background:#192332; border:1px solid #394757; font:600 14px system-ui,sans-serif;
+    padding:0 13px; height:42px; border-radius:7px; cursor:pointer }
+  button:hover, select:hover { border-color:#ffc654 }
+  :focus-visible, figure:focus-within { outline:3px solid #ffc654; outline-offset:3px }
+  figure { --split:42%; position:relative; aspect-ratio:16/9; margin:0; background:#18202a; isolation:isolate }
+  img, input { position:absolute; inset:0; width:100%; height:100%; margin:0 }
+  #before { clip-path:inset(0 calc(100% - var(--split)) 0 0) }
+  figure span { position:absolute; top:10px; border-radius:4px; background:#0b1017cd; padding:4px 9px; font-size:12px; font-weight:bold }
+  #left { left:10px }
+  #right { right:10px }
+  #line { position:absolute; background:white; inset:0 auto 0 var(--split); width:2px; box-shadow:0 0 4px #141921 }
+  #line::after { content:"↔"; position:absolute; top:50%; transform:translate(-50%,-50%); width:36px;
+    border-radius:50%; background:#ffc654; color:#111827; font:bold 21px/36px system-ui; text-align:center }
+  input { opacity:0; cursor:ew-resize; touch-action:pan-y }
+  footer { padding-top:14px; color:#a6b8cf; font-size:13px }
+  .modes button { height:37px; font-size:13px }
+  [aria-pressed=true] { background:#ffc654; color:#15191f; border-color:#ffc654 }
+  @media(max-width:700px) { nav { width:100% } select { flex:1; min-width:0 } footer { gap:14px } }
+</style>
+<main>
+  <header>
+    <div><strong>VELOCITY / WS2</strong><h1>Material review</h1></div>
+    <nav aria-label="Scene">
+      <button id="prev" aria-label="Previous scene">←</button>
+      <select id="scene" aria-label="Camera position"></select>
+      <button id="next" aria-label="Next scene">→</button>
+    </nav>
+  </header>
+  <figure>
+    <img id="after" alt="Revised materials">
+    <img id="before" alt="Original materials">
+    <span id="left">Before</span><span id="right">After</span><div id="line"></div>
+    <input type="range" value="42" min="0" max="100" aria-label="Percentage of original image shown">
+  </figure>
+  <footer>
+    <div class="modes"><button data-p="100">Before</button><button data-p="50">Compare</button><button data-p="0">After</button></div>
+    <div><span id="lighting"></span> · 1920 × 1080 · Chromium / SwiftShader</div>
+  </footer>
+</main>
+<script>
+  const scenes = [
+    ['ws2_asphalt','Asphalt · 3 m'], ['ws2_facade','Façade · 6 m'], ['ws2_kerb','Kerb · 3 m'],
+    ['street_day','Founders Plaza'], ['crowd_street','Fountain paving'], ['dusk_bank','Bank at dusk'],
+    ['industrial','Foundry Row'], ['ws4_alley','Industrial alley'], ['docks','Harbor Docks'], ['park_lake','Central Park'],
+    ['hero_front','Street · front'], ['hero_side','Street · side'], ['aerial_downtown','Downtown roofs'], ['night_rain','Rain at night']
+  ];
+  const get = selector => document.querySelector(selector);
+  const scene = get('select'), slider = get('input');
+  const current = new Set(['ws2_asphalt','ws2_facade','ws2_kerb','street_day','crowd_street','night_rain']);
+  for (const latest of [true,false]) {
+    const group = document.createElement('optgroup');
+    group.label = latest ? 'Current lighting · ebebf00' : 'Earlier lighting · 4511f23';
+    for (const [id, title] of scenes) {
+      if (latest && !current.has(id)) continue;
+      const option = new Option(title, (latest ? '' : 'early-') + id);
+      option.dataset.folder = latest ? 'current/' : '';
+      option.dataset.scene = id;
+      group.append(option);
+    }
+    scene.append(group);
+  }
+  function choose(delta) {
+    scene.selectedIndex = (scene.selectedIndex + delta + scene.length) % scene.length;
+    const option = scene.selectedOptions[0];
+    get('#lighting').textContent = option.parentElement.label;
+    for (const state of ['before','after']) {
+      const image = get('#' + state);
+      image.src = option.dataset.folder + state + '/' + option.dataset.scene + '.jpg';
+      image.alt = option.text + ' · ' + state;
+    }
+    location.hash = scene.value;
+  }
+  function split() {
+    const p = +slider.value;
+    get('figure').style.setProperty('--split', p + '%');
+    get('#left').hidden = p < 18;
+    get('#right').hidden = p > 82;
+    get('#line').hidden = p === 0 || p === 100;
+    for (const button of document.querySelectorAll('[data-p]')) {
+      button.setAttribute('aria-pressed', +button.dataset.p === (p > 0 && p < 100 ? 50 : p));
+    }
+  }
+  get('#prev').onclick = () => choose(-1);
+  get('#next').onclick = () => choose(1);
+  scene.onchange = () => choose(0);
+  slider.oninput = split;
+  for (const button of document.querySelectorAll('[data-p]')) {
+    button.onclick = () => { slider.value = button.dataset.p; split(); };
+  }
+  function readHash() {
+    const id = location.hash.slice(1);
+    if (Array.from(scene.options).some(o => o.value === id) && scene.value !== id) { scene.value = id; choose(0); }
+  }
+  window.onhashchange = readHash;
+  readHash(); choose(0); split();
+</script>
+</html>
